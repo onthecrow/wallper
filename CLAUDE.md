@@ -44,6 +44,7 @@ Design docs: [WALLPER_PLAYER_DESIGN.md](WALLPER_PLAYER_DESIGN.md) (video playbac
 - No cloud backup (`allowBackup="false"`, `data_extraction_rules.xml`): the videos don't fit its quota. A device-to-device transfer still moves everything.
 - The privacy policy is `docs/privacy-policy.html`, served by GitHub Pages from `main`'s `/docs` (`https://onthecrow.github.io/wallper/privacy-policy.html`) and opened from the settings' Privacy section. A change to what leaves the phone (Firebase and what it collects, the switch that turns it off, the advertising ID, the report) or to what the app keeps changes the policy too, and its date.
 - GL calls only from the EGL thread (`WallpaperGLThread`). Transformer only from the main looper (`TransformerVideoExporter` uses `flowOn(main)`).
+- `PowerManager`'s thermal listeners are added and removed on the main thread only (`PowerSaving` with `flowOn(Main)`, the black hole posting both to the main looper): it keeps them in a map without a lock, and engines live on threads of their own. In 3.0 an engine released on one while the next one started on another crashed the process (`ConcurrentModificationException` in `addThermalStatusListener`).
 - After the store release:
   - never rename `com.onthecrow.wallper.core.engine.impl.WallperWallpaperService`; the system stores it as the selected wallpaper;
   - every Room schema change needs a migration and a migration test; schemas are exported to `<module>/schemas`.
