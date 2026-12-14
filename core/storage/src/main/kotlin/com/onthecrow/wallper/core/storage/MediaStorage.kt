@@ -34,6 +34,15 @@ interface MediaStorage {
     /** Copies [tempThumbnailFile] to permanent storage. Returns the new path, or null if there is none. */
     fun persistTempThumbnail(): String?
 
+    /**
+     * Moves [file], a download in device-protected storage, to permanent storage and returns the new path. A
+     * move within one volume: a large video isn't copied.
+     */
+    fun persistMedia(file: File): String
+
+    /** Copies the picture at [path] to permanent storage as a thumbnail and returns the new path. */
+    fun persistThumbnail(path: String): String
+
     /** Deletes all the scratch files. */
     fun clearTemp()
 

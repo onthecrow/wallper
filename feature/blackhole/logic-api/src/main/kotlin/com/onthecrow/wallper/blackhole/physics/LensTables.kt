@@ -1,5 +1,6 @@
 package com.onthecrow.wallper.blackhole.physics
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -59,25 +60,31 @@ class LensTables(
         private const val MAGIC = 0x424C484C // "BLHL"
         private const val RAYS_PER_TASK = 32
 
-        /** Traces 2 · nAlpha rays in parallel; hundreds of ms to a few seconds on a phone. */
-        suspend fun generate(key: LensTableKey): LensTables = coroutineScope {
-            val trajectories = FloatArray(2 * key.nPhi * key.nAlpha)
-            val phiEnd = FloatArray(2 * key.nAlpha)
-            (0 until 2 * key.nAlpha).chunked(RAYS_PER_TASK).map { rays ->
-                async(Dispatchers.Default) {
-                    val column = FloatArray(key.nPhi)
-                    for (ray in rays) {
-                        val branch = ray / key.nAlpha
-                        val i = ray % key.nAlpha
-                        val t = i.toDouble() / (key.nAlpha - 1)
-                        val alpha = LensMath.alphaOf(branch, t, key.cameraDistance, key.k)
-                        phiEnd[ray] = LensMath.traceRay(alpha, key.cameraDistance, column).toFloat()
-                        for (j in 0 until key.nPhi) trajectories[(branch * key.nPhi + j) * key.nAlpha + i] = column[j]
+        /**
+         * Traces 2 · nAlpha rays in parallel on [dispatcher]; hundreds of ms to a few seconds on a phone, on
+         * every core it has.
+         */
+        suspend fun generate(key: LensTableKey, dispatcher: CoroutineDispatcher = Dispatchers.Default): LensTables =
+            coroutineScope {
+                val trajectories = FloatArray(2 * key.nPhi * key.nAlpha)
+                val phiEnd = FloatArray(2 * key.nAlpha)
+                (0 until 2 * key.nAlpha).chunked(RAYS_PER_TASK).map { rays ->
+                    async(dispatcher) {
+                        val column = FloatArray(key.nPhi)
+                        for (ray in rays) {
+                            val branch = ray / key.nAlpha
+                            val i = ray % key.nAlpha
+                            val t = i.toDouble() / (key.nAlpha - 1)
+                            val alpha = LensMath.alphaOf(branch, t, key.cameraDistance, key.k)
+                            phiEnd[ray] = LensMath.traceRay(alpha, key.cameraDistance, column).toFloat()
+                            for (j in 0 until key.nPhi) {
+                                trajectories[(branch * key.nPhi + j) * key.nAlpha + i] = column[j]
+                            }
+                        }
                     }
-                }
-            }.awaitAll()
-            LensTables(key, trajectories, phiEnd)
-        }
+                }.awaitAll()
+                LensTables(key, trajectories, phiEnd)
+            }
 
         /** Reads tables written by [writeTo]; null if the stream holds other tables or another format. */
         fun readFrom(input: InputStream, expected: LensTableKey): LensTables? {

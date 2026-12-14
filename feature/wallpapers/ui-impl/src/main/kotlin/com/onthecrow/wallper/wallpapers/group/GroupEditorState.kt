@@ -24,10 +24,11 @@ internal data class GroupEditorState(
     val stepGoesBack: Boolean = false,
     /** False until an edited group is read; a new one has nothing to read. */
     val isLoaded: Boolean = isNew,
-    /** Every wallpaper that can be a member, in the list's order: no groups, no built-in this device can't draw. */
+    /**
+     * Every wallpaper that can be a member, in the list's order: no groups, no built-in this device can't draw.
+     * The user's own come first, in the main list's order.
+     */
     val wallpapers: List<WallpaperItem> = emptyList(),
-    /** Whether the user lists the built-ins: a hidden one is offered only while it is a member. */
-    val showsBuiltIns: Boolean = true,
     /** Previews rendered so far, kept apart from [wallpapers] so that they survive list updates. */
     val builtInPreviews: Map<BuiltInWallpaper, String> = emptyMap(),
     /** The wallpapers ticked on the pick step. */
@@ -53,9 +54,8 @@ internal data class GroupEditorState(
     val save: GroupSaveRequest? = null,
 ) : State {
 
-    /** What the pick step offers. */
-    val pickable: List<WallpaperItem>
-        get() = wallpapers.filter { it.builtIn == null || showsBuiltIns || it.id in members }
+    /** What the pick step offers: every wallpaper that can be a member. */
+    val pickable: List<WallpaperItem> get() = wallpapers
 
     /** The members that still exist, in order. */
     val memberItems: List<WallpaperItem>

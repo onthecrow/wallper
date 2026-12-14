@@ -10,12 +10,14 @@ internal fun Wallpaper.toItem(): WallpaperItem = when (this) {
         id = id,
         picturePath = if (type == MediaType.VIDEO) thumbnailPath else originalPath,
         isActive = isActive,
+        catalogId = catalogId,
     )
     is Wallpaper.ProcessedVideo -> WallpaperItem(
         id = id,
         picturePath = thumbnailPath,
         isActive = isActive,
         isOptimised = true,
+        catalogId = catalogId,
     )
     // The picture is the preview: it is rendered in the background and added by the reducer.
     is Wallpaper.BuiltIn -> WallpaperItem(

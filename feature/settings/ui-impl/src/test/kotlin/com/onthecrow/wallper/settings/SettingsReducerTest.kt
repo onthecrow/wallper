@@ -2,6 +2,7 @@ package com.onthecrow.wallper.settings
 
 import com.onthecrow.wallper.core.model.SeriesSwitch
 import com.onthecrow.wallper.core.model.VideoPlayback
+import com.onthecrow.wallper.core.model.WallpaperPicker
 import com.onthecrow.wallper.settings.domain.AppSettings
 import com.onthecrow.wallper.settings.domain.ThemeMode
 import kotlinx.coroutines.test.runTest
@@ -20,10 +21,10 @@ class SettingsReducerTest {
         var state = SettingsState()
         assertNull(state.isWallpaperSet)
 
-        state = reducer.reduce(state, SettingsEvent.OnWallpaperChecked(false))
+        state = reducer.reduce(state, SettingsEvent.OnWallpaperChecked(isSet = false, hasPicker = true))
         assertEquals(false, state.isWallpaperSet)
 
-        state = reducer.reduce(state, SettingsEvent.OnWallpaperChecked(true))
+        state = reducer.reduce(state, SettingsEvent.OnWallpaperChecked(isSet = true, hasPicker = true))
         assertEquals(true, state.isWallpaperSet)
     }
 
@@ -70,5 +71,25 @@ class SettingsReducerTest {
         assertEquals(state, reducer.reduce(state, SettingsEvent.OnResume))
         assertEquals(state, reducer.reduce(state, SettingsEvent.OnStorageClick))
         assertEquals(state, reducer.reduce(state, SettingsEvent.OnSaveBatteryChange(false)))
+    }
+
+    @Test
+    fun `a picker's notice shows until continue or cancel`() = runTest {
+        val due = reducer.reduce(SettingsState(), SettingsEvent.OnPickerNoticeDue(WallpaperPicker.LIVE_WALLPAPERS))
+        assertEquals(WallpaperPicker.LIVE_WALLPAPERS, due.pickerNotice)
+
+        assertNull(reducer.reduce(due, SettingsEvent.OnPickerNoticeContinue(WallpaperPicker.LIVE_WALLPAPERS)).pickerNotice)
+        assertNull(reducer.reduce(due, SettingsEvent.OnDialogDismiss).pickerNotice)
+    }
+
+    @Test
+    fun `whether Set has a screen to open comes with each check`() = runTest {
+        assertTrue(SettingsState().hasWallpaperPicker)
+
+        val none = reducer.reduce(SettingsState(), SettingsEvent.OnWallpaperChecked(isSet = false, hasPicker = false))
+        assertFalse(none.hasWallpaperPicker)
+        assertEquals(false, none.isWallpaperSet)
+
+        assertTrue(reducer.reduce(none, SettingsEvent.OnWallpaperChecked(isSet = false, hasPicker = true)).hasWallpaperPicker)
     }
 }

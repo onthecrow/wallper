@@ -2,11 +2,19 @@ package com.onthecrow.wallper.wallpapers
 
 import com.onthecrow.wallper.core.model.BuiltInWallpaper
 import com.onthecrow.wallper.core.mvi.State
+import com.onthecrow.wallper.wallpapers.domain.model.CatalogWallpaper
 import com.onthecrow.wallper.wallpapers.domain.model.Wallpaper
+import com.onthecrow.wallper.wallpapers.model.ListEntry
+import com.onthecrow.wallper.wallpapers.model.ListView
 import com.onthecrow.wallper.wallpapers.model.WallpaperItem
+import com.onthecrow.wallper.wallpapers.model.cards
+import com.onthecrow.wallper.wallpapers.model.listEntries
 
 internal data class WallpapersState(
-    val items: List<WallpaperItem> = emptyList(),
+    /** The grid's rows: each section's title and cards ([listEntries]). */
+    val entries: List<ListEntry> = emptyList(),
+    /** The order, the filter and the folded sections, as the titles' controls show them. */
+    val view: ListView = ListView(),
     /**
      * Previews rendered so far, null for a built-in this device can't render. Kept apart from [items] so that
      * they survive list updates.
@@ -23,7 +31,14 @@ internal data class WallpapersState(
     val offersSeries: Boolean = false,
     /** Whether Wallper is the phone's wallpaper, which the title writes itself for; null until known. */
     val isWallpaperSet: Boolean? = null,
+    /** The catalog video that asks before it downloads. */
+    val downloadNotice: CatalogWallpaper? = null,
+    /** The catalog video whose download waits for the user to say whether to stop it. */
+    val stopCandidate: String? = null,
 ) : State {
+
+    /** The cards the grid shows, in order. */
+    val items: List<WallpaperItem> get() = entries.cards()
 
     /**
      * What each series' picture is to be made of, by group id: its cover's pictures, once every built-in among

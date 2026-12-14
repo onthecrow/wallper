@@ -5,6 +5,7 @@
     <string name="settings_wallpaper_checking">Checking the wallpaper</string>
     <string name="settings_wallpaper_set_button">Set</string>
     <string name="settings_wallpaper_all_set">All set</string>
+    <string name="settings_wallpaper_no_picker">Set Wallper in your phone\'s wallpaper settings</string>
     <string name="settings_section_video">Video wallpapers</string>
     <string name="settings_playback">Playback</string>
     <string name="settings_playback_loop">Loop</string>
@@ -20,8 +21,6 @@
     <string name="settings_section_list">Wallpaper list</string>
     <string name="settings_activate_new">Use new wallpapers right away</string>
     <string name="settings_activate_new_summary">A wallpaper you add becomes the current one</string>
-    <string name="settings_show_built_ins">Show built-in wallpapers</string>
-    <string name="settings_show_built_ins_summary">Like the black hole. The current one always shows</string>
     <string name="settings_storage">Storage</string>
     <string name="settings_storage_summary">Wallpapers take %1$s</string>
     <string name="settings_storage_counting">Counting…</string>
@@ -38,6 +37,12 @@
     <string name="settings_report_subject">Wallper report</string>
     <string name="settings_report_chooser">Send the report</string>
     <string name="settings_report_failed">The report couldn\'t be created</string>
+    <!-- A toast: Android 12+ shows two lines of it at most. -->
+    <string name="settings_no_wallpaper_picker">Couldn\'t open the picker. Set Wallper in the phone\'s settings</string>
+    <string name="settings_picker_notice_title">Set Wallper</string>
+    <string name="settings_picker_notice_preview">Your phone will show a preview of Wallper. Press its button to set the wallpaper. If it asks where, choose the home screen or both screens.</string>
+    <string name="settings_picker_notice_live_wallpapers">Your phone will show its live wallpapers. Pick Wallper, then press the button to set it. If it asks where, choose the home screen or both screens.</string>
+    <string name="settings_picker_notice_continue">Continue</string>
     <string name="settings_section_debug" translatable="false">Debug</string>
     <string name="settings_series_switch" translatable="false">Series slide change</string>
     <string name="settings_series_switch_cut" translatable="false">Cut</string>

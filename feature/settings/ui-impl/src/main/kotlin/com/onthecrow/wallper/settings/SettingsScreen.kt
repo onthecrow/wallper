@@ -2,9 +2,9 @@
 
 package com.onthecrow.wallper.settings
 
+import android.content.ActivityNotFoundException
 import android.os.Build
 import android.text.format.Formatter
-import android.widget.Toast
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -29,6 +29,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -67,8 +70,11 @@ import com.onthecrow.wallper.settings.view.ClickableItem
 import com.onthecrow.wallper.settings.view.SectionHeader
 import com.onthecrow.wallper.settings.view.SignatureFooter
 import com.onthecrow.wallper.settings.view.SwitchItem
+import com.onthecrow.wallper.settings.view.WallpaperPickerNoticeDialog
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import timber.log.Timber
@@ -84,18 +90,30 @@ internal fun SettingsScreen(
     val reportSubject = stringResource(R.string.settings_report_subject)
     val reportChooserTitle = stringResource(R.string.settings_report_chooser)
     val reportFailed = stringResource(R.string.settings_report_failed)
+    val noWallpaperPicker = stringResource(R.string.settings_no_wallpaper_picker)
+    val snackbarHostState = remember { SnackbarHostState() }
+    // Its own coroutine: a snackbar waits until it is gone, and the screen's other events wouldn't.
+    fun CoroutineScope.showMessage(message: String) {
+        launch { snackbarHostState.showSnackbar(message, duration = SnackbarDuration.Long) }
+    }
 
     LaunchedEffect(eventFlow) {
         eventFlow.collect { event ->
             when (event) {
-                is SettingsEvent.OpenLiveWallpaperChooser -> context.startActivity(event.intent)
+                is SettingsEvent.OpenWallpaperPicker -> try {
+                    context.startActivity(event.intent())
+                } catch (e: ActivityNotFoundException) {
+                    Timber.e(e, "The phone listed ${event.picker} and has no screen for it")
+                    showMessage(noWallpaperPicker)
+                }
+                SettingsEvent.OnNoWallpaperPicker -> showMessage(noWallpaperPicker)
                 is SettingsEvent.ShareReport -> ShareCompat.IntentBuilder(context)
                     .setType("text/plain")
                     .setStream(FileProvider.getUriForFile(context, "${context.packageName}$REPORTS_AUTHORITY", File(event.path)))
                     .setSubject(reportSubject)
                     .setChooserTitle(reportChooserTitle)
                     .startChooser()
-                SettingsEvent.OnReportFailed -> Toast.makeText(context, reportFailed, Toast.LENGTH_LONG).show()
+                SettingsEvent.OnReportFailed -> showMessage(reportFailed)
                 else -> Unit
             }
         }
@@ -110,6 +128,7 @@ internal fun SettingsScreen(
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             CenterAlignedTopAppBar(
                 title = { Text(text = stringResource(R.string.settings_title)) },
@@ -134,6 +153,7 @@ internal fun SettingsScreen(
             ) {
                 WallpaperItem(
                     isSet = state.isWallpaperSet,
+                    hasPicker = state.hasWallpaperPicker,
                     onSetClick = { onEvent(SettingsEvent.OnSetWallpaperClick) },
                 )
                 // Every wallpaper follows it, not only videos: it sits with the wallpaper, above the sections.
@@ -205,6 +225,13 @@ internal fun SettingsScreen(
         )
         null -> Unit
     }
+    state.pickerNotice?.let { picker ->
+        WallpaperPickerNoticeDialog(
+            picker = picker,
+            onContinue = { onEvent(SettingsEvent.OnPickerNoticeContinue(picker)) },
+            onDismiss = { onEvent(SettingsEvent.OnDialogDismiss) },
+        )
+    }
 }
 
 @Composable
@@ -232,12 +259,6 @@ private fun ListSection(settings: AppSettings, storageBytes: Long?, onEvent: (Se
         summary = stringResource(R.string.settings_activate_new_summary),
         checked = settings.activateNewWallpapers,
         onCheckedChange = { onEvent(SettingsEvent.OnActivateNewWallpapersChange(it)) },
-    )
-    SwitchItem(
-        title = stringResource(R.string.settings_show_built_ins),
-        summary = stringResource(R.string.settings_show_built_ins_summary),
-        checked = settings.showBuiltInWallpapers,
-        onCheckedChange = { onEvent(SettingsEvent.OnShowBuiltInWallpapersChange(it)) },
     )
     ClickableItem(
         title = stringResource(R.string.settings_storage),
@@ -351,20 +372,37 @@ private val ThemeMode.labelRes: Int
         ThemeMode.DARK -> R.string.settings_theme_dark
     }
 
+/**
+ * Whether Wallper is the wallpaper, with Set while it isn't. A phone with no system screen for Set to open
+ * ([hasPicker] false: a Motorola Edge 50 Fusion had none, in 3.0) gets no button that would only say so: the
+ * row says where to set Wallper instead.
+ */
 @Composable
-private fun WallpaperItem(isSet: Boolean?, onSetClick: () -> Unit) {
+private fun WallpaperItem(isSet: Boolean?, hasPicker: Boolean, onSetClick: () -> Unit) {
+    val setElsewhere = isSet == false && !hasPicker
     ListItem(
         headlineContent = { Text(text = stringResource(R.string.settings_wallpaper)) },
-        trailingContent = { WallpaperStatus(isSet = isSet, onSetClick = onSetClick) },
+        supportingContent = if (setElsewhere) {
+            { Text(text = stringResource(R.string.settings_wallpaper_no_picker)) }
+        } else {
+            null
+        },
+        // Nothing to show there, and the caption takes the row's width.
+        trailingContent = if (setElsewhere) {
+            null
+        } else {
+            { WallpaperStatus(isSet = isSet, canSet = hasPicker, onSetClick = onSetClick) }
+        },
     )
 }
 
 /**
- * A loader while the first check runs, then the Set button or «All set». Every state stays in the layout
- * and only fades, so the slot is as wide as the widest one and the text beside it never reflows.
+ * A loader while the first check runs, then the Set button (when there is a screen for it, [canSet]) or
+ * «All set». Every state stays in the layout and only fades, so the slot is as wide as the widest one and the
+ * text beside it never reflows.
  */
 @Composable
-private fun WallpaperStatus(isSet: Boolean?, onSetClick: () -> Unit) {
+private fun WallpaperStatus(isSet: Boolean?, canSet: Boolean, onSetClick: () -> Unit) {
     // A check that answers at once shows no loader: it would only flash.
     var isLoaderDue by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -373,10 +411,10 @@ private fun WallpaperStatus(isSet: Boolean?, onSetClick: () -> Unit) {
     }
 
     Box(contentAlignment = Alignment.Center) {
-        FadeSlot(visible = isSet == false) {
+        FadeSlot(visible = isSet == false && canSet) {
             Button(
                 // Hidden, it still takes touches: they do nothing.
-                onClick = { if (isSet == false) onSetClick() },
+                onClick = { if (isSet == false && canSet) onSetClick() },
                 contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
             ) {
                 Icon(
@@ -469,6 +507,16 @@ private fun SettingsScreenCheckingPreview() {
 private fun SettingsScreenNotSetPreview() {
     SettingsScreen(
         state = SettingsState(isWallpaperSet = false),
+        eventFlow = emptyFlow(),
+        onEvent = {},
+    )
+}
+
+@Preview
+@Composable
+private fun SettingsScreenNoPickerPreview() {
+    SettingsScreen(
+        state = SettingsState(isWallpaperSet = false, hasWallpaperPicker = false),
         eventFlow = emptyFlow(),
         onEvent = {},
     )

@@ -12,11 +12,21 @@ import com.onthecrow.wallper.editor.domain.IsMediaSupportedUseCase
 import com.onthecrow.wallper.settings.SettingsDestination
 import com.onthecrow.wallper.settings.domain.AppSettingsSource
 import com.onthecrow.wallper.wallpapers.domain.ActivateWallpaperUseCase
+import com.onthecrow.wallper.wallpapers.domain.CancelCatalogDownloadUseCase
+import com.onthecrow.wallper.wallpapers.domain.CatalogNoticeMemory
+import com.onthecrow.wallper.wallpapers.domain.DownloadCatalogWallpaperUseCase
+import com.onthecrow.wallper.wallpapers.domain.ObserveCatalogUseCase
+import com.onthecrow.wallper.wallpapers.domain.ResumeCatalogDownloadsUseCase
+import com.onthecrow.wallper.wallpapers.domain.model.CatalogDownload
+import com.onthecrow.wallper.wallpapers.domain.model.CatalogWallpaper
 import com.onthecrow.wallper.wallpapers.domain.DeleteWallpaperUseCase
 import com.onthecrow.wallper.wallpapers.domain.MakeSeriesPictureUseCase
 import com.onthecrow.wallper.wallpapers.domain.ObserveWallpapersUseCase
 import com.onthecrow.wallper.wallpapers.mapper.toItem
 import com.onthecrow.wallper.wallpapers.model.WallpaperItem
+import com.onthecrow.wallper.wallpapers.model.ListSection
+import com.onthecrow.wallper.wallpapers.model.listEntries
+import com.onthecrow.wallper.wallpapers.model.listView
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.BufferOverflow
@@ -25,6 +35,8 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
@@ -33,12 +45,19 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
+import timber.log.Timber
 import javax.inject.Inject
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 internal class WallpapersViewModel @Inject constructor(
     reducer: WallpapersReducer,
     observeWallpapersUseCase: ObserveWallpapersUseCase,
+    observeCatalogUseCase: ObserveCatalogUseCase,
+    private val downloadCatalogWallpaperUseCase: DownloadCatalogWallpaperUseCase,
+    private val cancelCatalogDownloadUseCase: CancelCatalogDownloadUseCase,
+    resumeCatalogDownloadsUseCase: ResumeCatalogDownloadsUseCase,
+    private val catalogNoticeMemory: CatalogNoticeMemory,
     private val activateWallpaperUseCase: ActivateWallpaperUseCase,
     private val deleteWallpaperUseCase: DeleteWallpaperUseCase,
     private val isMediaSupportedUseCase: IsMediaSupportedUseCase,
@@ -53,9 +72,15 @@ internal class WallpapersViewModel @Inject constructor(
     /** Built-ins whose previews are followed. Touched only from [eventFlow], on the main thread. */
     private val followedPreviews = mutableSetOf<BuiltInWallpaper>()
 
+    /** Catalog videos seen downloading, to say when one gives up. Touched only from [eventFlow], on the main thread. */
+    private val downloading = mutableSetOf<String>()
+
     private val wallpaperChecks = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     init {
+        // A force stop cancelled the downloads under way: they go on, also while the collection is folded and the
+        // catalog isn't asked for.
+        resumeCatalogDownloadsUseCase()
         eventFlow.onEach { event ->
             when (event) {
                 is WallpapersEvent.OnWallpaperClick -> activateWallpaper(event.id)
@@ -64,19 +89,59 @@ internal class WallpapersViewModel @Inject constructor(
                 WallpapersEvent.OnAddSeriesClick -> navigator.navigate(WallpaperGroupDestination())
                 is WallpapersEvent.OnDeleteConfirm -> deleteWallpaper(event.id)
                 is WallpapersEvent.OnBuiltInSettingsClick -> navigator.navigate(event.wallpaper.settingsDestination())
-                is WallpapersEvent.OnWallpapersChanged -> event.items.flatMap { it.previewsShown }.forEach(::followPreview)
+                is WallpapersEvent.OnWallpapersChanged -> {
+                    event.items.flatMap { it.previewsShown }.forEach(::followPreview)
+                    reportFailedDownloads(event.items)
+                }
+                is WallpapersEvent.OnCatalogClick -> onCatalogClick(event.item, event.screenAspectRatio)
+                is WallpapersEvent.OnDownloadConfirm -> {
+                    if (event.dontShowAgain) catalogNoticeMemory.dismiss()
+                    download(event.wallpaper, event.screenAspectRatio)
+                }
+                is WallpapersEvent.OnStopDownloadConfirm -> cancelCatalogDownloadUseCase(event.catalogId)
                 is WallpapersEvent.OnMediaPicked -> openEditor(event.uri)
                 WallpapersEvent.OnSettingsClick -> navigator.navigate(SettingsDestination)
                 WallpapersEvent.OnResume -> wallpaperChecks.tryEmit(Unit)
+                is WallpapersEvent.OnSectionClick -> appSettings.update { settings ->
+                    when (event.section) {
+                        ListSection.MINE -> settings.copy(myWallpapersCollapsed = !settings.myWallpapersCollapsed)
+                        ListSection.COLLECTION -> settings.copy(collectionCollapsed = !settings.collectionCollapsed)
+                    }
+                }
+                is WallpapersEvent.OnGroupedChange -> appSettings.update { it.copy(mainListGrouped = event.grouped) }
+                is WallpapersEvent.OnSortPick -> appSettings.update { it.copy(mainListSort = event.sort) }
+                is WallpapersEvent.OnFilterPick -> appSettings.update { it.copy(collectionFilter = event.filter) }
                 else -> Unit
             }
         }.launchIn(viewModelScope)
 
-        combine(observeWallpapersUseCase(), appSettings.settings.map { it.showBuiltInWallpapers }) { wallpapers, showsBuiltIns ->
-            val items = wallpapers.map { it.toItem() }
+        val view = appSettings.settings.map { it.listView() }.distinctUntilChanged()
+        combine(
+            observeWallpapersUseCase(),
+            // A folded collection doesn't ask for the catalog at all: no previews, no Remote Config. One that
+            // fails (WorkManager's database, a catalog that makes no address) goes for this list's life; the
+            // user's own wallpapers go on updating without it.
+            view.map { it.wantsCatalog }.distinctUntilChanged().flatMapLatest { wanted ->
+                if (wanted) {
+                    observeCatalogUseCase()
+                        .onStart { emit(null) }
+                        .catch { error ->
+                            Timber.e(error, "The catalog failed: the list goes on without it")
+                            emit(null)
+                        }
+                } else {
+                    flowOf(null)
+                }
+            },
+            view,
+        ) { wallpapers, catalog, view ->
+            // A built-in this device can't draw never shows.
+            val rows = wallpapers.map { it.toItem() }.filter { item -> item.builtIn?.let(liveWallpaperController::isSupported) ?: true }
             WallpapersEvent.OnWallpapersChanged(
-                items = items.filter { item -> item.isListed(showsBuiltIns) },
-                seriesCandidates = items.count { item -> item.isSeriesCandidate(showsBuiltIns) },
+                entries = listEntries(rows, catalog, view),
+                view = view,
+                // What a new series offers to pick: everything here but the groups.
+                seriesCandidates = rows.count { !it.isGroup },
             )
         }
             .distinctUntilChanged()
@@ -98,20 +163,35 @@ internal class WallpapersViewModel @Inject constructor(
             .launchIn(viewModelScope)
     }
 
-    /**
-     * What a new series offers to pick (its pick step): no group, and no built-in the user hides, even the
-     * active one, or this device can't draw.
-     */
-    private fun WallpaperItem.isSeriesCandidate(showsBuiltIns: Boolean): Boolean {
-        if (isGroup) return false
-        val builtIn = builtIn ?: return true
-        return showsBuiltIns && liveWallpaperController.isSupported(builtIn)
+    /** A download under way asks whether to stop (the reducer); otherwise it starts, asking first if it should. */
+    private fun onCatalogClick(item: WallpaperItem, screenAspectRatio: Float) {
+        val wallpaper = item.catalog ?: return
+        if (item.isDownloading) return
+        viewModelScope.launch {
+            if (catalogNoticeMemory.isDue()) {
+                onEvent(WallpapersEvent.OnDownloadNoticeDue(wallpaper))
+            } else {
+                download(wallpaper, screenAspectRatio)
+            }
+        }
     }
 
-    /** A built-in this device can't draw never is; hidden built-ins are, while one is the active wallpaper. */
-    private fun WallpaperItem.isListed(showsBuiltIns: Boolean): Boolean {
-        val builtIn = builtIn ?: return true
-        return liveWallpaperController.isSupported(builtIn) && (showsBuiltIns || isActive)
+    private fun download(wallpaper: CatalogWallpaper, screenAspectRatio: Float) {
+        val startsNow = downloadCatalogWallpaperUseCase(wallpaper, screenAspectRatio)
+        onEvent(WallpapersEvent.OnDownloadStarted)
+        if (!startsNow) onEvent(WallpapersEvent.OnDownloadWaitsForNetwork)
+    }
+
+    /** Once for each download this list saw going that gave up: a failure from before isn't news. */
+    private fun reportFailedDownloads(items: List<WallpaperItem>) {
+        items.forEach { item ->
+            val id = item.catalogId ?: return@forEach
+            when (val download = item.download) {
+                is CatalogDownload.Waiting, is CatalogDownload.Running -> downloading += id
+                is CatalogDownload.Failed -> if (downloading.remove(id)) onEvent(WallpapersEvent.OnDownloadFailed(download.error))
+                null -> downloading -= id
+            }
+        }
     }
 
     private fun openEditor(uri: String) {
@@ -158,7 +238,6 @@ internal class WallpapersViewModel @Inject constructor(
      * their pictures, a built-in's new preview. Unchanged pictures are found made before, so a change elsewhere
      * costs little.
      */
-    @OptIn(ExperimentalCoroutinesApi::class)
     private fun followSeriesPictures() {
         state.map { it.seriesCovers() }
             .distinctUntilChanged()

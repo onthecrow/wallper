@@ -31,6 +31,7 @@ dependencyResolutionManagement {
 }
 
 include(":app")
+include(":baselineprofile")
 include(":core:model")
 include(":core:diagnostics")
 include(":core:coroutines")

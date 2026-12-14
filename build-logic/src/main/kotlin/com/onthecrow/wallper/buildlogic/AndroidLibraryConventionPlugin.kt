@@ -16,6 +16,7 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
 
         extensions.configure<LibraryExtension> {
             compileSdk = libs.version("android-compileSdk")
+            compileSdkMinor = libs.version("android-compileSdkMinor")
             defaultConfig {
                 minSdk = libs.version("android-minSdk")
             }

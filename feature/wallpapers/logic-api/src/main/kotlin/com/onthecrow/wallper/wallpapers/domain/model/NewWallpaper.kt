@@ -20,6 +20,8 @@ sealed interface NewWallpaper {
         val mediaInfo: MediaInfo,
         val tint: Tint? = null,
         val turnedCrop: CropRect? = null,
+        /** A catalog video's download. An edit keeps the wallpaper's: it isn't given here. */
+        val catalogId: String? = null,
     ) : NewWallpaper
 
     /** See [Wallpaper.ProcessedVideo]. */

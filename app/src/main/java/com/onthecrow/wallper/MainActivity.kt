@@ -12,6 +12,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
+import androidx.profileinstaller.ProfileInstaller
 import com.onthecrow.wallper.core.designsystem.theme.ThemeRevealHost
 import com.onthecrow.wallper.core.designsystem.theme.WallperTheme
 import com.onthecrow.wallper.core.designsystem.theme.rememberThemeRevealState
@@ -22,6 +23,7 @@ import com.onthecrow.wallper.splash.SplashScreenDelegate
 import com.onthecrow.wallper.splash.SplashScreenDelegateImpl
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
@@ -42,6 +44,17 @@ class MainActivity : ComponentActivity(), SplashScreenDelegate by SplashScreenDe
             lifecycleScope.launch(Dispatchers.IO) {
                 runCatching { DebugFileTree.copyToExternal(this@MainActivity) }
                     .onFailure { Timber.w(it, "Can't copy the log") }
+            }
+        }
+        // The Baseline Profile of a build the Play Store didn't install (it compiles the profile on install itself):
+        // put where the system compiles it from once the phone is idle; once per install, and a while after the
+        // start, out of its way. Not at the process' start, ProfileInstaller's own way: the process also starts in
+        // direct boot for the wallpaper, and ProfileInstaller keeps a note in credential-encrypted storage. The
+        // activity runs only once the user has unlocked.
+        if (savedInstanceState == null) {
+            lifecycleScope.launch(Dispatchers.IO) {
+                delay(PROFILE_INSTALL_DELAY_MS)
+                ProfileInstaller.writeProfile(this@MainActivity)
             }
         }
         setContent {
@@ -68,5 +81,10 @@ class MainActivity : ComponentActivity(), SplashScreenDelegate by SplashScreenDe
                 }
             }
         }
+    }
+
+    private companion object {
+        /** As long as ProfileInstaller's own initializer waits after the first frame. */
+        const val PROFILE_INSTALL_DELAY_MS = 5_000L
     }
 }

@@ -12,8 +12,13 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 internal abstract class WallpaperDao {
 
-    /** Built-ins first, then the user's wallpapers; each in the order they were added. */
-    @Query("SELECT * FROM wallpapers ORDER BY built_in IS NULL, id")
+    /** The user's wallpapers, then the built-ins, then the catalog's downloaded videos; each in the order they were added. */
+    @Query(
+        """
+        SELECT * FROM wallpapers
+        ORDER BY CASE WHEN built_in IS NOT NULL THEN 1 WHEN remote_id IS NOT NULL THEN 2 ELSE 0 END, id
+        """
+    )
     abstract fun observeAll(): Flow<List<WallpaperEntity>>
 
     @Query("SELECT * FROM wallpapers WHERE is_active = 1 LIMIT 1")
@@ -21,6 +26,10 @@ internal abstract class WallpaperDao {
 
     @Query("SELECT * FROM wallpapers WHERE id = :id")
     abstract suspend fun get(id: Int): WallpaperEntity?
+
+    /** The download of the catalog video [remoteId], if there is one. */
+    @Query("SELECT * FROM wallpapers WHERE remote_id = :remoteId")
+    abstract suspend fun getByRemoteId(remoteId: String): WallpaperEntity?
 
     /** Returns the new row's id. */
     @Insert

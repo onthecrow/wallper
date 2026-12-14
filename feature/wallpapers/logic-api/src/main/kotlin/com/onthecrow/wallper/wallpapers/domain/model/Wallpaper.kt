@@ -31,6 +31,8 @@ sealed interface Wallpaper {
         /** What it is seen through while it is drawn, and its picture wherever that is shown; null for none. */
         val tint: Tint? = null,
         val turnedCrop: CropRect? = null,
+        /** [CatalogWallpaper.id] of the catalog video it was downloaded from; null for the user's own media. */
+        val catalogId: String? = null,
     ) : Wallpaper
 
     /**
@@ -55,6 +57,8 @@ sealed interface Wallpaper {
         val frameHeight: Int = 0,
         val crop: CropRect? = null,
         val turnedCrop: CropRect? = null,
+        /** Optimised from a catalog video ([Media.catalogId]); null for the user's own media. */
+        val catalogId: String? = null,
     ) : Wallpaper
 
     /** Ships with the app: it has settings instead of media and can't be deleted. */

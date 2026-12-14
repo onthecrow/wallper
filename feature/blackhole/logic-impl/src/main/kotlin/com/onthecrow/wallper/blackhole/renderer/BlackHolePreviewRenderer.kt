@@ -7,6 +7,7 @@ import android.opengl.EGL14
 import android.opengl.EGLConfig
 import android.opengl.EGLExt
 import android.opengl.GLES30
+import android.os.Process
 import androidx.core.graphics.createBitmap
 import com.onthecrow.wallper.blackhole.data.LensTablesRepository
 import com.onthecrow.wallper.blackhole.physics.BlackHoleParams
@@ -31,8 +32,15 @@ internal class BlackHolePreviewRenderer @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val tablesRepository: LensTablesRepository,
 ) {
-    // EGL contexts are bound to a thread: one thread for every preview.
-    private val glDispatcher = Executors.newSingleThreadExecutor { Thread(it, "BlackHolePreview") }.asCoroutineDispatcher()
+    // EGL contexts are bound to a thread: one thread for every preview. A picture for the list is made while the
+    // list is on the screen, maybe scrolled: the thread has the background priority and its context, where the
+    // driver can, a low one on the GPU, so that the UI's frames go first.
+    private val glDispatcher = Executors.newSingleThreadExecutor { task ->
+        Thread({
+            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+            task.run()
+        }, "BlackHolePreview")
+    }.asCoroutineDispatcher()
 
     /** False if this device has no OpenGL ES 3.0 or the shaders don't build. */
     suspend fun render(params: BlackHoleParams, file: File, width: Int, height: Int): Boolean {
@@ -57,9 +65,19 @@ internal class BlackHolePreviewRenderer @Inject constructor(
         val version = IntArray(2)
         check(EGL14.eglInitialize(display, version, 0, version, 1)) { "eglInitialize" }
         val config = chooseConfig(display)
+        val clientVersion = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3)
+        val lowPriority = if (EGL14.eglQueryString(display, EGL14.EGL_EXTENSIONS).orEmpty().split(' ')
+                .contains("EGL_IMG_context_priority")
+        ) {
+            intArrayOf(EGL_CONTEXT_PRIORITY_LEVEL_IMG, EGL_CONTEXT_PRIORITY_LOW_IMG)
+        } else {
+            intArrayOf()
+        }
         val eglContext = EGL14.eglCreateContext(
-            display, config, EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE), 0,
-        )
+            display, config, EGL14.EGL_NO_CONTEXT, clientVersion + lowPriority + EGL14.EGL_NONE, 0,
+        ).takeIf { it != EGL14.EGL_NO_CONTEXT }
+            // A driver that names the extension and still refuses the priority.
+            ?: EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT, clientVersion + EGL14.EGL_NONE, 0)
         check(eglContext != EGL14.EGL_NO_CONTEXT) { "No ES 3.0 context" }
         val surface = EGL14.eglCreatePbufferSurface(display, config, intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0)
         try {
@@ -125,5 +143,9 @@ internal class BlackHolePreviewRenderer @Inject constructor(
 
     private companion object {
         const val TAG = "BlackHole"
+
+        // EGL_IMG_context_priority: not in EGL14.
+        const val EGL_CONTEXT_PRIORITY_LEVEL_IMG = 0x3100
+        const val EGL_CONTEXT_PRIORITY_LOW_IMG = 0x3103
     }
 }

@@ -14,13 +14,15 @@ internal class FakeWallpaperDao(initial: List<WallpaperEntity> = emptyList()) : 
     val rows = MutableStateFlow(initial)
     val groupItems = MutableStateFlow(emptyList<WallpaperGroupItemEntity>())
 
-    // Ordered like the query: built-ins first, then by id.
     override fun observeAll(): Flow<List<WallpaperEntity>> =
-        rows.map { all -> all.sortedWith(compareBy({ it.builtIn == null }, { it.id })) }
+        // As the query: the user's, then the built-ins, then the catalog's downloads.
+        rows.map { all -> all.sortedWith(compareBy({ if (it.builtIn != null) 1 else if (it.remoteId != null) 2 else 0 }, { it.id })) }
 
     override fun observeActive(): Flow<WallpaperEntity?> = rows.map { list -> list.firstOrNull { it.isActive } }
 
     override suspend fun get(id: Int): WallpaperEntity? = rows.value.firstOrNull { it.id == id }
+
+    override suspend fun getByRemoteId(remoteId: String): WallpaperEntity? = rows.value.firstOrNull { it.remoteId == remoteId }
 
     override suspend fun insert(wallpaper: WallpaperEntity): Long {
         val id = (rows.value.maxOfOrNull { it.id } ?: 0) + 1

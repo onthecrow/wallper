@@ -27,6 +27,9 @@ dependencies {
     implementation(libs.coil)
     implementation(libs.nimbus)
     implementation(libs.haze)
+    implementation(libs.haze.blur)
+    // The catalog's download icon, an animated vector.
+    implementation(libs.androidx.animation.graphics)
     implementation(libs.timber)
     testImplementation(libs.kotlinx.coroutines.test)
 }

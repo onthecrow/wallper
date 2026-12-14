@@ -205,16 +205,17 @@ class WallpapersLogicTest {
     }
 
     @Test
-    fun `built-ins come first and the rest keep their order`() = runTest {
+    fun `the user's wallpapers come first, then the built-ins, then the catalog's downloads`() = runTest {
+        dao.rows.value += builtInEntity(id = 1, key = BuiltInWallpaper.BLACK_HOLE.key)
+        add(media.copy(catalogId = "from the catalog"))
         add(media)
         add(processed)
-        // Seeded on the first open after the update, so it comes after the user's rows in the table.
-        dao.rows.value += builtInEntity(id = 3, key = BuiltInWallpaper.BLACK_HOLE.key)
 
         val wallpapers = ObserveWallpapersUseCaseImpl(repository)().first()
 
-        assertEquals(Wallpaper.BuiltIn(3, BuiltInWallpaper.BLACK_HOLE, isActive = false), wallpapers[0])
-        assertEquals(listOf(1, 2), wallpapers.drop(1).map { it.id })
+        assertEquals(listOf(3, 4, 1, 2), wallpapers.map { it.id })
+        assertEquals(Wallpaper.BuiltIn(1, BuiltInWallpaper.BLACK_HOLE, isActive = false), wallpapers[2])
+        assertEquals("from the catalog", (wallpapers[3] as Wallpaper.Media).catalogId)
     }
 
     @Test

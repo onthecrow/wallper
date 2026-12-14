@@ -43,10 +43,16 @@ internal class LeadInVideoRenderer(builder: Builder, clipStartUs: Long) : MediaC
     }
 
     // Also follows onStreamChanged when the renderer is enabled, so a stream never follows one from before.
-    override fun onPositionReset(positionUs: Long, joining: Boolean) {
-        super.onPositionReset(positionUs, joining)
+    override fun onPositionReset(positionUs: Long, joining: Boolean, sampleStreamIsResetToKeyFrame: Boolean) {
+        super.onPositionReset(positionUs, joining, sampleStreamIsResetToKeyFrame)
         leadIn.onPositionReset()
     }
+
+    /**
+     * Since Media3 1.11 a seek forward within what was queued may go on without a key frame: the lead-in's times
+     * would no longer follow the stream. Every reset starts from a key frame, as before.
+     */
+    override fun supportsResetPositionWithoutKeyFrameReset(positionUs: Long): Boolean = false
 
     /** The last call with the buffer before the base class reads the time it queues it with. */
     override fun shouldDiscardDecoderInputBuffer(buffer: DecoderInputBuffer): Boolean {

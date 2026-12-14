@@ -3,12 +3,14 @@ package com.onthecrow.wallper.settings
 import androidx.lifecycle.viewModelScope
 import com.onthecrow.wallper.core.coroutines.DispatchersProvider
 import com.onthecrow.wallper.core.engine.LiveWallpaperController
+import com.onthecrow.wallper.core.model.WallpaperPicker
 import com.onthecrow.wallper.core.mvi.BaseViewModel
 import com.onthecrow.wallper.core.navigation.Navigator
 import com.onthecrow.wallper.settings.domain.AppSettings
 import com.onthecrow.wallper.settings.domain.AppSettingsSource
 import com.onthecrow.wallper.settings.domain.CreateReportUseCase
 import com.onthecrow.wallper.settings.domain.DebugBuild
+import com.onthecrow.wallper.settings.domain.WallpaperPickerNoticeMemory
 import com.onthecrow.wallper.wallpapers.domain.ObserveWallpaperStorageUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -25,6 +27,7 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -40,8 +43,9 @@ internal class SettingsViewModel @Inject constructor(
     private val appSettings: AppSettingsSource,
     observeWallpaperStorageUseCase: ObserveWallpaperStorageUseCase,
     private val createReportUseCase: CreateReportUseCase,
+    private val pickerNoticeMemory: WallpaperPickerNoticeMemory,
     private val navigator: Navigator,
-    dispatchersProvider: DispatchersProvider,
+    private val dispatchersProvider: DispatchersProvider,
     debugBuild: DebugBuild,
 ) : BaseViewModel<SettingsEvent, SettingsState, SettingsReducer>(
     SettingsState(isDebugBuild = debugBuild.isDebuggable()),
@@ -53,13 +57,18 @@ internal class SettingsViewModel @Inject constructor(
     /** One report at a time; touched only on the main thread. */
     private var reportJob: Job? = null
 
+    /** One look for the wallpaper screens at a time, against a double tap; main thread only. */
+    private var pickerJob: Job? = null
+
     init {
         eventFlow.onEach { event ->
             when (event) {
                 SettingsEvent.OnResume -> checkRequests.tryEmit(Unit)
-                SettingsEvent.OnSetWallpaperClick -> onEvent(
-                    SettingsEvent.OpenLiveWallpaperChooser(liveWallpaperController.createSetWallpaperIntent())
-                )
+                SettingsEvent.OnSetWallpaperClick -> openWallpaperPicker()
+                is SettingsEvent.OnPickerNoticeContinue -> {
+                    pickerNoticeMemory.markShown(event.picker)
+                    open(event.picker)
+                }
                 SettingsEvent.OnBackClick -> navigator.navigateBack()
                 SettingsEvent.OnStorageClick -> navigator.navigate(StorageDestination)
                 SettingsEvent.OnSendReportClick -> sendReport()
@@ -67,7 +76,6 @@ internal class SettingsViewModel @Inject constructor(
                 is SettingsEvent.OnSaveBatteryChange -> update { it.copy(pauseVideoToSaveBattery = event.enabled) }
                 is SettingsEvent.OnScrollWithPagesChange -> update { it.copy(scrollVideoWithPages = event.enabled) }
                 is SettingsEvent.OnActivateNewWallpapersChange -> update { it.copy(activateNewWallpapers = event.enabled) }
-                is SettingsEvent.OnShowBuiltInWallpapersChange -> update { it.copy(showBuiltInWallpapers = event.enabled) }
                 is SettingsEvent.OnThemeSelect -> update { it.copy(theme = event.theme) }
                 is SettingsEvent.OnDynamicColorChange -> update { it.copy(dynamicColor = event.enabled) }
                 is SettingsEvent.OnShareUsageAndCrashDataChange -> update { it.copy(shareUsageAndCrashData = event.enabled) }
@@ -89,17 +97,42 @@ internal class SettingsViewModel @Inject constructor(
             .launchIn(viewModelScope)
 
         // One check at a time, so an older answer never lands after a newer one. The first one doesn't
-        // wait for the screen's resume, which may come only after its enter transition.
+        // wait for the screen's resume, which may come only after its enter transition. Whether Set has a
+        // screen to open comes with it, so the row shows its button or the phone's settings at once.
         merge(checkRequests, liveWallpaperController.wallpaperChanges())
             .onStart { emit(Unit) }
             .conflate()
-            .map { liveWallpaperController.isWallpaperSet() }
+            .map {
+                SettingsEvent.OnWallpaperChecked(
+                    isSet = liveWallpaperController.isWallpaperSet(),
+                    hasPicker = liveWallpaperController.wallpaperPickers().isNotEmpty(),
+                )
+            }
             .flowOn(dispatchersProvider.io)
-            .onEach { isSet -> onEvent(SettingsEvent.OnWallpaperChecked(isSet)) }
+            .onEach(::onEvent)
             .launchIn(viewModelScope)
     }
 
     private fun update(transform: (AppSettings) -> AppSettings) = appSettings.update(transform)
+
+    /** The first system screen this phone has to set Wallper with, after its notice the first time. */
+    private fun openWallpaperPicker() {
+        if (pickerJob?.isActive == true) return
+        pickerJob = viewModelScope.launch {
+            val picker = withContext(dispatchersProvider.io) { liveWallpaperController.wallpaperPickers().firstOrNull() }
+            when {
+                picker == null -> {
+                    Timber.e("No screen on this phone to set a live wallpaper")
+                    onEvent(SettingsEvent.OnNoWallpaperPicker)
+                }
+                pickerNoticeMemory.isDue(picker) -> onEvent(SettingsEvent.OnPickerNoticeDue(picker))
+                else -> open(picker)
+            }
+        }
+    }
+
+    private fun open(picker: WallpaperPicker) =
+        onEvent(SettingsEvent.OpenWallpaperPicker(picker) { liveWallpaperController.createPickerIntent(picker) })
 
     private fun sendReport() {
         if (reportJob?.isActive == true) return

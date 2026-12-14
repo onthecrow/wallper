@@ -3,6 +3,17 @@
 
     <uses-feature android:name="android.software.live_wallpaper" />
 
+    <!-- The system screens that set a live wallpaper: LiveWallpaperControllerImpl asks which this phone has,
+         to tell the user what the one that opens asks of them. Android 11+ hides them otherwise. -->
+    <queries>
+        <intent>
+            <action android:name="android.service.wallpaper.CHANGE_LIVE_WALLPAPER" />
+        </intent>
+        <intent>
+            <action android:name="android.service.wallpaper.LIVE_WALLPAPER_CHOOSER" />
+        </intent>
+    </queries>
+
     <application>
         <!-- After the store release this class name must never change: the system stores it
              as the selected live wallpaper component. -->

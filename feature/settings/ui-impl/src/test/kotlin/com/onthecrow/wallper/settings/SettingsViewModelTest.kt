@@ -7,11 +7,13 @@ import com.onthecrow.wallper.core.model.BuiltInWallpaper
 import com.onthecrow.wallper.core.navigation.Destination
 import com.onthecrow.wallper.core.model.SeriesSwitch
 import com.onthecrow.wallper.core.model.VideoPlayback
+import com.onthecrow.wallper.core.model.WallpaperPicker
 import com.onthecrow.wallper.core.navigation.Navigator
 import com.onthecrow.wallper.settings.domain.AppSettings
 import com.onthecrow.wallper.settings.domain.AppSettingsSource
 import com.onthecrow.wallper.settings.domain.CreateReportUseCase
 import com.onthecrow.wallper.settings.domain.ThemeMode
+import com.onthecrow.wallper.settings.domain.WallpaperPickerNoticeMemory
 import com.onthecrow.wallper.wallpapers.domain.ObserveWallpaperStorageUseCase
 import com.onthecrow.wallper.wallpapers.domain.model.Wallpaper
 import com.onthecrow.wallper.wallpapers.domain.model.WallpaperStorage
@@ -41,6 +43,7 @@ class SettingsViewModelTest {
 
     private val dispatcher = UnconfinedTestDispatcher()
     private val controller = FakeLiveWallpaperController()
+    private val pickerNotices = FakePickerNoticeMemory()
     private val navigator = FakeNavigator()
     private val appSettings = MutableStateFlow(AppSettings())
     private val storage = MutableStateFlow<List<WallpaperStorage>>(emptyList())
@@ -67,6 +70,7 @@ class SettingsViewModelTest {
         createReportUseCase = object : CreateReportUseCase {
             override suspend fun invoke(): String = reportResult.getOrThrow().also { reports++ }
         },
+        pickerNoticeMemory = pickerNotices,
         navigator = navigator,
         dispatchersProvider = TestDispatchers(dispatcher),
         debugBuild = { isDebuggable },
@@ -79,7 +83,6 @@ class SettingsViewModelTest {
         viewModel.onEvent(SettingsEvent.OnSaveBatteryChange(true))
         viewModel.onEvent(SettingsEvent.OnScrollWithPagesChange(true))
         viewModel.onEvent(SettingsEvent.OnActivateNewWallpapersChange(false))
-        viewModel.onEvent(SettingsEvent.OnShowBuiltInWallpapersChange(false))
         viewModel.onEvent(SettingsEvent.OnDynamicColorChange(false))
         viewModel.onEvent(SettingsEvent.OnShareUsageAndCrashDataChange(false))
         viewModel.onEvent(SettingsEvent.OnPlaybackSelect(VideoPlayback.ONCE))
@@ -91,7 +94,6 @@ class SettingsViewModelTest {
             pauseVideoToSaveBattery = true,
             scrollVideoWithPages = true,
             activateNewWallpapers = false,
-            showBuiltInWallpapers = false,
             theme = ThemeMode.DARK,
             dynamicColor = false,
             shareUsageAndCrashData = false,
@@ -182,6 +184,83 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `the first time Set opens a screen, its notice comes first`() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+        val events = mutableListOf<SettingsEvent>()
+        backgroundScope.launch { viewModel.eventFlow.toList(events) }
+
+        viewModel.onEvent(SettingsEvent.OnSetWallpaperClick)
+
+        assertEquals(WallpaperPicker.PREVIEW, viewModel.state.value.pickerNotice)
+        assertTrue(events.none { it is SettingsEvent.OpenWallpaperPicker })
+    }
+
+    @Test
+    fun `continue opens the screen, and its notice doesn't come again`() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+        val events = mutableListOf<SettingsEvent>()
+        backgroundScope.launch { viewModel.eventFlow.toList(events) }
+
+        viewModel.onEvent(SettingsEvent.OnSetWallpaperClick)
+        viewModel.onEvent(SettingsEvent.OnPickerNoticeContinue(WallpaperPicker.PREVIEW))
+        viewModel.onEvent(SettingsEvent.OnSetWallpaperClick)
+
+        assertEquals(setOf(WallpaperPicker.PREVIEW), pickerNotices.shown)
+        assertEquals(null, viewModel.state.value.pickerNotice)
+        assertEquals(
+            listOf(WallpaperPicker.PREVIEW, WallpaperPicker.PREVIEW),
+            events.filterIsInstance<SettingsEvent.OpenWallpaperPicker>().map { it.picker },
+        )
+    }
+
+    @Test
+    fun `a cancelled notice comes again`() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+
+        viewModel.onEvent(SettingsEvent.OnSetWallpaperClick)
+        viewModel.onEvent(SettingsEvent.OnDialogDismiss)
+        assertEquals(null, viewModel.state.value.pickerNotice)
+
+        viewModel.onEvent(SettingsEvent.OnSetWallpaperClick)
+        assertEquals(WallpaperPicker.PREVIEW, viewModel.state.value.pickerNotice)
+        assertTrue(pickerNotices.shown.isEmpty())
+    }
+
+    @Test
+    fun `a phone without the preview gets the list of live wallpapers, with a notice of its own`() = runTest(dispatcher) {
+        controller.pickers = listOf(WallpaperPicker.LIVE_WALLPAPERS)
+        pickerNotices.shown += WallpaperPicker.PREVIEW
+        val viewModel = createViewModel()
+
+        viewModel.onEvent(SettingsEvent.OnSetWallpaperClick)
+
+        assertEquals(WallpaperPicker.LIVE_WALLPAPERS, viewModel.state.value.pickerNotice)
+    }
+
+    @Test
+    fun `a phone with no screen to set a live wallpaper has no Set`() = runTest(dispatcher) {
+        controller.pickers = emptyList()
+
+        val viewModel = createViewModel()
+
+        assertEquals(false, viewModel.state.value.isWallpaperSet)
+        assertFalse(viewModel.state.value.hasWallpaperPicker)
+    }
+
+    @Test
+    fun `a phone with no screen to set a live wallpaper says so`() = runTest(dispatcher) {
+        controller.pickers = emptyList()
+        val viewModel = createViewModel()
+        val events = mutableListOf<SettingsEvent>()
+        backgroundScope.launch { viewModel.eventFlow.toList(events) }
+
+        viewModel.onEvent(SettingsEvent.OnSetWallpaperClick)
+
+        assertTrue(SettingsEvent.OnNoWallpaperPicker in events)
+        assertEquals(null, viewModel.state.value.pickerNotice)
+    }
+
+    @Test
     fun `back leaves the screen`() = runTest(dispatcher) {
         val viewModel = createViewModel()
 
@@ -194,13 +273,21 @@ class SettingsViewModelTest {
         var isSet = false
         var checks = 0
         val changes = MutableSharedFlow<Unit>()
-        override fun createSetWallpaperIntent(): Intent = error("not used in these tests")
+        var pickers = listOf(WallpaperPicker.PREVIEW, WallpaperPicker.LIVE_WALLPAPERS)
+        override fun wallpaperPickers() = pickers
+        override fun createPickerIntent(picker: WallpaperPicker): Intent = error("only the screen makes an Intent")
         override fun isSupported(wallpaper: BuiltInWallpaper) = true
         override fun isWallpaperSet(): Boolean {
             checks++
             return isSet
         }
         override fun wallpaperChanges(): Flow<Unit> = changes
+    }
+
+    private class FakePickerNoticeMemory : WallpaperPickerNoticeMemory {
+        val shown = mutableSetOf<WallpaperPicker>()
+        override suspend fun isDue(picker: WallpaperPicker) = picker !in shown
+        override fun markShown(picker: WallpaperPicker) { shown += picker }
     }
 
     private class FakeNavigator : Navigator {

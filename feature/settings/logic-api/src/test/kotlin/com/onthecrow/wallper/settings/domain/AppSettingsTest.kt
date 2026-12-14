@@ -36,7 +36,36 @@ class AppSettingsTest {
     }
 
     @Test
+    fun `the main list's view round-trips`() {
+        val settings = AppSettings(
+            mainListGrouped = false,
+            mainListSort = MainListSort.OLDEST,
+            collectionFilter = CollectionFilter.ON_PHONE,
+            myWallpapersCollapsed = true,
+            collectionCollapsed = true,
+        )
+
+        assertEquals(settings, AppSettings.decode(settings.encode()))
+    }
+
+    @Test
+    fun `built-ins hidden by the old switch become a folded collection`() {
+        assertEquals(AppSettings(collectionCollapsed = true), AppSettings.decode("""{"showBuiltInWallpapers":false}"""))
+        assertEquals(AppSettings(), AppSettings.decode("""{"showBuiltInWallpapers":true}"""))
+    }
+
+    @Test
+    fun `once the collection is stored as unfolded the old switch counts no more`() {
+        val unfolded = AppSettings.decode("""{"showBuiltInWallpapers":false}""").copy(collectionCollapsed = false, dynamicColor = false)
+        val stored = unfolded.encode()
+
+        assertEquals(unfolded, AppSettings.decode(stored))
+        assertEquals(false, "showBuiltInWallpapers" in stored)
+    }
+
+    @Test
     fun `malformed text gives the defaults`() {
         assertEquals(AppSettings(), AppSettings.decode("{not json"))
+        assertEquals(AppSettings(), AppSettings.decode("[1, 2]"))
     }
 }

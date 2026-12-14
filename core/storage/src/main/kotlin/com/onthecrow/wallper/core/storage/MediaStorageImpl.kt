@@ -45,6 +45,20 @@ internal class MediaStorageImpl @Inject constructor(
         tempThumbnailFile.copyTo(File(thumbnailsDir, randomName()), overwrite = true).absolutePath
     }.onFailure(Timber::e).getOrNull()
 
+    override fun persistMedia(file: File): String {
+        val target = File(originalsDir, "${randomName()}.mp4")
+        if (!file.renameTo(target)) {
+            file.copyTo(target, overwrite = true)
+            file.delete()
+        }
+        return target.absolutePath
+    }
+
+    override fun persistThumbnail(path: String): String {
+        thumbnailsDir.mkdirs()
+        return File(path).copyTo(File(thumbnailsDir, randomName()), overwrite = true).absolutePath
+    }
+
     override fun clearTemp() {
         if (!tempDir.deleteRecursively()) Timber.e("Can't delete all of $tempDir")
     }

@@ -68,6 +68,7 @@ internal fun WallpaperEntity.toDomain(): Wallpaper? = when {
         frameHeight = mediaHeight,
         crop = CropRect(cropLeft, cropTop, cropRight, cropBottom, cropRotation).takeIf { it.width > 0 && it.height > 0 },
         turnedCrop = turnedCrop,
+        catalogId = remoteId,
     )
     originalPath != null -> Wallpaper.Media(
         id = id,
@@ -80,6 +81,7 @@ internal fun WallpaperEntity.toDomain(): Wallpaper? = when {
         isActive = isActive,
         tint = tint?.let(::Tint),
         turnedCrop = turnedCrop,
+        catalogId = remoteId,
     )
     else -> null
 }
@@ -110,6 +112,7 @@ internal fun NewWallpaper.toEntity(id: Int = 0, isActive: Boolean = false) = whe
         turnedCropRight = turnedCrop?.right,
         turnedCropBottom = turnedCrop?.bottom,
         turnedCropRotation = turnedCrop?.rotation,
+        remoteId = catalogId,
     )
     is NewWallpaper.ProcessedVideo -> WallpaperEntity(
         id = id,
