@@ -71,59 +71,55 @@ internal fun List<ListEntry>.withCardPreviews(
 }
 
 /**
- * The main list: the user's own wallpapers ([ListSection.MINE], in [ListView.sort] by when each was added: its
- * id, which a row keeps through its edits), then the collection ([ListSection.COLLECTION]: the built-ins, then
- * the catalog in its order, each video its download if it is here and an offer to download it if not), each under
- * its title. A download whose video the catalog no longer has is the user's like any other; with no catalog to go
- * by ([catalog] null: not loaded, or the collection folded) nothing is offered and every download stays in the
- * collection. A folded section keeps only the active wallpaper; [CollectionFilter.ON_PHONE] leaves out the offers
- * not being downloaded. The collection's title shows while it has anything, or while it is folded (to unfold it).
- * Not [ListView.grouped], it is one list without titles ([flatEntries]).
+ * The main list: the user's own wallpapers ([ListSection.MINE]), then the collection ([ListSection.COLLECTION]: the
+ * built-ins and the catalog's videos), each under its title. What is on the phone comes first in [ListView.sort] by
+ * when it came (its id, which a row keeps through its edits: a built-in with the app, a download when it was done),
+ * then the catalog's offers, the videos not downloaded, in its order ([onPhoneThenOffers]). A download whose video the
+ * catalog no longer has is the user's like any other; with no catalog to go by ([catalog] null: not loaded, switched
+ * off, or the collection folded) nothing is offered and every download stays in the collection. A folded section
+ * keeps only the active wallpaper; [CollectionFilter.ON_PHONE] leaves out the offers not being downloaded. The
+ * collection's title shows while it has anything, or while it is folded (to unfold it). Not [ListView.grouped], it is
+ * one list without titles: everything on the phone, then the offers.
  *
  * [rows] are the wallpapers there are, those this device can draw.
  */
 internal fun listEntries(rows: List<WallpaperItem>, catalog: List<CatalogEntry>?, view: ListView): List<ListEntry> {
+    if (!view.grouped) return onPhoneThenOffers(rows, catalog, view).map { ListEntry.Card(it) }
     val listed = catalog?.mapTo(HashSet()) { it.wallpaper.id }
     val inCollection = { row: WallpaperItem ->
         row.builtIn != null || (row.catalogId != null && (listed == null || row.catalogId in listed))
     }
     val mine = rows.filterNot(inCollection).inOrder(view.sort)
-    if (!view.grouped) return flatEntries(rows, catalog, view)
-    val downloads = rows.filter { it.catalogId != null }.associateBy { it.catalogId }
-    val collection = rows.filter { it.builtIn != null } + if (catalog == null) {
-        rows.filter { it.catalogId != null }
-    } else {
-        catalog.map { entry -> downloads[entry.wallpaper.id]?.copy(catalog = entry.wallpaper) ?: entry.toItem() }
-    }
-    val shownCollection = when (view.collectionFilter) {
-        CollectionFilter.ALL -> collection
-        CollectionFilter.ON_PHONE -> collection.filter { it.isDownloaded || it.isDownloading }
-    }
+    val collection = onPhoneThenOffers(rows.filter(inCollection), catalog, view)
     return buildList {
         addSection(ListSection.MINE, mine, view)
         if (mine.isEmpty() && ListSection.MINE !in view.collapsed) add(ListEntry.NoneOfMine)
         if (collection.isNotEmpty() || ListSection.COLLECTION in view.collapsed) {
-            addSection(ListSection.COLLECTION, shownCollection, view)
+            addSection(ListSection.COLLECTION, collection, view)
         }
     }
 }
 
 /**
- * The main list in one: everything on the phone in [ListView.sort] by when it was added (the built-ins with the
- * app, a download when it came), then the catalog's offers in its order ([CollectionFilter.ON_PHONE]: only those
- * downloading). No card for none of the user's own: without «My wallpapers» there is nothing for it to stand in.
+ * [onPhone] in [ListView.sort] by when each came, a download with its catalog video while the catalog has it (its card
+ * says so, and keeps the offer's key), then the catalog's offers in its order: all of them, or with
+ * [CollectionFilter.ON_PHONE] those being downloaded.
  */
-private fun flatEntries(rows: List<WallpaperItem>, catalog: List<CatalogEntry>?, view: ListView): List<ListEntry> {
+private fun onPhoneThenOffers(
+    onPhone: List<WallpaperItem>,
+    catalog: List<CatalogEntry>?,
+    view: ListView,
+): List<WallpaperItem> {
     val entries = catalog.orEmpty().associateBy { it.wallpaper.id }
-    val onPhone = rows
+    val here = onPhone
         .map { row -> row.catalogId?.let(entries::get)?.let { row.copy(catalog = it.wallpaper) } ?: row }
         .inOrder(view.sort)
-    val downloaded = rows.mapNotNullTo(HashSet()) { it.catalogId }
+    val downloaded = onPhone.mapNotNullTo(HashSet()) { it.catalogId }
     val offers = catalog.orEmpty()
         .filter { it.wallpaper.id !in downloaded }
         .map { it.toItem() }
         .filter { view.collectionFilter == CollectionFilter.ALL || it.isDownloading }
-    return (onPhone + offers).map { ListEntry.Card(it) }
+    return here + offers
 }
 
 /** Folded, a section keeps the active wallpaper: the glow says what is on the phone's screen. */

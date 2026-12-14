@@ -34,11 +34,28 @@ class ListEntriesTest {
     }
 
     @Test
-    fun `a downloaded video keeps its place in the catalog's order`() {
-        val entries = listEntries(listOf(blackHole, download), catalog = listOf(entry("a"), entry("b")), ListView())
+    fun `in the collection what is on the phone comes first by when it came, then the offers in the catalog's order`() {
+        val later = WallpaperItem(5, "d", isActive = false, catalogId = "d")
+        val rows = listOf(mine, blackHole, download, later)
+        val catalog = listOf(entry("a"), entry("b"), entry("c"), entry("d"))
 
-        assertEquals(listOf("2", "catalog:a", "catalog:b"), entries.drop(3).map { it.key.toString() })
-        assertEquals("b", entries.cards().single { it.id == 3 }.catalog?.id)
+        val newest = listEntries(rows, catalog, ListView())
+        val oldest = listEntries(rows, catalog, ListView(sort = MainListSort.OLDEST))
+
+        // After «My wallpapers»' title, its card and the collection's title. Downloads keep their catalog keys.
+        assertEquals(listOf("catalog:d", "catalog:b", "2", "catalog:a", "catalog:c"), newest.drop(3).map { it.key.toString() })
+        assertEquals(listOf("2", "catalog:b", "catalog:d", "catalog:a", "catalog:c"), oldest.drop(3).map { it.key.toString() })
+        assertEquals("b", newest.cards().single { it.id == 3 }.catalog?.id)
+    }
+
+    @Test
+    fun `on this phone leaves the collection's offers out but those downloading, after what is here`() {
+        val catalog = listOf(entry("a"), entry("b"), entry("c").copy(download = CatalogDownload.Running(0.5f)))
+
+        val entries = listEntries(listOf(blackHole, download), catalog, ListView(collectionFilter = CollectionFilter.ON_PHONE))
+
+        // After «My wallpapers»' title, the card for none of the user's own and the collection's title.
+        assertEquals(listOf("catalog:b", "2", "catalog:c"), entries.drop(3).map { it.key.toString() })
     }
 
     @Test
