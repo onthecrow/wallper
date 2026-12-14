@@ -8,15 +8,21 @@ import android.os.Build
 import android.os.PowerManager
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import javax.inject.Inject
 
 /**
  * Whether the phone asks apps to save power: Battery Saver is on, or it is hot (severe thermal status
  * and up, API 29+; the black hole goes still at the same point).
+ *
+ * Listens on the main thread whatever thread collects: `PowerManager` keeps its thermal listeners in a
+ * map without a lock, and engines collect on threads of their own. An engine released on one while the
+ * next one started on another crashed the process (`ConcurrentModificationException`, 3.0).
  */
 internal class PowerSaving @Inject constructor(@param:ApplicationContext private val context: Context) {
 
@@ -48,7 +54,7 @@ internal class PowerSaving @Inject constructor(@param:ApplicationContext private
                 powerManager.removeThermalStatusListener(thermalListener as PowerManager.OnThermalStatusChangedListener)
             }
         }
-    }.distinctUntilChanged()
+    }.flowOn(Dispatchers.Main).distinctUntilChanged()
 
     private fun isHot(powerManager: PowerManager): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&

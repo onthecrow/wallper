@@ -12,6 +12,7 @@ import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Looper
 import android.os.PowerManager
 import android.view.Choreographer
 import android.view.Display
@@ -50,6 +51,7 @@ import kotlinx.coroutines.android.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import timber.log.Timber
+import java.util.concurrent.Executor
 import kotlin.math.abs
 
 /**
@@ -81,6 +83,13 @@ internal class BlackHoleWallpaperEngine(
 
     private val callbackThread = HandlerThread("BlackHoleFrames").apply { start() }
     private val handler = Handler(callbackThread.looper)
+
+    /**
+     * Where the thermal listener is added and removed: `PowerManager` keeps them in a map without a lock,
+     * and an engine released on its callback thread while the next one started on its own could crash the
+     * process. Posted in order, a removal always follows its add.
+     */
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     // What escapes (the tables out of memory, a settings bug) ends in the placeholder, not in a crash of
     // the process that draws the wallpaper.
@@ -168,11 +177,16 @@ internal class BlackHoleWallpaperEngine(
                 null, handler, ContextCompat.RECEIVER_NOT_EXPORTED,
             )
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val listener = thermalListener as PowerManager.OnThermalStatusChangedListener
-                powerManager?.addThermalStatusListener({ handler.post(it) }, listener)
                 powerManager?.currentThermalStatus?.let(::onThermalStatus)
             }
             if (warming) warmUp() else onVisible(true)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val listener = thermalListener as PowerManager.OnThermalStatusChangedListener
+            // Until the removal comes on the main thread, a change may still come after the teardown: it
+            // would register the gyroscope again.
+            val executor = Executor { command -> handler.post { if (!released) command.run() } }
+            mainHandler.post { powerManager?.addThermalStatusListener(executor, listener) }
         }
         scope.launch { settingsStore.settings.collect(::onSettings) }
     }
@@ -233,11 +247,12 @@ internal class BlackHoleWallpaperEngine(
             choreographer.removeFrameCallback(frameCallback)
             unregisterGyro()
             runCatching { context.unregisterReceiver(powerReceiver) }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                powerManager?.removeThermalStatusListener(thermalListener as PowerManager.OnThermalStatusChangedListener)
-            }
             // Slides that share a GL thread hand no window over: the next one may never say what rate it wants.
             if (slide != null) applyFrameRate(NO_FRAME_RATE)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val listener = thermalListener as PowerManager.OnThermalStatusChangedListener
+            mainHandler.post { powerManager?.removeThermalStatusListener(listener) }
         }
         // Runs after the teardown above on the callback thread, and waits for both.
         gl.release(STOP_TIMEOUT_MS)
