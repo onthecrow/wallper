@@ -18,9 +18,11 @@ import com.onthecrow.wallper.core.model.SeriesSwitch
 import com.onthecrow.wallper.core.model.SlideDuration
 import com.onthecrow.wallper.core.model.SlideTransition
 import com.onthecrow.wallper.core.model.TransitionEffect
+import com.onthecrow.wallper.core.model.WallpaperPicker
 import com.onthecrow.wallper.core.navigation.Destination
 import com.onthecrow.wallper.core.navigation.Navigator
 import com.onthecrow.wallper.settings.domain.AppSettings
+import com.onthecrow.wallper.settings.domain.MainListSort
 import com.onthecrow.wallper.settings.domain.AppSettingsSource
 import com.onthecrow.wallper.editor.EditorDestination
 import com.onthecrow.wallper.wallpapers.WallpaperGroupDestination
@@ -103,7 +105,8 @@ class GroupEditorViewModelTest {
             }
         },
         liveWallpaperController = object : LiveWallpaperController {
-            override fun createSetWallpaperIntent(): Intent = error("not used in these tests")
+            override fun wallpaperPickers(): List<WallpaperPicker> = error("not used in these tests")
+            override fun createPickerIntent(picker: WallpaperPicker): Intent = error("not used in these tests")
             override fun isSupported(wallpaper: BuiltInWallpaper) = builtInsSupported
             override fun isWallpaperSet(): Boolean = error("not used in these tests")
             override fun wallpaperChanges(): Flow<Unit> = error("not used in these tests")
@@ -142,11 +145,14 @@ class GroupEditorViewModelTest {
     )
 
     @Test
-    fun `a new group offers every wallpaper but groups`() = runTest(dispatcher) {
+    fun `a new group offers every wallpaper but groups, the user's own first in the list's order`() = runTest(dispatcher) {
         val viewModel = createViewModel()
 
-        assertEquals(listOf(3, 1, 2), viewModel.state.value.pickable.map { it.id })
+        assertEquals(listOf(2, 1, 3), viewModel.state.value.pickable.map { it.id })
         assertEquals(GroupEditorStep.PICK, viewModel.state.value.step)
+
+        appSettings.update { it.copy(mainListSort = MainListSort.OLDEST) }
+        assertEquals(listOf(1, 2, 3), viewModel.state.value.pickable.map { it.id })
     }
 
     @Test
@@ -155,7 +161,7 @@ class GroupEditorViewModelTest {
 
         val viewModel = createViewModel()
 
-        assertEquals(listOf(1, 2), viewModel.state.value.pickable.map { it.id })
+        assertEquals(listOf(2, 1), viewModel.state.value.pickable.map { it.id })
     }
 
     @Test
@@ -206,7 +212,7 @@ class GroupEditorViewModelTest {
         viewModel.onEvent(GroupEditorEvent.OnDurationPick(SlideDuration(900_000)))
         viewModel.onEvent(GroupEditorEvent.OnSaveClick)
 
-        assertEquals(listOf(SaveCall(null, listOf(3, 2), SlideDuration(900_000))), saves)
+        assertEquals(listOf(SaveCall(null, listOf(2, 3), SlideDuration(900_000))), saves)
         assertEquals(1, backNavigations)
     }
 

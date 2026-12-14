@@ -103,6 +103,13 @@ internal val MIGRATION_7_8 = object : Migration(7, 8) {
  * optimised video's media size and crops are its export's and its windows in it from now on; the rows so far
  * keep their zeros, all of the export.
  */
+internal val MIGRATION_9_10 = object : Migration(9, 10) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE `wallpapers` ADD COLUMN `remote_id` TEXT")
+        connection.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_wallpapers_remote_id` ON `wallpapers` (`remote_id`)")
+    }
+}
+
 internal val MIGRATION_8_9 = object : Migration(8, 9) {
     override fun migrate(connection: SQLiteConnection) {
         connection.execSQL("ALTER TABLE `wallpapers` ADD COLUMN `turned_crop_left` INTEGER")

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- The catalog: its previews and videos come from the server. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Whether a download can start now or waits for a network. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- A download goes on as a foreground service once the app leaves the screen, with its progress shown. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application>
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
+        <!-- The Stop of a download's notification. -->
+        <receiver
+            android:name="com.onthecrow.wallper.wallpapers.catalog.CatalogDownloadStopReceiver"
+            android:exported="false" />
+    </application>
+</manifest>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="catalog_downloads_channel">Wallpaper downloads</string>
+    <string name="catalog_downloads_channel_description">Wallpapers downloading while Wallper isn\'t on the screen, and when they\'re done</string>
+    <string name="catalog_download_title">Downloading wallpaper</string>
+    <!-- As the list's Stop: what came is deleted. -->
+    <string name="catalog_download_stop">Stop</string>
+    <string name="catalog_downloaded_title">Wallpaper downloaded</string>
+    <string name="catalog_downloaded_text">It\'s in Wallper\'s collection. Tap it there to set it.</string>
+    <string name="catalog_download_failed_title">Couldn\'t download the wallpaper</string>
+    <string name="catalog_failed_not_found">It isn\'t available right now.</string>
+    <string name="catalog_failed_server">The server is busy. Try again later.</string>
+    <string name="catalog_failed_no_space">Not enough space on the phone for it.</string>
+    <string name="catalog_failed_corrupted">It came damaged. Try again.</string>
+    <string name="catalog_failed_other">Try again in Wallper.</string>
+</resources>

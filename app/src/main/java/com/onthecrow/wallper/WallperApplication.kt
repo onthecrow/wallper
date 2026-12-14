@@ -1,5 +1,7 @@
 package com.onthecrow.wallper
 
+import androidx.hilt.work.HiltWorkerFactory
+import androidx.work.Configuration
 import android.app.Application
 import android.os.Build
 import com.onthecrow.wallper.core.coroutines.ApplicationScopeProvider
@@ -12,13 +14,20 @@ import timber.log.Timber
 import javax.inject.Inject
 
 @HiltAndroidApp
-class WallperApplication : Application() {
+class WallperApplication : Application(), Configuration.Provider {
 
     @Inject
     lateinit var appSettings: AppSettingsSource
 
     @Inject
     lateinit var scopeProvider: ApplicationScopeProvider
+
+    @Inject
+    lateinit var workerFactory: HiltWorkerFactory
+
+    /** WorkManager starts when first asked (the catalog's downloads), never with the app; see the manifest. */
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
 
     override fun onCreate() {
         super.onCreate()

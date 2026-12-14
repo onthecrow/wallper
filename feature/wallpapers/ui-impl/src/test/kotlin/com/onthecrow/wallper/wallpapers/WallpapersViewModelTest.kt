@@ -11,6 +11,7 @@ import com.onthecrow.wallper.core.model.CropRect
 import com.onthecrow.wallper.core.model.MediaInfo
 import com.onthecrow.wallper.core.model.MediaType
 import com.onthecrow.wallper.core.model.SlideDuration
+import com.onthecrow.wallper.core.model.WallpaperPicker
 import com.onthecrow.wallper.core.navigation.Destination
 import com.onthecrow.wallper.core.navigation.Navigator
 import com.onthecrow.wallper.editor.EditorDestination
@@ -19,10 +20,23 @@ import com.onthecrow.wallper.settings.SettingsDestination
 import com.onthecrow.wallper.settings.domain.AppSettings
 import com.onthecrow.wallper.settings.domain.AppSettingsSource
 import com.onthecrow.wallper.wallpapers.domain.ActivateWallpaperUseCase
+import com.onthecrow.wallper.wallpapers.domain.CancelCatalogDownloadUseCase
+import com.onthecrow.wallper.wallpapers.domain.ResumeCatalogDownloadsUseCase
+import com.onthecrow.wallper.wallpapers.domain.CatalogNoticeMemory
+import com.onthecrow.wallper.wallpapers.domain.DownloadCatalogWallpaperUseCase
+import com.onthecrow.wallper.wallpapers.domain.ObserveCatalogUseCase
+import com.onthecrow.wallper.wallpapers.domain.model.CatalogDownload
+import com.onthecrow.wallper.wallpapers.domain.model.CatalogDownloadError
+import com.onthecrow.wallper.wallpapers.domain.model.CatalogEntry
+import com.onthecrow.wallper.wallpapers.domain.model.CatalogWallpaper
 import com.onthecrow.wallper.wallpapers.domain.DeleteWallpaperUseCase
 import com.onthecrow.wallper.wallpapers.domain.MakeSeriesPictureUseCase
 import com.onthecrow.wallper.wallpapers.domain.ObserveWallpapersUseCase
 import com.onthecrow.wallper.wallpapers.domain.model.Wallpaper
+import com.onthecrow.wallper.settings.domain.CollectionFilter
+import com.onthecrow.wallper.settings.domain.MainListSort
+import com.onthecrow.wallper.wallpapers.model.ListEntry
+import com.onthecrow.wallper.wallpapers.model.ListSection
 import com.onthecrow.wallper.wallpapers.model.WallpaperItem
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +44,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -60,6 +75,13 @@ class WallpapersViewModelTest {
     private var wallpaperSet = false
     private var wallpaperChecks = 0
     private val wallpaperChanges = MutableSharedFlow<Unit>()
+    private val catalog = MutableStateFlow<List<CatalogEntry>?>(emptyList())
+    private var catalogFailure: Exception? = null
+    private val downloads = mutableListOf<Pair<String, Float>>()
+    private val cancels = mutableListOf<String>()
+    private var resumes = 0
+    private var noticeDue = true
+    private var online = true
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -72,6 +94,32 @@ class WallpapersViewModelTest {
         observeWallpapersUseCase = object : ObserveWallpapersUseCase {
             override fun invoke(): Flow<List<Wallpaper>> = wallpapers
         },
+        observeCatalogUseCase = object : ObserveCatalogUseCase {
+            override fun invoke(): Flow<List<CatalogEntry>?> =
+                catalogFailure?.let { failure -> flow { throw failure } } ?: catalog
+        },
+        downloadCatalogWallpaperUseCase = object : DownloadCatalogWallpaperUseCase {
+            override fun invoke(wallpaper: CatalogWallpaper, screenAspectRatio: Float): Boolean {
+                downloads += wallpaper.id to screenAspectRatio
+                return online
+            }
+        },
+        cancelCatalogDownloadUseCase = object : CancelCatalogDownloadUseCase {
+            override fun invoke(id: String) {
+                cancels += id
+            }
+        },
+        resumeCatalogDownloadsUseCase = object : ResumeCatalogDownloadsUseCase {
+            override fun invoke() {
+                resumes++
+            }
+        },
+        catalogNoticeMemory = object : CatalogNoticeMemory {
+            override suspend fun isDue() = noticeDue
+            override fun dismiss() {
+                noticeDue = false
+            }
+        },
         activateWallpaperUseCase = object : ActivateWallpaperUseCase {
             override suspend fun invoke(id: Int) { activated += id }
         },
@@ -82,7 +130,8 @@ class WallpapersViewModelTest {
             override suspend fun invoke(uri: String) = mediaSupported
         },
         liveWallpaperController = object : LiveWallpaperController {
-            override fun createSetWallpaperIntent(): Intent = error("not used in these tests")
+            override fun wallpaperPickers(): List<WallpaperPicker> = error("not used in these tests")
+            override fun createPickerIntent(picker: WallpaperPicker): Intent = error("not used in these tests")
             override fun isSupported(wallpaper: BuiltInWallpaper) = builtInsSupported
             override fun isWallpaperSet(): Boolean {
                 wallpaperChecks++
@@ -241,26 +290,27 @@ class WallpapersViewModelTest {
         wallpapers.value = listOf(builtIn(id = 5), wallpaper(id = 1, type = MediaType.VIDEO))
         val viewModel = createViewModel()
 
+        // The user's first.
         assertEquals(
             listOf(
-                WallpaperItem(5, null, false, BuiltInWallpaper.BLACK_HOLE),
                 WallpaperItem(1, "thumbnail-1", false),
+                WallpaperItem(5, null, false, BuiltInWallpaper.BLACK_HOLE),
             ),
             viewModel.state.value.items,
         )
 
         previews.paths.emit("previews/black_hole_1.png")
-        assertEquals("previews/black_hole_1.png", viewModel.state.value.items.first().picturePath)
+        assertEquals("previews/black_hole_1.png", viewModel.state.value.items.last().picturePath)
 
         wallpapers.value = listOf(builtIn(id = 5, isActive = true), wallpaper(id = 1, type = MediaType.VIDEO))
         assertEquals(
             WallpaperItem(5, "previews/black_hole_1.png", true, BuiltInWallpaper.BLACK_HOLE),
-            viewModel.state.value.items.first(),
+            viewModel.state.value.items.last(),
         )
 
         // Its settings changed the picture, e.g. on the settings screen above the list.
         previews.paths.emit("previews/black_hole_2.png")
-        assertEquals("previews/black_hole_2.png", viewModel.state.value.items.first().picturePath)
+        assertEquals("previews/black_hole_2.png", viewModel.state.value.items.last().picturePath)
         assertEquals(listOf(BuiltInWallpaper.BLACK_HOLE), previews.requests)
     }
 
@@ -283,30 +333,99 @@ class WallpapersViewModelTest {
     }
 
     @Test
-    fun `hidden built-ins leave the list, unless one is the active wallpaper`() = runTest(dispatcher) {
-        wallpapers.value = listOf(builtIn(id = 5), wallpaper(id = 1, type = MediaType.VIDEO))
+    fun `a folded section keeps only the active wallpaper`() = runTest(dispatcher) {
+        wallpapers.value = listOf(builtIn(id = 5), wallpaper(id = 1, type = MediaType.VIDEO), wallpaper(id = 2, type = MediaType.IMAGE))
         val viewModel = createViewModel()
 
-        appSettings.value = AppSettings(showBuiltInWallpapers = false)
-        assertEquals(listOf(1), viewModel.state.value.items.map { it.id })
+        viewModel.onEvent(WallpapersEvent.OnSectionClick(ListSection.COLLECTION))
+        assertTrue(appSettings.value.collectionCollapsed)
+        assertEquals(listOf(2, 1), viewModel.state.value.items.map { it.id })
+        assertTrue(ListEntry.Header(ListSection.COLLECTION, isCollapsed = true) in viewModel.state.value.entries)
 
-        wallpapers.value = listOf(builtIn(id = 5, isActive = true), wallpaper(id = 1, type = MediaType.VIDEO))
-        assertEquals(listOf(5, 1), viewModel.state.value.items.map { it.id })
+        wallpapers.value = listOf(builtIn(id = 5, isActive = true), wallpaper(id = 1, type = MediaType.VIDEO), wallpaper(id = 2, type = MediaType.IMAGE))
+        assertEquals(listOf(2, 1, 5), viewModel.state.value.items.map { it.id })
+
+        viewModel.onEvent(WallpapersEvent.OnSectionClick(ListSection.MINE))
+        assertEquals(listOf(5), viewModel.state.value.items.map { it.id })
+
+        viewModel.onEvent(WallpapersEvent.OnSectionClick(ListSection.MINE))
+        viewModel.onEvent(WallpapersEvent.OnSectionClick(ListSection.COLLECTION))
+        assertEquals(listOf(2, 1, 5), viewModel.state.value.items.map { it.id })
     }
 
     @Test
-    fun `a series is offered from two wallpapers it could pick, not counting groups or hidden built-ins`() = runTest(dispatcher) {
+    fun `each section has its title, and with none of the user's own a card says how to make one`() = runTest(dispatcher) {
+        wallpapers.value = listOf(builtIn(id = 5))
+        val viewModel = createViewModel()
+
+        assertEquals(
+            listOf(
+                ListEntry.Header(ListSection.MINE, isCollapsed = false),
+                ListEntry.NoneOfMine,
+                ListEntry.Header(ListSection.COLLECTION, isCollapsed = false),
+                ListEntry.Card(WallpaperItem(5, null, false, BuiltInWallpaper.BLACK_HOLE)),
+            ),
+            viewModel.state.value.entries,
+        )
+    }
+
+    @Test
+    fun `the user's own come newest first, or oldest first`() = runTest(dispatcher) {
+        val video = wallpaper(id = 1, type = MediaType.VIDEO)
+        wallpapers.value = listOf(video, wallpaper(id = 3, type = MediaType.IMAGE), group(id = 7, video, isActive = false), builtIn(id = 5))
+        val viewModel = createViewModel()
+        assertEquals(listOf(7, 3, 1, 5), viewModel.state.value.items.map { it.id })
+
+        viewModel.onEvent(WallpapersEvent.OnSortPick(MainListSort.OLDEST))
+
+        assertEquals(MainListSort.OLDEST, appSettings.value.mainListSort)
+        assertEquals(MainListSort.OLDEST, viewModel.state.value.view.sort)
+        assertEquals(listOf(1, 3, 7, 5), viewModel.state.value.items.map { it.id })
+    }
+
+    @Test
+    fun `ungrouped, the list is one without titles, and a folded collection's catalog is asked for`() = runTest(dispatcher) {
+        wallpapers.value = listOf(wallpaper(id = 1, type = MediaType.VIDEO), builtIn(id = 5))
+        catalog.value = listOf(entry("a"))
+        appSettings.value = AppSettings(collectionCollapsed = true)
+        val viewModel = createViewModel()
+        assertEquals(0, catalog.subscriptionCount.value)
+
+        viewModel.onEvent(WallpapersEvent.OnGroupedChange(grouped = false))
+
+        assertFalse(appSettings.value.mainListGrouped)
+        assertFalse(viewModel.state.value.view.grouped)
+        assertTrue(viewModel.state.value.entries.none { it is ListEntry.Header })
+        assertEquals(listOf("5", "1", "catalog:a"), viewModel.state.value.items.map { it.key.toString() })
+        assertEquals(1, catalog.subscriptionCount.value)
+    }
+
+    @Test
+    fun `on this phone the collection leaves out the videos not downloaded, not those downloading`() = runTest(dispatcher) {
+        wallpapers.value = listOf(builtIn(id = 5), downloaded(id = 9, catalogId = "b"))
+        catalog.value = listOf(entry("a"), entry("b"), entry("c", CatalogDownload.Waiting(null)))
+        val viewModel = createViewModel()
+
+        viewModel.onEvent(WallpapersEvent.OnFilterPick(CollectionFilter.ON_PHONE))
+
+        assertEquals(CollectionFilter.ON_PHONE, appSettings.value.collectionFilter)
+        assertEquals(listOf("5", "catalog:b", "catalog:c"), viewModel.state.value.items.map { it.key.toString() })
+    }
+
+    @Test
+    fun `a series is offered from two wallpapers it could pick, not counting groups`() = runTest(dispatcher) {
         val video = wallpaper(id = 1, type = MediaType.VIDEO)
         wallpapers.value = listOf(builtIn(id = 5, isActive = true), video, group(id = 9, video, builtIn(id = 5)))
         val viewModel = createViewModel()
         // The black hole and the video.
         assertTrue(viewModel.state.value.offersSeries)
 
-        // Hidden, it stays listed as the active wallpaper, but a new series doesn't offer it.
-        appSettings.value = AppSettings(showBuiltInWallpapers = false)
-        assertEquals(listOf(5, 1, 9), viewModel.state.value.items.map { it.id })
-        assertFalse(viewModel.state.value.offersSeries)
+        // How the list shows them doesn't change what a series can pick.
+        viewModel.onEvent(WallpapersEvent.OnSectionClick(ListSection.COLLECTION))
+        assertTrue(viewModel.state.value.offersSeries)
 
+        wallpapers.value = listOf(video, group(id = 9, video))
+        assertFalse(viewModel.state.value.offersSeries)
         wallpapers.value += wallpaper(id = 2, type = MediaType.IMAGE)
         assertTrue(viewModel.state.value.offersSeries)
     }
@@ -358,6 +477,168 @@ class WallpapersViewModelTest {
         assertTrue(navigator.destinations.isEmpty())
         assertTrue(WallpapersEvent.OnUnsupportedMediaPicked in events)
     }
+
+    @Test
+    fun `the catalog comes after the user's wallpapers and the built-ins, a download in its place`() = runTest(dispatcher) {
+        wallpapers.value = listOf(builtIn(id = 5), wallpaper(id = 1, type = MediaType.VIDEO), downloaded(id = 9, catalogId = "b"))
+        catalog.value = listOf(entry("a"), entry("b"), entry("c"))
+        val viewModel = createViewModel()
+
+        assertEquals(listOf("1", "5", "catalog:a", "catalog:b", "catalog:c"), viewModel.state.value.items.map { it.key.toString() })
+        val b = viewModel.state.value.items.single { it.catalogId == "b" }
+        assertTrue(b.isDownloaded)
+        assertEquals(9, b.id)
+        assertFalse(viewModel.state.value.items.single { it.catalogId == "a" }.isDownloaded)
+    }
+
+    @Test
+    fun `a video taken out of the catalog is no longer offered, and its download stays, the user's now`() = runTest(dispatcher) {
+        wallpapers.value = listOf(wallpaper(id = 1, type = MediaType.VIDEO), downloaded(id = 9, catalogId = "b"))
+        catalog.value = listOf(entry("a"), entry("b"), entry("c"))
+        val viewModel = createViewModel()
+        assertEquals("b", viewModel.item("b").catalog?.id)
+
+        catalog.value = listOf(entry("c"))
+
+        // Among the user's own, the newest.
+        assertEquals(listOf("catalog:b", "1", "catalog:c"), viewModel.state.value.items.map { it.key.toString() })
+        val kept = viewModel.item("b")
+        assertTrue(kept.isDownloaded)
+        // No «Collection» on it.
+        assertEquals(null, kept.catalog)
+    }
+
+    @Test
+    fun `with no catalog to go by nothing is offered and downloads stay as they are`() = runTest(dispatcher) {
+        wallpapers.value = listOf(wallpaper(id = 1, type = MediaType.VIDEO), downloaded(id = 9, catalogId = "b"))
+        catalog.value = null
+        val viewModel = createViewModel()
+
+        assertEquals(listOf("1", "catalog:b"), viewModel.state.value.items.map { it.key.toString() })
+    }
+
+    @Test
+    fun `a catalog that fails leaves the user's wallpapers going`() = runTest(dispatcher) {
+        wallpapers.value = listOf(wallpaper(id = 1, type = MediaType.VIDEO), downloaded(id = 9, catalogId = "b"))
+        catalogFailure = IllegalStateException("WorkManager's database")
+        val viewModel = createViewModel()
+        assertEquals(listOf("1", "catalog:b"), viewModel.state.value.items.map { it.key.toString() })
+
+        wallpapers.value += wallpaper(id = 2, type = MediaType.VIDEO)
+
+        assertEquals(listOf("2", "1", "catalog:b"), viewModel.state.value.items.map { it.key.toString() })
+        assertEquals("", viewModel.state.value.error)
+    }
+
+    @Test
+    fun `a folded collection doesn't ask for the catalog, and keeps its downloads out of sight unless active`() = runTest(dispatcher) {
+        wallpapers.value = listOf(wallpaper(id = 1, type = MediaType.VIDEO), downloaded(id = 9, catalogId = "b"))
+        catalog.value = listOf(entry("a"), entry("b"))
+        appSettings.value = AppSettings(collectionCollapsed = true)
+        val viewModel = createViewModel()
+
+        assertEquals(listOf("1"), viewModel.state.value.items.map { it.key.toString() })
+        // Not even asked for: no previews, no Remote Config.
+        assertEquals(0, catalog.subscriptionCount.value)
+        // Its downloads that a force stop cancelled go on all the same.
+        assertEquals(1, resumes)
+
+        wallpapers.value = listOf(wallpaper(id = 1, type = MediaType.VIDEO), downloaded(id = 9, catalogId = "b").copy(isActive = true))
+        assertEquals(listOf("1", "catalog:b"), viewModel.state.value.items.map { it.key.toString() })
+    }
+
+    @Test
+    fun `a download that has to wait for the network says so`() = runTest(dispatcher) {
+        online = false
+        noticeDue = false
+        catalog.value = listOf(entry("a"))
+        val viewModel = createViewModel()
+        val events = mutableListOf<WallpapersEvent>()
+        backgroundScope.launch { viewModel.eventFlow.toList(events) }
+
+        viewModel.onEvent(WallpapersEvent.OnCatalogClick(viewModel.item("a"), screenAspectRatio = 0.5f))
+
+        assertEquals(listOf("a" to 0.5f), downloads)
+        assertTrue(WallpapersEvent.OnDownloadWaitsForNetwork in events)
+    }
+
+    @Test
+    fun `a catalog video asks before it downloads, and not again once told not to`() = runTest(dispatcher) {
+        catalog.value = listOf(entry("a"), entry("b"))
+        val viewModel = createViewModel()
+        val events = mutableListOf<WallpapersEvent>()
+        backgroundScope.launch { viewModel.eventFlow.toList(events) }
+
+        viewModel.onEvent(WallpapersEvent.OnCatalogClick(viewModel.item("a"), screenAspectRatio = 0.5f))
+        assertEquals("a", viewModel.state.value.downloadNotice?.id)
+        assertTrue(downloads.isEmpty())
+        viewModel.onEvent(WallpapersEvent.OnDownloadConfirm(viewModel.state.value.downloadNotice!!, dontShowAgain = true, screenAspectRatio = 0.5f))
+        viewModel.onEvent(WallpapersEvent.OnCatalogClick(viewModel.item("b"), screenAspectRatio = 0.5f))
+
+        assertEquals(null, viewModel.state.value.downloadNotice)
+        assertEquals(listOf("a" to 0.5f, "b" to 0.5f), downloads)
+        assertEquals(2, events.count { it == WallpapersEvent.OnDownloadStarted })
+    }
+
+    @Test
+    fun `a cancelled notice asks again`() = runTest(dispatcher) {
+        catalog.value = listOf(entry("a"))
+        val viewModel = createViewModel()
+
+        viewModel.onEvent(WallpapersEvent.OnCatalogClick(viewModel.item("a"), screenAspectRatio = 0.5f))
+        viewModel.onEvent(WallpapersEvent.OnDownloadDismiss)
+        viewModel.onEvent(WallpapersEvent.OnCatalogClick(viewModel.item("a"), screenAspectRatio = 0.5f))
+
+        assertEquals("a", viewModel.state.value.downloadNotice?.id)
+        assertTrue(downloads.isEmpty())
+    }
+
+    @Test
+    fun `a video downloading asks whether to stop, and stops`() = runTest(dispatcher) {
+        catalog.value = listOf(entry("a", CatalogDownload.Running(0.4f)))
+        val viewModel = createViewModel()
+
+        viewModel.onEvent(WallpapersEvent.OnCatalogClick(viewModel.item("a"), screenAspectRatio = 0.5f))
+        assertEquals("a", viewModel.state.value.stopCandidate)
+        viewModel.onEvent(WallpapersEvent.OnStopDownloadConfirm("a"))
+
+        assertEquals(null, viewModel.state.value.stopCandidate)
+        assertEquals(listOf("a"), cancels)
+        assertTrue(downloads.isEmpty())
+    }
+
+    @Test
+    fun `a download seen going that gives up says why once, and one that failed before says nothing`() = runTest(dispatcher) {
+        catalog.value = listOf(entry("a", CatalogDownload.Running(0.4f)), entry("b", CatalogDownload.Failed(CatalogDownloadError.SERVER)))
+        val viewModel = createViewModel()
+        val events = mutableListOf<WallpapersEvent>()
+        backgroundScope.launch { viewModel.eventFlow.toList(events) }
+
+        catalog.value = listOf(entry("a", CatalogDownload.Failed(CatalogDownloadError.NO_SPACE)), entry("b", CatalogDownload.Failed(CatalogDownloadError.SERVER)))
+        catalog.value = listOf(entry("a", CatalogDownload.Failed(CatalogDownloadError.NO_SPACE)), entry("b", null))
+
+        assertEquals(listOf(CatalogDownloadError.NO_SPACE), events.filterIsInstance<WallpapersEvent.OnDownloadFailed>().map { it.error })
+    }
+
+    private fun WallpapersViewModel.item(catalogId: String) = state.value.items.single { it.catalogId == catalogId }
+
+    private fun entry(id: String, download: CatalogDownload? = null) = CatalogEntry(
+        wallpaper = CatalogWallpaper(
+            id = id,
+            videoUrl = "https://example.test/$id.mp4",
+            videoBytes = 1000,
+            videoSha256 = "0".repeat(64),
+            previewUrl = "https://example.test/$id.webp",
+            width = 1080,
+            height = 1920,
+            frameRate = 30f,
+            codecs = "avc1.640029",
+        ),
+        previewPath = "preview-$id",
+        download = download,
+    )
+
+    private fun downloaded(id: Int, catalogId: String) = wallpaper(id, MediaType.VIDEO).copy(catalogId = catalogId)
 
     private fun wallpaper(id: Int, type: MediaType) = Wallpaper.Media(
         id = id,

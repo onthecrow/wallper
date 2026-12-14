@@ -37,7 +37,7 @@ internal sealed interface GroupEditorEvent : Event {
     data object OnCloseClick : GroupEditorEvent
 
     // Internal events
-    data class OnWallpapersChanged(val items: List<WallpaperItem>, val showsBuiltIns: Boolean) : GroupEditorEvent
+    data class OnWallpapersChanged(val items: List<WallpaperItem>) : GroupEditorEvent
     data class OnBuiltInPreviewLoaded(val wallpaper: BuiltInWallpaper, val path: String) : GroupEditorEvent
     data class OnGroupLoaded(
         val memberIds: List<Int>,

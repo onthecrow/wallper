@@ -10,6 +10,7 @@ plugins {
     id("wallper.hilt")
     alias(libs.plugins.google.services)
     alias(libs.plugins.firebase.crashlytics)
+    alias(libs.plugins.androidx.baselineprofile)
 }
 
 /** The upload key's values beside the key in singning/, which git ignores. */
@@ -44,8 +45,8 @@ android {
 
     defaultConfig {
         applicationId = "com.onthecrow.wallper"
-        versionCode = 7
-        versionName = "2.1"
+        versionCode = 9
+        versionName = "3.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -73,6 +74,30 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
+    }
+}
+
+// The Baseline Profile is made by hand on a device (./gradlew :app:generateBaselineProfile, see :baselineprofile)
+// and kept in git: a release build has no device to make it on. One profile for the app, in src/main.
+baselineProfile {
+    automaticGenerationDuringBuild = false
+    mergeIntoMain = true
+    // The startup profile also lays the code the app starts with out first in its dex files.
+    dexLayoutOptimization = true
+}
+
+// The plugin's builds are the release build, Firebase and all: nonMinifiedRelease makes the profile,
+// benchmarkRelease measures with it. They run on the developer's own phones and emulators, which Analytics
+// mustn't count (it is off in them for good) and whose mappings Crashlytics doesn't need.
+val profileBuildTypes = setOf("nonMinifiedRelease", "benchmarkRelease")
+androidComponents {
+    onVariants { variant ->
+        variant.manifestPlaceholders.put("analyticsDeactivated", (variant.buildType in profileBuildTypes).toString())
+    }
+}
+tasks.configureEach {
+    if (profileBuildTypes.any { name == "uploadCrashlyticsMappingFile" + it.replaceFirstChar(Char::uppercaseChar) }) {
+        enabled = false
     }
 }
 
@@ -104,11 +129,19 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.splashscreen)
+    // Installs the Baseline Profile where the Play Store doesn't: a sideloaded build compiles it once idle.
+    implementation(libs.androidx.profileinstaller)
+    baselineProfile(projects.baselineprofile)
     implementation(libs.timber)
+    // The catalog's downloads are WorkManager's work, made by Hilt.
+    implementation(libs.androidx.work.runtime)
+    implementation(libs.androidx.hilt.work)
     // Firebase is in release builds only: a debug build neither starts it nor carries it.
     releaseImplementation(platform(libs.firebase.bom))
     releaseImplementation(libs.firebase.analytics)
     releaseImplementation(libs.firebase.crashlytics)
+    // The catalog of downloadable wallpapers.
+    releaseImplementation(libs.firebase.config)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))

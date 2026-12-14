@@ -20,6 +20,7 @@ import com.onthecrow.wallper.wallpapers.domain.SaveWallpaperGroupUseCase
 import com.onthecrow.wallper.wallpapers.domain.SwipeHintMemory
 import com.onthecrow.wallper.wallpapers.domain.model.Wallpaper
 import com.onthecrow.wallper.wallpapers.mapper.toItem
+import com.onthecrow.wallper.wallpapers.model.inOrder
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -78,11 +79,13 @@ internal class GroupEditorViewModel @AssistedInject constructor(
             }
         }.launchIn(viewModelScope)
 
-        // Groups aren't members; built-ins this device can't draw aren't either.
-        combine(observeWallpapersUseCase(), appSettings.settings.map { it.showBuiltInWallpapers }) { wallpapers, showsBuiltIns ->
-            val items = wallpapers.filterNot { it is Wallpaper.Group }.map { it.toItem() }
+        // Groups aren't members; built-ins this device can't draw aren't either. The user's own come first, in
+        // the main list's order; then the built-ins and the downloads.
+        combine(observeWallpapersUseCase(), appSettings.settings.map { it.mainListSort }) { wallpapers, sort ->
+            val (mine, collection) = wallpapers.filterNot { it is Wallpaper.Group }.map { it.toItem() }
                 .filter { item -> item.builtIn?.let(liveWallpaperController::isSupported) ?: true }
-            GroupEditorEvent.OnWallpapersChanged(items, showsBuiltIns)
+                .partition { it.builtIn == null && it.catalogId == null }
+            GroupEditorEvent.OnWallpapersChanged(mine.inOrder(sort) + collection)
         }
             .distinctUntilChanged()
             .onEach(::onEvent)

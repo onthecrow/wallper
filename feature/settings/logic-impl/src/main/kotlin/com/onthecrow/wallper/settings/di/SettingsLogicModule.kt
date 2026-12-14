@@ -5,10 +5,12 @@ import android.content.pm.ApplicationInfo
 import com.onthecrow.wallper.core.engine.WallpaperSettingsSource
 import com.onthecrow.wallper.settings.AppSettingsStore
 import com.onthecrow.wallper.settings.CreateReportUseCaseImpl
+import com.onthecrow.wallper.settings.WallpaperPickerNoticeMemoryImpl
 import com.onthecrow.wallper.settings.WallpaperSettingsSourceImpl
 import com.onthecrow.wallper.settings.domain.AppSettingsSource
 import com.onthecrow.wallper.settings.domain.CreateReportUseCase
 import com.onthecrow.wallper.settings.domain.DebugBuild
+import com.onthecrow.wallper.settings.domain.WallpaperPickerNoticeMemory
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -28,6 +30,9 @@ internal abstract class SettingsLogicModule {
 
     @Binds
     abstract fun bindCreateReport(impl: CreateReportUseCaseImpl): CreateReportUseCase
+
+    @Binds
+    abstract fun bindWallpaperPickerNoticeMemory(impl: WallpaperPickerNoticeMemoryImpl): WallpaperPickerNoticeMemory
 
     companion object {
         @Provides

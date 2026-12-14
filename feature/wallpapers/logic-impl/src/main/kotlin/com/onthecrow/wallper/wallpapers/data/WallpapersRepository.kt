@@ -25,6 +25,8 @@ internal class WallpapersRepository @Inject constructor(
 
     suspend fun get(id: Int): WallpaperEntity? = wallpaperDao.get(id)
 
+    suspend fun getByRemoteId(remoteId: String): WallpaperEntity? = wallpaperDao.getByRemoteId(remoteId)
+
     /** Wallpaper [id], a group with its members. */
     suspend fun getWallpaper(id: Int): Wallpaper? {
         val row = wallpaperDao.get(id) ?: return null

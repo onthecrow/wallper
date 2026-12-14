@@ -16,10 +16,15 @@ import com.onthecrow.wallper.core.model.MediaType
  * each way the screen can be turned; before, those held zeros too, like a built-in's (all of the export is
  * shown). Rows from before v4 may have both paths; they are processed videos that still keep the original.
  *
+ * A catalog video once downloaded is a row of media like the user's, with [remoteId]: one row per video at most.
+ *
  * A group (a series) has [slideDurationMs], maybe a [transition], and placeholders in the media columns,
  * like a built-in; its members are in [WallpaperGroupItemEntity].
  */
-@Entity(tableName = "wallpapers", indices = [Index(value = ["built_in"], unique = true)])
+@Entity(
+    tableName = "wallpapers",
+    indices = [Index(value = ["built_in"], unique = true), Index(value = ["remote_id"], unique = true)],
+)
 internal data class WallpaperEntity(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     @ColumnInfo(name = "type") val type: MediaType,
@@ -70,6 +75,11 @@ internal data class WallpaperEntity(
     @ColumnInfo(name = "turned_crop_right") val turnedCropRight: Int? = null,
     @ColumnInfo(name = "turned_crop_bottom") val turnedCropBottom: Int? = null,
     @ColumnInfo(name = "turned_crop_rotation") val turnedCropRotation: Float? = null,
+    /**
+     * [com.onthecrow.wallper.wallpapers.domain.model.CatalogWallpaper.id] of the catalog video the row was
+     * downloaded from, null for the user's own media; since v10. An edit keeps it.
+     */
+    @ColumnInfo(name = "remote_id") val remoteId: String? = null,
 )
 
 /** [WallpaperEntity.turnedCropLeft] and the others as a crop, null unless all of them are there. */

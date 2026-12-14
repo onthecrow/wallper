@@ -25,3 +25,9 @@ local.properties
 /*_TZ.md
 /*_DESIGN.md
 /CODE_REVIEW.md
+/firebase/
+# The debug build's catalog: it has the server's address.
+/app/src/debug/assets/catalog.json
+# The catalog's media: sources, exports, previews and the catalog itself (it has the server's address). Never
+# `git clean -x`: the sources are the only copies.
+/catalog-media/

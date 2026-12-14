@@ -6,6 +6,7 @@ import java.io.File
 internal class FakeMediaStorage : MediaStorage {
 
     val deletedPaths = mutableListOf<String>()
+    val persistedPaths = mutableListOf<String>()
 
     override val tempMediaFile = File("editor/media")
     override val tempThumbnailFile = File("editor/thumbnail")
@@ -15,6 +16,8 @@ internal class FakeMediaStorage : MediaStorage {
     override fun persistTempMedia(): String = "originals/media"
     override fun persistTempProcessed(): String = "originals/processed.mp4"
     override fun persistTempThumbnail(): String = "thumbnails/thumbnail"
+    override fun persistMedia(file: File): String = "originals/${file.name}".also(persistedPaths::add)
+    override fun persistThumbnail(path: String): String = "thumbnails/${File(path).name}".also(persistedPaths::add)
     override fun clearTemp() = Unit
 
     override fun delete(path: String) {

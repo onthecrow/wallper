@@ -356,6 +356,48 @@ class WallpapersMigrationTest {
     }
 
     @Test
+    fun `migration 9 to 10 keeps the wallpapers the user's own, and a download keeps its catalog video`() = runTest {
+        createDatabase(version = 9) { connection ->
+            connection.execSQL(
+                """
+                INSERT INTO wallpapers (id, type, original_path, processed_path, thumbnail_path,
+                    crop_left, crop_top, crop_right, crop_bottom, crop_rotation, clip_start_ms, clip_end_ms,
+                    media_width, media_height, media_rotation, media_duration_ms, is_active, built_in,
+                    slide_duration_ms, tint, transition, transition_ms, turned_crop_left, turned_crop_top,
+                    turned_crop_right, turned_crop_bottom, turned_crop_rotation)
+                VALUES (1, 'VIDEO', 'originals/a', NULL, 'thumbnails/a',
+                    10, 20, 110, 220, 0, 500, 1500, 1920, 1080, 0, 3000, 1, NULL, NULL, NULL, NULL, NULL,
+                    NULL, NULL, NULL, NULL, NULL)
+                """.trimIndent()
+            )
+        }
+
+        val rows = withDatabase { database ->
+            val dao = database.wallpaperDao()
+            dao.insert(
+                NewWallpaper.Media(
+                    type = MediaType.VIDEO,
+                    originalPath = "originals/c",
+                    thumbnailPath = "thumbnails/c",
+                    crop = CropRect(0, 0, 1080, 1920),
+                    clip = ClipRange(0, 0),
+                    mediaInfo = MediaInfo(2160, 3840, 0, 12000),
+                    catalogId = "1757428490",
+                ).toEntity()
+            )
+            dao.observeAll().first()
+        }
+
+        assertNull(assertIs<Wallpaper.Media>(rows.single { it.id == 1 }.toDomain()).catalogId)
+        val download = assertIs<Wallpaper.Media>(rows.single { it.originalPath == "originals/c" }.toDomain())
+        assertEquals("1757428490", download.catalogId)
+        // The user's first, the built-ins after them, the downloads last.
+        assertEquals(listOf(null, BuiltInWallpaper.BLACK_HOLE.key, null), rows.map { it.builtIn })
+        assertEquals("1757428490", rows.last().remoteId)
+        assertBuiltInsSeeded(rows)
+    }
+
+    @Test
     fun `a fresh install gets the built-ins`() = runTest {
         val rows = withDatabase { it.wallpaperDao().observeAll().first() }
 

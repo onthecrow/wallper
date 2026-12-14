@@ -18,6 +18,8 @@ internal class FakeMediaStorage : MediaStorage {
     override fun persistTempMedia() = MEDIA.also(persisted::add)
     override fun persistTempProcessed() = PROCESSED.also(persisted::add)
     override fun persistTempThumbnail() = THUMBNAIL.also(persisted::add)
+    override fun persistMedia(file: File) = MEDIA.also(persisted::add)
+    override fun persistThumbnail(path: String) = THUMBNAIL.also(persisted::add)
 
     override fun clearTemp() {
         clears++

@@ -43,9 +43,16 @@ internal data class EditorState(
         get() = media != null && (trim != media.initialTrim || isOptimised || tint.tint != media.edited?.tint)
 }
 
-/** A new wallpaper keeps the whole video until the user moves a handle; an edited one starts from its trim. */
+/**
+ * A new wallpaper keeps the whole video until the user moves a handle; an edited one starts from its trim. A saved
+ * clip without an end of its own plays to the video's end (a catalog download is saved so, whole): the bar shows it
+ * up to there, not as nothing.
+ */
 internal val PreparedMedia.initialTrim: ClipRange
-    get() = edited?.clip ?: ClipRange(startMs = 0, endMs = mediaInfo.durationMs)
+    get() {
+        val clip = edited?.clip ?: return ClipRange(startMs = 0, endMs = mediaInfo.durationMs)
+        return if (clip.endMsOrNull == null) clip.copy(endMs = mediaInfo.durationMs) else clip
+    }
 
 /** A new wallpaper has no tint; an edited one starts from its own, the picker at its colour. */
 internal val PreparedMedia.initialTint: TintChoice

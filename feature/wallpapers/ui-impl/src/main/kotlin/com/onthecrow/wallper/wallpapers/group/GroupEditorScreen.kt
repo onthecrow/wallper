@@ -2,7 +2,6 @@
 
 package com.onthecrow.wallper.wallpapers.group
 
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -53,6 +52,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import kotlinx.coroutines.launch
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.Text
@@ -79,7 +82,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -118,12 +120,13 @@ internal fun GroupEditorScreen(
     onEvent: (GroupEditorEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
     val saveFailedMessage = stringResource(R.string.group_save_failed)
+    val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(eventFlow) {
         eventFlow.collect { event ->
             if (event == GroupEditorEvent.OnSaveFailed) {
-                Toast.makeText(context, saveFailedMessage, Toast.LENGTH_LONG).show()
+                // Its own coroutine: a snackbar waits until it is gone.
+                launch { snackbarHostState.showSnackbar(saveFailedMessage, duration = SnackbarDuration.Long) }
             }
         }
     }
@@ -143,6 +146,7 @@ internal fun GroupEditorScreen(
 
     Scaffold(
         modifier = modifier,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             CenterAlignedTopAppBar(
                 title = {

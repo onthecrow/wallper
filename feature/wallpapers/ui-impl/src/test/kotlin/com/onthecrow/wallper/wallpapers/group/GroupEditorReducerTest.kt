@@ -144,21 +144,20 @@ class GroupEditorReducerTest {
     }
 
     @Test
-    fun `hidden built-ins aren't offered unless they are members already`() = runTest {
+    fun `everything that can be a member is offered, built-ins too`() = runTest {
         val blackHole = WallpaperItem(9, null, false, BuiltInWallpaper.BLACK_HOLE)
-        val state = reducer.reduce(GroupEditorState(), GroupEditorEvent.OnWallpapersChanged(items + blackHole, showsBuiltIns = false))
+        val state = reducer.reduce(GroupEditorState(), GroupEditorEvent.OnWallpapersChanged(items + blackHole))
 
-        assertEquals(items, state.pickable)
-        assertEquals(items + blackHole, state.copy(members = listOf(9)).pickable)
+        assertEquals(items + blackHole, state.pickable)
     }
 
     @Test
     fun `a rendered preview becomes the built-in's picture and survives list updates`() = runTest {
         val blackHole = WallpaperItem(9, null, false, BuiltInWallpaper.BLACK_HOLE)
-        var state = reducer.reduce(GroupEditorState(), GroupEditorEvent.OnWallpapersChanged(listOf(blackHole), showsBuiltIns = true))
+        var state = reducer.reduce(GroupEditorState(), GroupEditorEvent.OnWallpapersChanged(listOf(blackHole)))
 
         state = reducer.reduce(state, GroupEditorEvent.OnBuiltInPreviewLoaded(BuiltInWallpaper.BLACK_HOLE, "previews/bh.png"))
-        state = reducer.reduce(state, GroupEditorEvent.OnWallpapersChanged(listOf(blackHole), showsBuiltIns = true))
+        state = reducer.reduce(state, GroupEditorEvent.OnWallpapersChanged(listOf(blackHole)))
 
         assertEquals("previews/bh.png", state.wallpapers.single().picturePath)
     }

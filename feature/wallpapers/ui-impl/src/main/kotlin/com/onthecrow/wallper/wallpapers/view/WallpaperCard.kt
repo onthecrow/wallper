@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
@@ -43,7 +44,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toOffset
 import androidx.compose.ui.zIndex
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.onthecrow.nimbus.NimbusEffect
 import com.onthecrow.nimbus.NimbusLayer
 import com.onthecrow.nimbus.NimbusMotion
@@ -61,8 +62,12 @@ import kotlin.math.roundToInt
  * With [selected] it is a choice instead (a group's members): no actions and no glow; a tap toggles it,
  * and a chosen one is tinted in the accent colour with a check in the middle.
  *
+ * A catalog video not downloaded yet has no actions: a download icon in the middle, ringed by its progress while
+ * it downloads ([CatalogDownloadMark]); a tap downloads it, or asks whether to stop.
+ *
  * @param onEditClick the editor for media that keeps its original, a group's members, the settings of a built-in.
  * @param onDeleteClick the user's media and groups only: built-ins stay.
+ * @param showsCollection the «Collection» label of a catalog video; the main list's section says it instead.
  */
 @Composable
 internal fun WallpaperCard(
@@ -72,6 +77,7 @@ internal fun WallpaperCard(
     onDeleteClick: () -> Unit,
     modifier: Modifier = Modifier,
     selected: Boolean? = null,
+    showsCollection: Boolean = true,
 ) {
     val haptics = LocalHapticFeedback.current
     val isMarked = selected == null && wallpaper.isActive
@@ -90,12 +96,17 @@ internal fun WallpaperCard(
             // Over its neighbours, which its glow reaches.
             .zIndex(if (isMarked) 1f else 0f)
             .activeGlow(isMarked, accent, contrast)
+            // The glow draws itself anew every frame while it shows; the card is in a layer of its own, so that
+            // its picture, buttons and labels aren't recorded again with it.
+            .graphicsLayer()
             .semantics { if (isMarked) stateDescription = activeDescription },
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             WallpaperPicture(wallpaper, Modifier.matchParentSize())
             if (selected != null) {
                 SelectionMark(selected)
+            } else if (!wallpaper.isDownloaded) {
+                CatalogDownloadMark(wallpaper.download)
             } else {
                 // Each element shades its corner behind it. The actions' shade reaches furthest: they come
                 // first, so that it falls on the picture only.
@@ -112,7 +123,7 @@ internal fun WallpaperCard(
                     }
                 }
             }
-            KindLabel(wallpaper)
+            KindLabel(wallpaper, showsCollection)
         }
     }
 }
@@ -163,17 +174,27 @@ internal fun WallpaperPicture(wallpaper: WallpaperItem, modifier: Modifier = Mod
     }
 }
 
-/** What the wallpaper is ([labelRes]), bottom right of a card or a row, over the corner's shade. */
+/**
+ * What the wallpaper is ([labelRes]), bottom right of a card or a row, over the corner's shade. A catalog video
+ * says so first ([showsCollection]), and once downloaded how it is kept too.
+ */
 @Composable
-internal fun BoxScope.KindLabel(wallpaper: WallpaperItem) {
-    WallpaperLabel(
-        text = stringResource(wallpaper.labelRes()),
-        isOutlined = wallpaper.isOptimised,
+internal fun BoxScope.KindLabel(wallpaper: WallpaperItem, showsCollection: Boolean = true) {
+    Row(
         modifier = Modifier
             .align(Alignment.BottomEnd)
             .cornerShade(Alignment.BottomEnd)
             .padding(8.dp),
-    )
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        // Only while it is in the catalog: one taken out of it is the user's like any other.
+        if (showsCollection && wallpaper.catalog != null) {
+            WallpaperLabel(text = stringResource(R.string.collection), isOutlined = false)
+        }
+        if (wallpaper.isDownloaded) {
+            WallpaperLabel(text = stringResource(wallpaper.labelRes()), isOutlined = wallpaper.isOptimised)
+        }
+    }
 }
 
 /**

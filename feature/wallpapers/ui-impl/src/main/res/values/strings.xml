@@ -50,4 +50,39 @@
     <string name="transition_iris">Iris</string>
     <string name="transition_ripple">Ripple</string>
     <string name="transition_pixelate">Pixelate</string>
+    <string name="collection">Collection</string>
+    <string name="catalog_download">Download</string>
+    <string name="catalog_downloading">Downloading</string>
+    <string name="catalog_notice_title">Download this wallpaper?</string>
+    <string name="catalog_notice_text">It isn\'t on your phone yet. The download is %1$s.</string>
+    <string name="catalog_notice_dont_show">Don\'t show again</string>
+    <string name="catalog_stop_title">Stop downloading?</string>
+    <string name="catalog_stop_text">What has come so far will be deleted.</string>
+    <string name="catalog_stop">Stop</string>
+    <string name="catalog_continue">Continue</string>
+    <string name="catalog_error_not_found">This wallpaper isn\'t available right now.</string>
+    <string name="catalog_error_server">The server is busy. Try again later.</string>
+    <string name="catalog_error_no_space">Not enough space on the phone for this wallpaper.</string>
+    <string name="catalog_error_corrupted">The download came damaged. Try again.</string>
+    <string name="catalog_error_other">Couldn\'t download the wallpaper. Try again.</string>
+    <string name="delete_catalog_text">It can be downloaded again while it\'s in the collection.</string>
+    <!-- The main list's sections: what the user made, and what Wallper gives. -->
+    <string name="list_section_mine">My wallpapers</string>
+    <string name="list_section_collection">Collection</string>
+    <string name="list_section_expanded">Shown</string>
+    <string name="list_section_collapsed">Folded away</string>
+    <string name="list_section_expand">Show</string>
+    <string name="list_section_collapse">Fold away</string>
+    <!-- The app bar's menu of how the main list shows its wallpapers. -->
+    <string name="list_view_menu">Sort and group</string>
+    <string name="list_grouped">Group into sections</string>
+    <string name="list_order">Order</string>
+    <string name="list_sort_newest">Newest first</string>
+    <string name="list_sort_oldest">Oldest first</string>
+    <string name="list_show">Show</string>
+    <string name="list_filter_all">All wallpapers</string>
+    <string name="list_filter_on_phone">Only on this phone</string>
+    <string name="list_none_title">None of your own yet</string>
+    <string name="list_none_text">Make one from a video or photo in your gallery</string>
+    <string name="catalog_waits_for_network">No internet. The wallpaper will download once you\'re online.</string>
 </resources>

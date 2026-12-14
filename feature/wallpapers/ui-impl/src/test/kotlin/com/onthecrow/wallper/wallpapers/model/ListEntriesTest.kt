@@ -1,0 +1,110 @@
+package com.onthecrow.wallper.wallpapers.model
+
+import com.onthecrow.wallper.core.model.BuiltInWallpaper
+import com.onthecrow.wallper.settings.domain.CollectionFilter
+import com.onthecrow.wallper.settings.domain.MainListSort
+import com.onthecrow.wallper.wallpapers.domain.model.CatalogDownload
+import com.onthecrow.wallper.wallpapers.domain.model.CatalogEntry
+import com.onthecrow.wallper.wallpapers.domain.model.CatalogWallpaper
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class ListEntriesTest {
+
+    private val mine = WallpaperItem(1, "a", isActive = false)
+    private val blackHole = WallpaperItem(2, null, isActive = false, builtIn = BuiltInWallpaper.BLACK_HOLE)
+    private val download = WallpaperItem(3, "b", isActive = false, catalogId = "b")
+
+    @Test
+    fun `with no catalog to go by a download stays in the collection`() {
+        val entries = listEntries(listOf(mine, download), catalog = null, ListView())
+
+        assertEquals(
+            listOf(header(ListSection.MINE), card(mine), header(ListSection.COLLECTION), card(download)),
+            entries,
+        )
+    }
+
+    @Test
+    fun `a download its catalog no longer has is the user's own`() {
+        val entries = listEntries(listOf(mine, download), catalog = listOf(entry("c")), ListView())
+
+        assertEquals(listOf(3, 1), entries.cards().filter { it.isDownloaded }.map { it.id })
+        assertEquals(header(ListSection.COLLECTION), entries[3])
+    }
+
+    @Test
+    fun `a downloaded video keeps its place in the catalog's order`() {
+        val entries = listEntries(listOf(blackHole, download), catalog = listOf(entry("a"), entry("b")), ListView())
+
+        assertEquals(listOf("2", "catalog:a", "catalog:b"), entries.drop(3).map { it.key.toString() })
+        assertEquals("b", entries.cards().single { it.id == 3 }.catalog?.id)
+    }
+
+    @Test
+    fun `a folded collection keeps its title to unfold it by, even with nothing in it`() {
+        val folded = ListView(collapsed = setOf(ListSection.COLLECTION))
+
+        assertEquals(
+            listOf(header(ListSection.MINE), card(mine), header(ListSection.COLLECTION, isCollapsed = true)),
+            listEntries(listOf(mine), catalog = null, folded),
+        )
+        // Unfolded with nothing in it, it has none.
+        assertEquals(listOf(header(ListSection.MINE), card(mine)), listEntries(listOf(mine), catalog = null, ListView()))
+    }
+
+    @Test
+    fun `a folded section of the user's own has no card saying there are none`() {
+        val folded = ListView(collapsed = setOf(ListSection.MINE))
+
+        assertEquals(
+            listOf(header(ListSection.MINE, isCollapsed = true), header(ListSection.COLLECTION), card(blackHole)),
+            listEntries(listOf(blackHole), catalog = null, folded),
+        )
+    }
+
+    @Test
+    fun `ungrouped, everything on the phone is one list by when it was added, then the offers, nothing folded`() {
+        val rows = listOf(mine, blackHole, download)
+        val catalog = listOf(entry("a"), entry("b"))
+        val flat = ListView(grouped = false, collapsed = ListSection.entries.toSet())
+
+        val newest = listEntries(rows, catalog, flat)
+        val oldest = listEntries(rows, catalog, flat.copy(sort = MainListSort.OLDEST))
+
+        // The download (3) keeps its catalog key, so that its card stays when it came.
+        assertEquals(listOf("catalog:b", "2", "1", "catalog:a"), newest.map { it.key.toString() })
+        assertEquals(listOf("1", "2", "catalog:b", "catalog:a"), oldest.map { it.key.toString() })
+        // Its card says it is the collection's: no section does.
+        assertEquals("b", newest.cards().first().catalog?.id)
+    }
+
+    @Test
+    fun `ungrouped, on this phone leaves out the offers not downloading, and none of the user's own has no card`() {
+        val catalog = listOf(entry("a"), entry("c").copy(download = CatalogDownload.Running(0.5f)))
+
+        val entries = listEntries(listOf(blackHole), catalog, ListView(grouped = false, collectionFilter = CollectionFilter.ON_PHONE))
+
+        assertEquals(listOf("2", "catalog:c"), entries.map { it.key.toString() })
+    }
+
+    private fun header(section: ListSection, isCollapsed: Boolean = false) = ListEntry.Header(section, isCollapsed)
+
+    private fun card(item: WallpaperItem) = ListEntry.Card(item)
+
+    private fun entry(id: String) = CatalogEntry(
+        wallpaper = CatalogWallpaper(
+            id = id,
+            videoUrl = "https://example.test/$id.mp4",
+            videoBytes = 1000,
+            videoSha256 = "0".repeat(64),
+            previewUrl = "https://example.test/$id.webp",
+            width = 1080,
+            height = 1920,
+            frameRate = 30f,
+            codecs = "avc1.640029",
+        ),
+        previewPath = "preview-$id",
+        download = null,
+    )
+}

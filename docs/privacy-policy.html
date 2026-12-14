@@ -78,12 +78,13 @@
 <body>
 <main>
   <h1>Wallper privacy policy</h1>
-  <p class="meta">Effective November 12, 2026</p>
+  <p class="meta">Effective December 13, 2026</p>
 
   <p>
     Wallper is a live wallpaper app: you pick a video or a picture, crop it, and Wallper plays it on your home and
     lock screens. It also has a built-in animated black hole. This policy explains what Wallper keeps on your phone,
-    what it sends, and why. It covers the Wallper app for Android, made by onthecrow.
+    what it sends, and why. It covers the Wallper app for Android, made by onthecrow. Wallper also offers a collection
+    of its own wallpapers, which you can download.
   </p>
 
   <section class="summary">
@@ -94,6 +95,11 @@
       <li>
         Wallper uses Google's Firebase to learn how the app is used (Analytics) and why it crashes (Crashlytics).
         Neither gets your media, your name or your precise location. You can turn both off in the app's settings.
+      </li>
+      <li>
+        Wallpapers from Wallper's collection come from Wallper's server, run on Cloudflare, and are downloaded only
+        when you choose one. Like any website, the server sees your IP address. Which wallpapers the collection has
+        comes from Firebase Remote Config.
       </li>
       <li>A report with the app's log is sent only when you tap «Send a report», and only to where you choose.</li>
     </ul>
@@ -107,6 +113,11 @@
       a thumbnail and, for an optimised video, the cropped and trimmed copy. For a series it keeps one picture made of
       its first wallpapers' pictures, made again without a wallpaper you delete. Deleting a wallpaper or a series in
       Wallper deletes its copies; the original in your gallery stays.
+    </li>
+    <li>
+      <strong>The collection.</strong> The collection's previews are kept once downloaded, so each is fetched only
+      once. A wallpaper you download from it is kept like your own until you delete it; you can download it again
+      later.
     </li>
     <li>
       <strong>Your settings,</strong> such as how videos play, the theme and the black hole's look, are kept in the
@@ -125,7 +136,7 @@
 
   <h2>What Wallper sends, and why</h2>
   <p>
-    Wallper uses two services of Firebase, run by Google LLC. They send data from your phone to Google's servers over
+    Wallper uses three services of Firebase, run by Google LLC. They send data from your phone to Google's servers over
     an encrypted connection. Google processes it on Wallper's behalf, as described in
     <a href="https://firebase.google.com/support/privacy">Privacy and Security in Firebase</a> and the
     <a href="https://policies.google.com/privacy">Google Privacy Policy</a>; Google's servers may be outside your
@@ -171,12 +182,34 @@
     used to identify you, and it isn't combined with other data about you.
   </p>
 
+  <h3>Firebase Remote Config</h3>
+  <p>
+    It tells Wallper which wallpapers its collection has and where to download them, so the collection can change
+    without an app update. To ask for it, the app sends the app's version, your phone's language, time zone and
+    Android version, and a Firebase installation identifier, a random number that is reset when you reinstall the app.
+    It doesn't collect usage data, and the collection needs it, so «Share usage and crash data» doesn't turn it off.
+  </p>
+
+  <h3>Wallper's server</h3>
+  <p>
+    The collection's previews and wallpapers are downloaded from Wallper's server, which runs on Cloudflare, Inc., over
+    an encrypted connection. As with any website, the server sees your IP address and which files are asked for; no
+    other data is sent. Cloudflare processes this to deliver the files, as described in the
+    <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare Privacy Policy</a>. A download that goes on while
+    Wallper isn't on the screen shows its progress in a notification.
+  </p>
+
   <h3>Turning it off</h3>
   <p>
     «Share usage and crash data», under Privacy in the app's settings, is on when you install Wallper. Turn it off,
     and Analytics stops collecting and Crashlytics stops sending reports. Crashes while it's off are still noted on
     your phone, and those notes are deleted, not sent, when you turn it back on. What was sent before stays with
     Google for the periods below.
+  </p>
+  <p>
+    Folding away the collection on Wallper's main screen stops it too: while it is folded away, Wallper doesn't ask
+    which wallpapers it has or download their previews. A main screen not grouped into sections shows the collection,
+    and asks again. A wallpaper you chose to download still finishes.
   </p>
 
   <h3>How long Google keeps it</h3>

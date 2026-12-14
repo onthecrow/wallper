@@ -5,6 +5,10 @@ import com.onthecrow.wallper.core.model.VideoPlayback
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * What the user may change about the app as a whole; the black hole has settings of its own.
@@ -23,8 +27,20 @@ data class AppSettings(
     val scrollVideoWithPages: Boolean = false,
     /** Make a wallpaper the active one as soon as it is added. */
     val activateNewWallpapers: Boolean = true,
-    /** List the built-in wallpapers; the active one stays listed anyway. */
-    val showBuiltInWallpapers: Boolean = true,
+    /**
+     * The main list in two sections, the user's own wallpapers and the collection; off, one list of what is on the
+     * phone, then what can be downloaded.
+     */
+    val mainListGrouped: Boolean = true,
+    /**
+     * The main list by when each wallpaper was added, newest first unless the user turns it round: the user's own,
+     * or everything on the phone while the list isn't grouped.
+     */
+    val mainListSort: MainListSort = MainListSort.NEWEST,
+    val collectionFilter: CollectionFilter = CollectionFilter.ALL,
+    /** The main list's sections folded away: each still shows the active wallpaper if it has it. */
+    val myWallpapersCollapsed: Boolean = false,
+    val collectionCollapsed: Boolean = false,
     val theme: ThemeMode = ThemeMode.SYSTEM,
     /** Material You: the phone's system colours, taken from its wallpaper or picked in its settings (Android 12+). */
     val dynamicColor: Boolean = true,
@@ -47,12 +63,26 @@ data class AppSettings(
 
         /** Malformed text gives the defaults. */
         fun decode(text: String): AppSettings = try {
-            json.decodeFromString(serializer(), text)
+            val stored = json.parseToJsonElement(text).jsonObject
+            json.decodeFromJsonElement(serializer(), stored).migrated(stored)
         } catch (_: SerializationException) {
             AppSettings()
         } catch (_: IllegalArgumentException) {
             AppSettings()
         }
+
+        /**
+         * «Show built-in wallpapers» went when the main list got its sections: the collection folds away
+         * instead, and shows the active wallpaper as the switch did. Off, it becomes a folded collection, until
+         * the user unfolds it or changes anything else (then it is stored as that and the old key goes).
+         */
+        private fun AppSettings.migrated(stored: JsonObject): AppSettings {
+            val hidBuiltIns = stored[LEGACY_SHOW_BUILT_INS]?.jsonPrimitive?.booleanOrNull == false
+            return if (hidBuiltIns && COLLECTION_COLLAPSED !in stored) copy(collectionCollapsed = true) else this
+        }
+
+        private const val LEGACY_SHOW_BUILT_INS = "showBuiltInWallpapers"
+        private const val COLLECTION_COLLAPSED = "collectionCollapsed"
     }
 }
 

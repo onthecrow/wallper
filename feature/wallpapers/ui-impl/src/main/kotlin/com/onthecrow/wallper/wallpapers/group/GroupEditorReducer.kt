@@ -10,7 +10,6 @@ internal class GroupEditorReducer @Inject constructor() : Reducer<GroupEditorSta
         when (event) {
             is GroupEditorEvent.OnWallpapersChanged -> state.copy(
                 wallpapers = event.items.withPreviews(state.builtInPreviews),
-                showsBuiltIns = event.showsBuiltIns,
             )
             is GroupEditorEvent.OnBuiltInPreviewLoaded -> {
                 val previews = state.builtInPreviews + (event.wallpaper to event.path)

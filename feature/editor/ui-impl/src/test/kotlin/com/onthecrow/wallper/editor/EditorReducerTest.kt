@@ -45,6 +45,16 @@ class EditorReducerTest {
     }
 
     @Test
+    fun `a saved clip that plays to the end opens with the whole video kept, unchanged`() = runTest {
+        val download = media.copy(edited = EditedWallpaper(3, "thumbnail", crop, ClipRange(0, 0)))
+
+        val state = reducer.reduce(EditorState(), EditorEvent.OnMediaPrepared(download))
+
+        assertEquals(ClipRange(0, 16_000), state.trim)
+        assertFalse(state.hasEdits)
+    }
+
+    @Test
     fun `reset brings back the whole video and the original`() = runTest {
         val edited = prepared.copy(trim = ClipRange(2_000, 9_000), isOptimised = true)
         assertTrue(edited.hasEdits)
