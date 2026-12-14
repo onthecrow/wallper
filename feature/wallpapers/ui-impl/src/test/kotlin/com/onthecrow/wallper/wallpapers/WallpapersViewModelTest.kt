@@ -409,7 +409,8 @@ class WallpapersViewModelTest {
         viewModel.onEvent(WallpapersEvent.OnFilterPick(CollectionFilter.ON_PHONE))
 
         assertEquals(CollectionFilter.ON_PHONE, appSettings.value.collectionFilter)
-        assertEquals(listOf("5", "catalog:b", "catalog:c"), viewModel.state.value.items.map { it.key.toString() })
+        // What is here first, newest first: the download (9), the built-in (5); then the one downloading.
+        assertEquals(listOf("catalog:b", "5", "catalog:c"), viewModel.state.value.items.map { it.key.toString() })
     }
 
     @Test
@@ -479,12 +480,12 @@ class WallpapersViewModelTest {
     }
 
     @Test
-    fun `the catalog comes after the user's wallpapers and the built-ins, a download in its place`() = runTest(dispatcher) {
+    fun `the collection has what is on the phone first, a download by when it came, then the catalog's offers`() = runTest(dispatcher) {
         wallpapers.value = listOf(builtIn(id = 5), wallpaper(id = 1, type = MediaType.VIDEO), downloaded(id = 9, catalogId = "b"))
         catalog.value = listOf(entry("a"), entry("b"), entry("c"))
         val viewModel = createViewModel()
 
-        assertEquals(listOf("1", "5", "catalog:a", "catalog:b", "catalog:c"), viewModel.state.value.items.map { it.key.toString() })
+        assertEquals(listOf("1", "catalog:b", "5", "catalog:a", "catalog:c"), viewModel.state.value.items.map { it.key.toString() })
         val b = viewModel.state.value.items.single { it.catalogId == "b" }
         assertTrue(b.isDownloaded)
         assertEquals(9, b.id)
