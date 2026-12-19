@@ -11,7 +11,6 @@ internal class WallpapersReducer @Inject constructor() : Reducer<WallpapersState
             is WallpapersEvent.OnWallpapersChanged -> state.copy(
                 entries = event.entries.withCardPreviews(state.builtInPreviews, state.seriesPictures),
                 view = event.view,
-                offersSeries = event.seriesCandidates >= Wallpaper.Group.MIN_MEMBERS,
                 // A download that ended meanwhile has nothing left to stop.
                 stopCandidate = state.stopCandidate?.takeIf { id -> event.items.any { it.catalogId == id && it.isDownloading } },
             )

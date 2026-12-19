@@ -20,12 +20,13 @@ class GroupEditorReducerTest {
     private val listed = GroupEditorState(wallpapers = items)
 
     @Test
-    fun `a new group starts by picking, an edited one by arranging once it is read`() {
+    fun `a group opens on its members, a new one with none, an edited one once it is read`() {
         val new = GroupEditorState.initial(groupId = null)
         val edited = GroupEditorState.initial(groupId = 3)
 
-        assertEquals(GroupEditorStep.PICK, new.step)
+        assertEquals(GroupEditorStep.ARRANGE, new.step)
         assertTrue(new.isLoaded)
+        assertTrue(new.members.isEmpty())
         assertEquals(GroupEditorStep.ARRANGE, edited.step)
         assertFalse(edited.isLoaded)
     }
@@ -46,24 +47,59 @@ class GroupEditorReducerTest {
     }
 
     @Test
-    fun `fewer than two picked, nothing to confirm`() = runTest {
+    fun `with nothing ticked there is nothing to confirm, and one is enough`() = runTest {
         assertSame(listed, reducer.reduce(listed, GroupEditorEvent.OnPickConfirm))
 
         val one = reducer.reduce(listed, GroupEditorEvent.OnWallpaperClick(2))
-        assertFalse(one.canConfirmPick)
-        assertSame(one, reducer.reduce(one, GroupEditorEvent.OnPickConfirm))
+        assertTrue(one.canConfirmPick)
+        assertEquals(listOf(2), reducer.reduce(one, GroupEditorEvent.OnPickConfirm).members)
+    }
 
-        // Adding to members: those unticked down to one can't go on either.
-        val adding = reducer.reduce(listed.copy(step = GroupEditorStep.ARRANGE, members = listOf(3, 1)), GroupEditorEvent.OnAddClick)
-        val unticked = reducer.reduce(adding, GroupEditorEvent.OnWallpaperClick(1))
-        assertSame(unticked, reducer.reduce(unticked, GroupEditorEvent.OnPickConfirm))
+    @Test
+    fun `add asks where from every time, and only from the members`() = runTest {
+        val asked = reducer.reduce(listed, GroupEditorEvent.OnAddClick)
+        assertTrue(asked.isAddDialogShown)
+        assertEquals(GroupEditorStep.ARRANGE, asked.step)
+        assertFalse(reducer.reduce(asked, GroupEditorEvent.OnAddDismiss).isAddDialogShown)
+        assertFalse(reducer.reduce(asked, GroupEditorEvent.OnAddFromGalleryClick).isAddDialogShown)
+
+        val picking = reducer.reduce(asked, GroupEditorEvent.OnAddExistingClick)
+        assertFalse(picking.isAddDialogShown)
+        assertEquals(GroupEditorStep.PICK, picking.step)
+        assertSame(picking, reducer.reduce(picking, GroupEditorEvent.OnAddClick))
+    }
+
+    @Test
+    fun `wallpapers made from the gallery join at the end, once each`() = runTest {
+        var state = listed.copy(members = listOf(3))
+        state = reducer.reduce(state, GroupEditorEvent.OnWallpaperAdded(7))
+        state = reducer.reduce(state, GroupEditorEvent.OnWallpaperAdded(8))
+        state = reducer.reduce(state, GroupEditorEvent.OnWallpaperAdded(7))
+
+        assertEquals(listOf(3, 7, 8), state.members)
+        assertEquals(setOf(7, 8), state.added)
+    }
+
+    @Test
+    fun `leaving a group that isn't saved asks about the wallpapers made for it`() = runTest {
+        assertEquals(GroupLeave(), reducer.reduce(listed, GroupEditorEvent.OnCloseClick).leave)
+
+        val added = reducer.reduce(listed, GroupEditorEvent.OnWallpaperAdded(7))
+        val asked = reducer.reduce(added, GroupEditorEvent.OnCloseClick)
+        assertTrue(asked.asksAboutAdded)
+        assertNull(asked.leave)
+
+        assertNull(reducer.reduce(asked, GroupEditorEvent.OnLeaveDismiss).leave)
+        assertFalse(reducer.reduce(asked, GroupEditorEvent.OnLeaveDismiss).asksAboutAdded)
+        assertEquals(GroupLeave(), reducer.reduce(asked, GroupEditorEvent.OnLeaveKeepClick).leave)
+        assertEquals(GroupLeave(listOf(7)), reducer.reduce(asked, GroupEditorEvent.OnLeaveDeleteClick).leave)
     }
 
     @Test
     fun `adding keeps the members' order, new ones follow and unticked ones leave`() = runTest {
         val arranged = listed.copy(step = GroupEditorStep.ARRANGE, members = listOf(3, 1))
 
-        var state = reducer.reduce(arranged, GroupEditorEvent.OnAddClick)
+        var state = reducer.reduce(arranged, GroupEditorEvent.OnAddExistingClick)
         assertEquals(GroupEditorStep.PICK, state.step)
         assertEquals(setOf(3, 1), state.picked)
         state = reducer.reduce(state, GroupEditorEvent.OnWallpaperClick(1))
@@ -77,7 +113,7 @@ class GroupEditorReducerTest {
     @Test
     fun `back from adding changes nothing`() = runTest {
         val arranged = listed.copy(step = GroupEditorStep.ARRANGE, members = listOf(3, 1))
-        val adding = reducer.reduce(reducer.reduce(arranged, GroupEditorEvent.OnAddClick), GroupEditorEvent.OnWallpaperClick(4))
+        val adding = reducer.reduce(reducer.reduce(arranged, GroupEditorEvent.OnAddExistingClick), GroupEditorEvent.OnWallpaperClick(4))
 
         val state = reducer.reduce(adding, GroupEditorEvent.OnPickCancel)
 
@@ -86,20 +122,18 @@ class GroupEditorReducerTest {
     }
 
     @Test
-    fun `steps slide on as they open and back as they close, a new group's first pick going on`() = runTest {
-        var state = reducer.reduce(listed, GroupEditorEvent.OnWallpaperClick(1))
-        state = reducer.reduce(state, GroupEditorEvent.OnWallpaperClick(2))
-        state = reducer.reduce(state, GroupEditorEvent.OnPickConfirm)
-        assertEquals(GroupEditorStep.ARRANGE, state.step)
+    fun `the pick step slides on as it opens and back as it closes, confirmed or not`() = runTest {
+        var state = reducer.reduce(listed, GroupEditorEvent.OnAddExistingClick)
+        assertEquals(GroupEditorStep.PICK, state.step)
         assertFalse(state.stepGoesBack)
 
-        state = reducer.reduce(state, GroupEditorEvent.OnAddClick)
-        assertFalse(state.stepGoesBack)
         state = reducer.reduce(state, GroupEditorEvent.OnWallpaperClick(3))
         state = reducer.reduce(state, GroupEditorEvent.OnPickConfirm)
+        assertEquals(GroupEditorStep.ARRANGE, state.step)
         assertTrue(state.stepGoesBack)
 
-        state = reducer.reduce(state, GroupEditorEvent.OnAddClick)
+        state = reducer.reduce(state, GroupEditorEvent.OnAddExistingClick)
+        assertFalse(state.stepGoesBack)
         state = reducer.reduce(state, GroupEditorEvent.OnPickCancel)
         assertTrue(state.stepGoesBack)
     }

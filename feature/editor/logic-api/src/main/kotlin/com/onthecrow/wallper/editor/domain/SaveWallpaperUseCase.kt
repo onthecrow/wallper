@@ -7,7 +7,8 @@ import kotlinx.coroutines.flow.Flow
 /**
  * Saves what the editor made of its media ([WallpaperDraft]): new wallpapers, or the new version of the one it
  * edits. The last new one becomes the active wallpaper if the user wants it so
- * (`AppSettings.activateNewWallpapers`).
+ * (`AppSettings.activateNewWallpapers`), unless they are made for a series ([activate] false): the series is
+ * what the user is making, and it becomes the active one when it is saved.
  *
  * Without [WallpaperDraft.process] the original is kept and the wallpaper crops and trims it while it plays.
  * With it a video is exported cropped and trimmed, and only the export is kept: the wallpaper can't be edited
@@ -26,5 +27,9 @@ import kotlinx.coroutines.flow.Flow
  *   ([SaveStatus.Exported]): they aren't made again.
  */
 interface SaveWallpaperUseCase {
-    operator fun invoke(drafts: List<WallpaperDraft>, exported: Set<Int> = emptySet()): Flow<SaveStatus>
+    operator fun invoke(
+        drafts: List<WallpaperDraft>,
+        exported: Set<Int> = emptySet(),
+        activate: Boolean = true,
+    ): Flow<SaveStatus>
 }

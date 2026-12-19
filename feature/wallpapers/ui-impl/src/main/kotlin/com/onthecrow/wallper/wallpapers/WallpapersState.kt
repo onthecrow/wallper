@@ -28,8 +28,6 @@ internal data class WallpapersState(
     val deleteCandidate: Int? = null,
     /** The «+» asks whether to add one wallpaper or a series. */
     val isAddDialogShown: Boolean = false,
-    /** There are enough wallpapers for a series ([Wallpaper.Group.MIN_MEMBERS]): the «+» offers one. */
-    val offersSeries: Boolean = false,
     /** Whether Wallper is the phone's wallpaper, which the title writes itself for; null until known. */
     val isWallpaperSet: Boolean? = null,
     /** The catalog video that asks before it downloads. */
