@@ -39,6 +39,7 @@ import com.onthecrow.wallper.blackhole.renderer.BlackHoleRenderer
 import com.onthecrow.wallper.core.diagnostics.Diagnostics
 import com.onthecrow.wallper.core.engine.EngineHost
 import com.onthecrow.wallper.core.engine.SlideStart
+import com.onthecrow.wallper.core.engine.ThermalStatusWatch
 import com.onthecrow.wallper.core.engine.WallpaperEngine
 import com.onthecrow.wallper.core.gl.GlClient
 import com.onthecrow.wallper.core.gl.GlLink
@@ -158,9 +159,9 @@ internal class BlackHoleWallpaperEngine(
         }
     }
 
-    // Typed as Any: the listener interface doesn't exist before API 29.
-    private val thermalListener: Any? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        PowerManager.OnThermalStatusChangedListener(::onThermalStatus)
+    // The watch holds the listener: nothing here may, not even a lambda (see ThermalStatusWatch).
+    private val thermalWatch = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && powerManager != null) {
+        ThermalStatusWatch(powerManager, ::onThermalStatus)
     } else {
         null
     }
@@ -181,12 +182,11 @@ internal class BlackHoleWallpaperEngine(
             }
             if (warming) warmUp() else onVisible(true)
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val listener = thermalListener as PowerManager.OnThermalStatusChangedListener
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && thermalWatch != null) {
             // Until the removal comes on the main thread, a change may still come after the teardown: it
             // would register the gyroscope again.
             val executor = Executor { command -> handler.post { if (!released) command.run() } }
-            mainHandler.post { powerManager?.addThermalStatusListener(executor, listener) }
+            mainHandler.post { thermalWatch.add(executor) }
         }
         scope.launch { settingsStore.settings.collect(::onSettings) }
     }
@@ -250,9 +250,8 @@ internal class BlackHoleWallpaperEngine(
             // Slides that share a GL thread hand no window over: the next one may never say what rate it wants.
             if (slide != null) applyFrameRate(NO_FRAME_RATE)
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val listener = thermalListener as PowerManager.OnThermalStatusChangedListener
-            mainHandler.post { powerManager?.removeThermalStatusListener(listener) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && thermalWatch != null) {
+            mainHandler.post { thermalWatch.remove() }
         }
         // Runs after the teardown above on the callback thread, and waits for both.
         gl.release(STOP_TIMEOUT_MS)

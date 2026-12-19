@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import androidx.annotation.RequiresApi
 import com.onthecrow.wallper.core.engine.LiveWallpaperController
 import com.onthecrow.wallper.core.model.BuiltInWallpaper
 import com.onthecrow.wallper.core.model.WallpaperPicker
@@ -56,9 +57,23 @@ internal class LiveWallpaperControllerImpl @Inject constructor(
             awaitClose()
             return@callbackFlow
         }
-        val manager = WallpaperManager.getInstance(context)
-        val listener = WallpaperManager.OnColorsChangedListener { _, _ -> trySend(Unit) }
-        manager.addOnColorsChangedListener(listener, Handler(Looper.getMainLooper()))
-        awaitClose { manager.removeOnColorsChangedListener(listener) }
+        val watch = ColorsWatch(WallpaperManager.getInstance(context)) { trySend(Unit) }
+        watch.add()
+        awaitClose { watch.remove() }
     }
+}
+
+/**
+ * The only thing that may hold a `WallpaperManager.OnColorsChangedListener` (API 27): Androids before
+ * can't load the listener's class, and a lambda that captured it would be cast to it in a class R8
+ * shares between lambdas from all over the app (see `ThermalStatusWatch`).
+ */
+@RequiresApi(Build.VERSION_CODES.O_MR1)
+private class ColorsWatch(private val manager: WallpaperManager, onChange: () -> Unit) {
+
+    private val listener = WallpaperManager.OnColorsChangedListener { _, _ -> onChange() }
+
+    fun add() = manager.addOnColorsChangedListener(listener, Handler(Looper.getMainLooper()))
+
+    fun remove() = manager.removeOnColorsChangedListener(listener)
 }
