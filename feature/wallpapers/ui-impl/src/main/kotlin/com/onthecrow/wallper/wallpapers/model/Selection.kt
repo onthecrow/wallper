@@ -28,23 +28,35 @@ internal sealed interface SelectionEdit {
     /** A series alone: its members. */
     data class Group(val id: Int) : SelectionEdit
 
-    /** The editor with these wallpapers, one or several, in the list's order. */
-    data class Media(val ids: List<Int>) : SelectionEdit
+    /**
+     * The editor with these wallpapers, in the list's order: the user's media, one or several, and with several,
+     * the series ([seriesIds]) and the built-ins ([builtIns], by their keys) among them too.
+     */
+    data class Editor(
+        val ids: List<Int>,
+        val seriesIds: Set<Int> = emptySet(),
+        val builtIns: Map<Int, String> = emptyMap(),
+    ) : SelectionEdit
 }
 
 /**
- * What [selected] open to be edited, null for nothing. One alone opens what is its own: a built-in's settings, a
- * series' members, the editor; an optimised video keeps no original and has nothing. Several open the editor
- * together, those of them that it can open: the series, the built-ins and the optimised videos among them are
- * left out.
+ * What [selected] open to be edited, null for nothing: every one of them that can be edited, which an optimised
+ * video can't, keeping no original. One alone opens what is its own: a built-in's settings, a series' members,
+ * the editor; several open the editor together, whatever they are.
  */
 internal fun selectionEdit(selected: List<WallpaperItem>): SelectionEdit? {
-    val single = selected.singleOrNull()
+    val editable = selected.filter { it.isEditableMedia || it.isGroup || it.builtIn != null }
+    val single = editable.singleOrNull()
     val builtIn = single?.builtIn
     return when {
+        editable.isEmpty() -> null
         builtIn != null -> SelectionEdit.BuiltInSettings(builtIn)
         single?.isGroup == true -> SelectionEdit.Group(single.id)
-        else -> selected.filter { it.isEditableMedia }.map { it.id }.takeIf { it.isNotEmpty() }?.let(SelectionEdit::Media)
+        else -> SelectionEdit.Editor(
+            ids = editable.map { it.id },
+            seriesIds = editable.filter { it.isGroup }.map { it.id }.toSet(),
+            builtIns = editable.mapNotNull { item -> item.builtIn?.let { item.id to it.key } }.toMap(),
+        )
     }
 }
 

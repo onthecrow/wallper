@@ -109,17 +109,24 @@ internal class GroupEditorReducer @Inject constructor() : Reducer<GroupEditorSta
             }
             GroupEditorEvent.OnTintNoticeDismiss -> state.copy(tintNotice = false)
             is GroupEditorEvent.OnTintNoticeLoaded -> state.copy(isTintNoticeDue = event.isDue)
-            GroupEditorEvent.OnSaveClick -> if (state.canSave) {
-                state.copy(save = GroupSaveRequest(state.memberItems.map { it.id }, state.slideDuration, state.transition, state.shuffle, state.tint.tint))
+            GroupEditorEvent.OnSaveClick -> if (state.canSave) state.copy(save = state.saveRequest(closes = true)) else state
+            // Nothing to save it with counts as a save that failed: the editor waits for an end.
+            GroupEditorEvent.OnHostSave -> if (state.canSave) {
+                state.copy(save = state.saveRequest(closes = false))
             } else {
-                state
+                state.copy(failedRuns = state.failedRuns + 1)
             }
-            GroupEditorEvent.OnSaveFailed -> state.copy(save = null)
+            // What was made for it from the gallery is its own now.
+            GroupEditorEvent.OnHostSaved -> state.copy(save = null, savedRuns = state.savedRuns + 1, added = emptySet())
+            GroupEditorEvent.OnSaveFailed -> state.copy(save = null, failedRuns = state.failedRuns + 1)
             is GroupEditorEvent.OnMediaPicked,
             GroupEditorEvent.OnUnsupportedMediaPicked,
             is GroupEditorEvent.OnMemberEditClick,
             is GroupEditorEvent.OnMemberSettingsClick -> state
         }
+
+    private fun GroupEditorState.saveRequest(closes: Boolean) =
+        GroupSaveRequest(memberItems.map { it.id }, slideDuration, transition, shuffle, tint.tint, closes)
 
     /** The series' tint on; first the notice of what it does, while that is due. */
     private fun GroupEditorState.switchTintOn(): GroupEditorState =

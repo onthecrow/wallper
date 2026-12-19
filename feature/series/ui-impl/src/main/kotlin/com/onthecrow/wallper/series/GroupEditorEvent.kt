@@ -89,6 +89,10 @@ internal sealed interface GroupEditorEvent : Event {
 
     // One-off effects, handled by the screen
     data object OnSaveFailed : GroupEditorEvent
+    /** The editor saves all it has open: this series too, and the screen stays the editor's. */
+    data object OnHostSave : GroupEditorEvent
+    /** A save the editor asked for is done. */
+    data object OnHostSaved : GroupEditorEvent
     /** None of the picked media can be opened. */
     data object OnUnsupportedMediaPicked : GroupEditorEvent
 }

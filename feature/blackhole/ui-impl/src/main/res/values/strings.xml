@@ -1,6 +1,8 @@
 <resources>
     <!-- Settings -->
     <string name="black_hole_settings_title">Black hole</string>
+    <string name="black_hole_settings_sheet">Settings</string>
+    <string name="black_hole_kind">3D animation</string>
     <string name="black_hole_quality">Quality</string>
     <string name="black_hole_quality_auto">Auto</string>
     <string name="black_hole_quality_low">Low</string>

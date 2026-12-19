@@ -53,4 +53,5 @@
     <string name="transition_iris">Iris</string>
     <string name="transition_ripple">Ripple</string>
     <string name="transition_pixelate">Pixelate</string>
+    <string name="series_kind">Series</string>
 </resources>

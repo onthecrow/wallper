@@ -6,13 +6,18 @@ import com.onthecrow.wallper.blackhole.physics.lensTableKey
 import com.onthecrow.wallper.core.mvi.Reducer
 import javax.inject.Inject
 
-/** User changes show up at once; the store echoes them back through [BlackHoleSettingsEvent.OnSettingsChanged]. */
+/**
+ * User changes show up at once, in a draft; they are the wallpaper's once Save stores them, and the store echoes
+ * them back through [BlackHoleSettingsEvent.OnSettingsChanged].
+ */
 internal class BlackHoleSettingsReducer @Inject constructor() :
     Reducer<BlackHoleSettingsState, BlackHoleSettingsEvent> {
 
     override suspend fun reduce(state: BlackHoleSettingsState, event: BlackHoleSettingsEvent): BlackHoleSettingsState =
         when (event) {
-            is BlackHoleSettingsEvent.OnSettingsChanged -> state.withSettings(event.settings)
+            // Until something is changed here the draft is what is stored, whoever stores it.
+            is BlackHoleSettingsEvent.OnSettingsChanged ->
+                (if (state.hasChanges) state else state.withSettings(event.settings)).copy(saved = event.settings)
             is BlackHoleSettingsEvent.OnQualityChange -> state.edit { copy(quality = event.quality) }
             is BlackHoleSettingsEvent.OnGyroToggle -> state.edit { copy(gyroEnabled = event.enabled) }
             is BlackHoleSettingsEvent.OnLauncherToggle -> state.edit { copy(launcherEnabled = event.enabled) }
@@ -24,7 +29,19 @@ internal class BlackHoleSettingsReducer @Inject constructor() :
             is BlackHoleSettingsEvent.OnLensCustomToggle -> state.edit { copy(lensCustom = event.enabled) }
             is BlackHoleSettingsEvent.OnLayerToggle -> state.edit { event.layer.with(this, event.enabled) }
             is BlackHoleSettingsEvent.OnIdleFpsChange -> state.edit { copy(idleFps = event.fps) }
-            is BlackHoleSettingsEvent.OnSliderChange -> state.edit { event.slider.with(this, event.value) }
+            is BlackHoleSettingsEvent.OnSliderChange ->
+                state.edit { event.slider.with(this, event.value) }.copy(isSliderDragged = true)
+            is BlackHoleSettingsEvent.OnSliderChangeFinished -> state.copy(isSliderDragged = false)
+            // Another sky on every press.
+            is BlackHoleSettingsEvent.OnStarSeedPicked ->
+                state.edit { copy(starSeed = if (event.seed == starSeed) event.seed % (Int.MAX_VALUE - 1) + 1 else event.seed) }
+            BlackHoleSettingsEvent.OnResetClick -> state.edit { BlackHoleSettings() }
+            is BlackHoleSettingsEvent.OnSaveClick -> state.copy(saved = event.settings, isClosed = true)
+            is BlackHoleSettingsEvent.OnStore -> state.copy(saved = event.settings)
+            BlackHoleSettingsEvent.OnCloseClick ->
+                if (state.hasChanges) state.copy(asksLeave = true) else state.copy(isClosed = true)
+            BlackHoleSettingsEvent.OnLeaveConfirm -> state.copy(asksLeave = false, isClosed = true)
+            BlackHoleSettingsEvent.OnLeaveDismiss -> state.copy(asksLeave = false)
             is BlackHoleSettingsEvent.OnFreezeTimeToggle -> state.copy(isTimeFrozen = event.enabled)
             BlackHoleSettingsEvent.OnPanelToggle -> state.copy(isPanelExpanded = !state.isPanelExpanded)
             BlackHoleSettingsEvent.OnAdvancedToggle -> state.copy(isAdvancedExpanded = !state.isAdvancedExpanded)
@@ -41,9 +58,7 @@ internal class BlackHoleSettingsReducer @Inject constructor() :
             }
             is BlackHoleSettingsEvent.OnFrameStats -> state.copy(fps = event.fps, gpuMs = event.gpuMs)
             is BlackHoleSettingsEvent.OnRenderFailure -> state.copy(renderFailure = event.message)
-            is BlackHoleSettingsEvent.OnSliderChangeFinished,
             BlackHoleSettingsEvent.OnShuffleStarsClick,
-            BlackHoleSettingsEvent.OnResetClick,
             BlackHoleSettingsEvent.OnDebugClick -> state
         }
 

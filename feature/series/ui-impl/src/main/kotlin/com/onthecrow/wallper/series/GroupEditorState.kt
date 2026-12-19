@@ -73,8 +73,11 @@ internal data class GroupEditorState(
     val asksAboutAdded: Boolean = false,
     /** The media picked for the group needs more room than the phone has. */
     val spaceShort: StorageSpace? = null,
-    /** The save under way, until it fails; the screen closes once it succeeds. */
+    /** The save under way, until it fails; the screen closes once it succeeds, unless the editor asked for it. */
     val save: GroupSaveRequest? = null,
+    /** How many saves the editor asked for have ended well, and how many saves failed: whoever waits sees it end. */
+    val savedRuns: Int = 0,
+    val failedRuns: Int = 0,
     /** The screen is left without saving: the ViewModel deletes what goes with it and closes it. */
     val leave: GroupLeave? = null,
 ) : State {
@@ -134,4 +137,6 @@ internal data class GroupSaveRequest(
     val transition: SlideTransition,
     val shuffle: Boolean = false,
     val tint: Tint? = null,
+    /** The screen closes once it is saved. Not when the editor saves all it has open: that closes itself. */
+    val closes: Boolean = true,
 )

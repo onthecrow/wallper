@@ -54,65 +54,66 @@ class BlackHoleSettingsViewModelTest {
     }
 
     @Test
-    fun `switches and choices are stored right away`() = runTest(dispatcher) {
+    fun `changes are a draft, nothing is stored until Save`() = runTest(dispatcher) {
         val viewModel = createViewModel()
 
         viewModel.onEvent(BlackHoleSettingsEvent.OnGyroToggle(false))
+        viewModel.onEvent(BlackHoleSettingsEvent.OnQualityChange(QualitySetting.LOW))
+        viewModel.onEvent(BlackHoleSettingsEvent.OnLayerToggle(PictureLayer.STARS, false))
+        viewModel.onEvent(BlackHoleSettingsEvent.OnSliderChange(SettingsSlider.EXPOSURE, 2.0))
+        viewModel.onEvent(BlackHoleSettingsEvent.OnSliderChangeFinished(SettingsSlider.EXPOSURE))
+
+        assertEquals(0, source.writes)
+        assertEquals(BlackHoleSettings(cameraDistance = 30.0, starSeed = 7), source.settings.value)
+        assertTrue(viewModel.state.value.hasChanges)
+        assertFalse(viewModel.state.value.settings.gyroEnabled)
+        assertEquals(2.0, viewModel.state.value.settings.exposure)
+    }
+
+    @Test
+    fun `Save stores the draft and closes the screen`() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+        viewModel.onEvent(BlackHoleSettingsEvent.OnGyroToggle(false))
+
+        viewModel.onEvent(BlackHoleSettingsEvent.OnSaveClick(viewModel.state.value.settings))
+
         assertEquals(1, source.writes)
         assertFalse(source.settings.value.gyroEnabled)
-
-        viewModel.onEvent(BlackHoleSettingsEvent.OnQualityChange(QualitySetting.LOW))
-        viewModel.onEvent(BlackHoleSettingsEvent.OnDopplerToggle(true))
-        viewModel.onEvent(BlackHoleSettingsEvent.OnOpacityFalloffToggle(false))
-        viewModel.onEvent(BlackHoleSettingsEvent.OnIdleFpsChange(24))
-        viewModel.onEvent(BlackHoleSettingsEvent.OnOptimizedRenderingToggle(false))
-
-        assertEquals(6, source.writes)
-        assertEquals(
-            BlackHoleSettings(
-                cameraDistance = 30.0,
-                starSeed = 7,
-                gyroEnabled = false,
-                quality = QualitySetting.LOW,
-                dopplerEnabled = true,
-                diskOpacityFalloff = false,
-                idleFps = 24,
-                optimizedRendering = false,
-            ),
-            source.settings.value,
-        )
-        assertEquals(source.settings.value, viewModel.state.value.settings)
+        assertFalse(viewModel.state.value.hasChanges)
+        assertEquals(1, navigator.backs)
     }
 
     @Test
-    fun `a slider is stored once, when the drag ends`() = runTest(dispatcher) {
+    fun `the editor's save stores the draft and leaves the screen to the editor`() = runTest(dispatcher) {
         val viewModel = createViewModel()
+        viewModel.onEvent(BlackHoleSettingsEvent.OnGyroToggle(false))
 
-        listOf(31.0, 35.0, 40.0).forEach { distance ->
-            viewModel.onEvent(BlackHoleSettingsEvent.OnSliderChange(SettingsSlider.DISTANCE, distance))
-        }
+        viewModel.onEvent(BlackHoleSettingsEvent.OnStore(viewModel.state.value.settings))
 
-        assertEquals(40.0, viewModel.state.value.settings.cameraDistance)
+        assertFalse(source.settings.value.gyroEnabled)
+        assertFalse(viewModel.state.value.hasChanges)
+        assertEquals(0, navigator.backs)
+    }
+
+    @Test
+    fun `leaving with changes asks first, without any it leaves`() = runTest(dispatcher) {
+        createViewModel().onEvent(BlackHoleSettingsEvent.OnCloseClick)
+        assertEquals(1, navigator.backs)
+
+        val viewModel = createViewModel()
+        viewModel.onEvent(BlackHoleSettingsEvent.OnGyroToggle(false))
+        viewModel.onEvent(BlackHoleSettingsEvent.OnCloseClick)
+        assertTrue(viewModel.state.value.asksLeave)
+        assertEquals(1, navigator.backs)
+
+        viewModel.onEvent(BlackHoleSettingsEvent.OnLeaveDismiss)
+        assertFalse(viewModel.state.value.asksLeave)
+        assertEquals(1, navigator.backs)
+
+        viewModel.onEvent(BlackHoleSettingsEvent.OnCloseClick)
+        viewModel.onEvent(BlackHoleSettingsEvent.OnLeaveConfirm)
+        assertEquals(2, navigator.backs)
         assertEquals(0, source.writes)
-        assertEquals(30.0, source.settings.value.cameraDistance)
-
-        viewModel.onEvent(BlackHoleSettingsEvent.OnSliderChangeFinished(SettingsSlider.DISTANCE))
-
-        assertEquals(1, source.writes)
-        assertEquals(40.0, source.settings.value.cameraDistance)
-        assertEquals(40.0, viewModel.state.value.settings.cameraDistance)
-    }
-
-    @Test
-    fun `finishing one slider stores only its own setting`() = runTest(dispatcher) {
-        val viewModel = createViewModel()
-
-        viewModel.onEvent(BlackHoleSettingsEvent.OnSliderChange(SettingsSlider.DISK_SPEED, 3.0))
-        viewModel.onEvent(BlackHoleSettingsEvent.OnSliderChange(SettingsSlider.STAR_COUNT, 1.5))
-        viewModel.onEvent(BlackHoleSettingsEvent.OnSliderChangeFinished(SettingsSlider.STAR_COUNT))
-
-        assertEquals(1.5, source.settings.value.starCount)
-        assertEquals(BlackHoleSettings().diskSpeed, source.settings.value.diskSpeed)
     }
 
     @Test
@@ -139,81 +140,37 @@ class BlackHoleSettingsViewModelTest {
 
         viewModel.onEvent(BlackHoleSettingsEvent.OnSliderChange(SettingsSlider.EXPOSURE, 2.0))
         viewModel.onEvent(BlackHoleSettingsEvent.OnSliderChangeFinished(SettingsSlider.EXPOSURE))
-
-        assertEquals(1, tables.requests.size)
-        assertEquals(2.0, source.settings.value.exposure)
-    }
-
-    @Test
-    fun `layers and zoom out are stored, freezing the preview is not`() = runTest(dispatcher) {
-        val viewModel = createViewModel()
-
-        viewModel.onEvent(BlackHoleSettingsEvent.OnLayerToggle(PictureLayer.STARS, false))
-        viewModel.onEvent(BlackHoleSettingsEvent.OnZoomOutToggle(false))
-        val writes = source.writes
+        viewModel.onEvent(BlackHoleSettingsEvent.OnSliderChange(SettingsSlider.FOV, 45.0))
+        viewModel.onEvent(BlackHoleSettingsEvent.OnSliderChangeFinished(SettingsSlider.FOV))
         viewModel.onEvent(BlackHoleSettingsEvent.OnFreezeTimeToggle(true))
 
-        assertFalse(source.settings.value.starsEnabled)
-        assertFalse(source.settings.value.zoomOutEnabled)
-        assertEquals(writes, source.writes)
+        assertEquals(1, tables.requests.size)
         assertTrue(viewModel.state.value.isTimeFrozen)
     }
 
     @Test
-    fun `field of view, star size and widening are stored on release`() = runTest(dispatcher) {
-        val viewModel = createViewModel()
-
-        viewModel.onEvent(BlackHoleSettingsEvent.OnSliderChange(SettingsSlider.FOV, 45.0))
-        viewModel.onEvent(BlackHoleSettingsEvent.OnSliderChangeFinished(SettingsSlider.FOV))
-        viewModel.onEvent(BlackHoleSettingsEvent.OnSliderChange(SettingsSlider.STAR_SIZE, 0.9))
-        viewModel.onEvent(BlackHoleSettingsEvent.OnSliderChangeFinished(SettingsSlider.STAR_SIZE))
-        viewModel.onEvent(BlackHoleSettingsEvent.OnSliderChange(SettingsSlider.STAR_WIDENING, 0.1))
-        viewModel.onEvent(BlackHoleSettingsEvent.OnSliderChangeFinished(SettingsSlider.STAR_WIDENING))
-
-        assertEquals(45.0, source.settings.value.fovDeg)
-        assertEquals(0.9, source.settings.value.starSizePx)
-        assertEquals(0.1, source.settings.value.starWidening)
-        assertEquals(1, tables.requests.size) // none of them needs new tables
-    }
-
-    @Test
-    fun `response and recoil sliders are stored on release`() = runTest(dispatcher) {
-        val viewModel = createViewModel()
-
-        viewModel.onEvent(BlackHoleSettingsEvent.OnSliderChange(SettingsSlider.RESPONSE_SMOOTHNESS, 0.6))
-        viewModel.onEvent(BlackHoleSettingsEvent.OnSliderChangeFinished(SettingsSlider.RESPONSE_SMOOTHNESS))
-        viewModel.onEvent(BlackHoleSettingsEvent.OnSliderChange(SettingsSlider.RECOIL_STRENGTH, 2.0))
-        viewModel.onEvent(BlackHoleSettingsEvent.OnSliderChangeFinished(SettingsSlider.RECOIL_STRENGTH))
-
-        assertEquals(0.6, source.settings.value.responseSmoothness)
-        assertEquals(2.0, source.settings.value.recoilStrength)
-        assertEquals(1, tables.requests.size) // none of them needs new tables
-    }
-
-    @Test
-    fun `reset stores the defaults`() = runTest(dispatcher) {
+    fun `reset puts the defaults in the draft`() = runTest(dispatcher) {
         val viewModel = createViewModel()
 
         viewModel.onEvent(BlackHoleSettingsEvent.OnResetClick)
 
-        assertEquals(BlackHoleSettings(), source.settings.value)
         assertEquals(BlackHoleSettings(), viewModel.state.value.settings)
+        assertEquals(0, source.writes)
     }
 
     @Test
-    fun `shuffle stores a new star seed`() = runTest(dispatcher) {
+    fun `shuffle gives the draft a new star seed`() = runTest(dispatcher) {
         val viewModel = createViewModel()
 
         viewModel.onEvent(BlackHoleSettingsEvent.OnShuffleStarsClick)
-        val first = source.settings.value.starSeed
+        val first = viewModel.state.value.settings.starSeed
         viewModel.onEvent(BlackHoleSettingsEvent.OnShuffleStarsClick)
 
         assertNotEquals(7, first)
-        assertNotEquals(first, source.settings.value.starSeed)
-        assertTrue(source.settings.value.starSeed > 0)
-        assertEquals(source.settings.value.starSeed, viewModel.state.value.settings.starSeed)
+        assertNotEquals(first, viewModel.state.value.settings.starSeed)
+        assertTrue(viewModel.state.value.settings.starSeed > 0)
         // Nothing but the seed changes.
-        assertEquals(BlackHoleSettings(cameraDistance = 30.0, starSeed = 7), source.settings.value.copy(starSeed = 7))
+        assertEquals(BlackHoleSettings(cameraDistance = 30.0, starSeed = 7), viewModel.state.value.settings.copy(starSeed = 7))
     }
 
     @Test
@@ -251,6 +208,7 @@ class BlackHoleSettingsViewModelTest {
     private class FakeNavigator : Navigator {
         val destinations = mutableListOf<Destination>()
         override fun navigate(destination: Destination) { destinations += destination }
-        override fun navigateBack() = Unit
+        var backs = 0
+        override fun navigateBack() { backs++ }
     }
 }

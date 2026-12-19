@@ -7,4 +7,10 @@
     <string name="no_space_free_up">Free up space</string>
     <string name="delete_wallpaper_title">Delete this wallpaper?</string>
     <string name="delete_wallpaper_text">Wallper\'s copy of it goes too. The file in your gallery stays.</string>
+    <string name="save">SAVE</string>
+    <string name="editor_list">All wallpapers</string>
+    <string name="back">Back</string>
+    <string name="leave">Leave</string>
+    <string name="leave_without_saving_title">Leave without saving?</string>
+    <string name="leave_without_saving_text">Your changes won\'t be saved.</string>
 </resources>
