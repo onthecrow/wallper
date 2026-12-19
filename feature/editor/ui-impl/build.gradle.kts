@@ -20,6 +20,8 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.hilt.lifecycle.viewmodel.compose)
+    implementation(libs.coil)
+    implementation(libs.nimbus)
     implementation(libs.timber)
     testImplementation(libs.kotlinx.coroutines.test)
 }

@@ -8,4 +8,5 @@ internal class DiscardPreparedMediaUseCaseImpl @Inject constructor(
     private val mediaStorage: MediaStorage,
 ) : DiscardPreparedMediaUseCase {
     override fun invoke() = mediaStorage.clearTemp()
+    override fun invoke(slot: Int) = mediaStorage.clearTemp(slot)
 }

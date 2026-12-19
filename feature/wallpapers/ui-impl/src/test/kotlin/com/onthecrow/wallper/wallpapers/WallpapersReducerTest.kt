@@ -121,7 +121,7 @@ class WallpapersReducerTest {
         assertSame(initial, reducer.reduce(initial, WallpapersEvent.OnWallpaperClick(1)))
         assertSame(initial, reducer.reduce(initial, WallpapersEvent.OnEditClick(1)))
         assertSame(initial, reducer.reduce(initial, WallpapersEvent.OnGroupEditClick(1)))
-        assertSame(initial, reducer.reduce(initial, WallpapersEvent.OnMediaPicked("content://x")))
+        assertSame(initial, reducer.reduce(initial, WallpapersEvent.OnMediaPicked(listOf("content://x"))))
         assertSame(initial, reducer.reduce(initial, WallpapersEvent.OnBuiltInSettingsClick(BuiltInWallpaper.BLACK_HOLE)))
         // The view goes to the settings, and comes back with the next list.
         assertSame(initial, reducer.reduce(initial, WallpapersEvent.OnSectionClick(ListSection.COLLECTION)))

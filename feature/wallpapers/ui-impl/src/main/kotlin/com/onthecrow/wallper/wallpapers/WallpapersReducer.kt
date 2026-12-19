@@ -22,6 +22,8 @@ internal class WallpapersReducer @Inject constructor() : Reducer<WallpapersState
             WallpapersEvent.OnDownloadDismiss -> state.copy(downloadNotice = null)
             is WallpapersEvent.OnStopDownloadConfirm,
             WallpapersEvent.OnStopDownloadDismiss -> state.copy(stopCandidate = null)
+            is WallpapersEvent.OnSpaceShort -> state.copy(spaceShort = event.space)
+            WallpapersEvent.OnSpaceShortDismiss -> state.copy(spaceShort = null)
             is WallpapersEvent.OnWallpapersLoadFailed -> state.copy(error = event.message)
             is WallpapersEvent.OnWallpaperChecked -> state.copy(isWallpaperSet = event.isSet)
             is WallpapersEvent.OnDeleteClick -> state.copy(deleteCandidate = event.id)

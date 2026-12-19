@@ -1,5 +1,6 @@
 package com.onthecrow.wallper.wallpapers
 
+import com.onthecrow.wallper.editor.domain.model.StorageSpace
 import com.onthecrow.wallper.core.model.BuiltInWallpaper
 import com.onthecrow.wallper.core.mvi.State
 import com.onthecrow.wallper.wallpapers.domain.model.CatalogWallpaper
@@ -35,6 +36,8 @@ internal data class WallpapersState(
     val downloadNotice: CatalogWallpaper? = null,
     /** The catalog video whose download waits for the user to say whether to stop it. */
     val stopCandidate: String? = null,
+    /** The media just picked doesn't fit on the phone, and by how much: the editor didn't open. */
+    val spaceShort: StorageSpace? = null,
 ) : State {
 
     /** The cards the grid shows, in order. */

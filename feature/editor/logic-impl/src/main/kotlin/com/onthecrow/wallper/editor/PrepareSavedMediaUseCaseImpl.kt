@@ -27,6 +27,7 @@ internal class PrepareSavedMediaUseCaseImpl @Inject constructor(
                 path = wallpaper.originalPath,
                 type = wallpaper.type,
                 mediaInfo = wallpaper.mediaInfo,
+                thumbnailPath = wallpaper.thumbnailPath.ifEmpty { wallpaper.originalPath },
                 edited = EditedWallpaper(
                     id = wallpaper.id,
                     thumbnailPath = wallpaper.thumbnailPath,
