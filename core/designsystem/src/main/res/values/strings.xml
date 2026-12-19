@@ -2,6 +2,9 @@
     <string name="app_name">Wallper</string>
     <string name="delete">Delete</string>
     <string name="edit">Edit</string>
+    <string name="no_space_title">Not enough space</string>
+    <string name="no_space_text">These files need %1$s, and your phone has %2$s free. Free up some space, or pick fewer files.</string>
+    <string name="no_space_free_up">Free up space</string>
     <string name="delete_wallpaper_title">Delete this wallpaper?</string>
     <string name="delete_wallpaper_text">Wallper\'s copy of it goes too. The file in your gallery stays.</string>
 </resources>

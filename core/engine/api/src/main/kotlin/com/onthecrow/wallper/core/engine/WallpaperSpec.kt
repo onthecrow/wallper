@@ -34,9 +34,10 @@ sealed interface WallpaperSpec {
     }
 
     /**
-     * A video the editor already cropped and trimmed: played as is, through GL. Its [tint] is in its frames
-     * already and is never drawn; it is here for the system's colours, which come from the thumbnail, the
-     * frame before it.
+     * A video the editor already cropped and trimmed: played as is, through GL, seen through its [tint] like
+     * an original. An export from before 3.2 has the tint in its frames already ([isTintInFrames]): there it
+     * is never drawn, and is here for the system's colours, which come from the thumbnail, the frame before
+     * it.
      *
      * The export is [frameWidth] x [frameHeight] (0 when unknown: all of it is shown) and holds a window for
      * each way the screen can be turned: [crop] for the way it was made, [turnedCrop] for the other, in its
@@ -51,6 +52,7 @@ sealed interface WallpaperSpec {
         val frameHeight: Int = 0,
         val crop: CropRect? = null,
         val turnedCrop: CropRect? = null,
+        val isTintInFrames: Boolean = false,
     ) : WallpaperSpec
 
     /** A wallpaper rendered by the app itself. */
@@ -58,7 +60,9 @@ sealed interface WallpaperSpec {
 
     /**
      * The user's group: [slides] in turn, each for [slideDuration], the next one coming in through
-     * [transition] where the slides share a GL thread (it cuts elsewhere). A slide is never a series itself.
+     * [transition] where the slides share a GL thread (it cuts elsewhere); with [shuffle] in a random order,
+     * each once before any shows again. A slide is never a series itself. A series' own tint is in its slides
+     * already ([withSeriesTint]).
      * The system's colours follow the first slide only: on Android 12+ each change re-themes the launcher and
      * apps.
      */
@@ -66,5 +70,18 @@ sealed interface WallpaperSpec {
         val slides: List<WallpaperSpec>,
         val slideDuration: SlideDuration,
         val transition: SlideTransition = SlideTransition.NONE,
+        val shuffle: Boolean = false,
     ) : WallpaperSpec
+}
+
+/**
+ * The slide as a series with a tint of its own shows it: seen through the series' [tint] in place of its own,
+ * which it keeps everywhere else. Without one the slide is as it is. A built-in isn't tinted. An old export
+ * with its tint in the frames can't give that up: the series' comes over it.
+ */
+fun WallpaperSpec.withSeriesTint(tint: Tint?): WallpaperSpec = when {
+    tint == null -> this
+    this is WallpaperSpec.Media -> copy(tint = tint)
+    this is WallpaperSpec.ProcessedVideo -> copy(tint = tint, isTintInFrames = false)
+    else -> this
 }

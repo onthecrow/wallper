@@ -49,8 +49,8 @@ sealed interface Wallpaper {
         val thumbnailPath: String,
         override val isActive: Boolean,
         /**
-         * The tint the export put into the video's frames. The thumbnail is the frame before it: whoever
-         * shows the thumbnail adds the tint to it.
+         * The tint it is seen through, like an original's. An export from before schema v11 has it in its
+         * frames ([isTintInFrames]), where it isn't drawn again; the thumbnail is always the frame without it.
          */
         val tint: Tint? = null,
         val frameWidth: Int = 0,
@@ -59,6 +59,8 @@ sealed interface Wallpaper {
         val turnedCrop: CropRect? = null,
         /** Optimised from a catalog video ([Media.catalogId]); null for the user's own media. */
         val catalogId: String? = null,
+        /** The export is from before schema v11 and has the [tint] in its frames. */
+        val isTintInFrames: Boolean = false,
     ) : Wallpaper
 
     /** Ships with the app: it has settings instead of media and can't be deleted. */
@@ -70,8 +72,9 @@ sealed interface Wallpaper {
 
     /**
      * A series of other wallpapers, never of groups: each of [members], in their order, shows for
-     * [slideDuration], the next one coming in through [transition]. Deleting it leaves them; a member deleted
-     * so that fewer than [MIN_MEMBERS] are left deletes it.
+     * [slideDuration], the next one coming in through [transition]; with [shuffle] in a random order instead,
+     * each once before any shows again. Deleting it leaves them; a member deleted so that fewer than
+     * [MIN_MEMBERS] are left deletes it.
      */
     data class Group(
         override val id: Int,
@@ -79,6 +82,12 @@ sealed interface Wallpaper {
         val slideDuration: SlideDuration,
         override val isActive: Boolean,
         val transition: SlideTransition = SlideTransition.NONE,
+        val shuffle: Boolean = false,
+        /**
+         * The series' own tint: while it has one, every member shows through it in place of the member's own,
+         * which the member keeps on its own. Built-ins aren't tinted.
+         */
+        val tint: Tint? = null,
     ) : Wallpaper {
         companion object {
             /** A series of one wallpaper would be that wallpaper. */

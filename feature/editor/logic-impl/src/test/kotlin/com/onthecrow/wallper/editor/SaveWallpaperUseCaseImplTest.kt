@@ -10,6 +10,8 @@ import com.onthecrow.wallper.core.model.Tint
 import com.onthecrow.wallper.editor.domain.model.EditedWallpaper
 import com.onthecrow.wallper.editor.domain.model.ExportStatus
 import com.onthecrow.wallper.editor.domain.model.PreparedMedia
+import com.onthecrow.wallper.editor.domain.model.SaveStatus
+import com.onthecrow.wallper.editor.domain.model.WallpaperDraft
 import com.onthecrow.wallper.editor.export.VideoExporter
 import com.onthecrow.wallper.settings.domain.AppSettings
 import com.onthecrow.wallper.settings.domain.AppSettingsSource
@@ -22,6 +24,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -29,7 +32,6 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -40,11 +42,20 @@ class SaveWallpaperUseCaseImplTest {
     private val added = mutableListOf<NewWallpaper>()
     private val updated = mutableListOf<Pair<Int, NewWallpaper>>()
     private val exports = mutableListOf<Pair<String, String>>()
-    private val exportedTints = mutableListOf<Tint?>()
     private val exportedAreas = mutableListOf<CropRect>()
     private var encodes = true
     private var exportResult: List<ExportStatus> = listOf(ExportStatus.InProgress(50), ExportStatus.Success)
+
+    /** Inputs whose export fails. */
+    private val brokenInputs = mutableSetOf<String>()
+
+    /** Holds an export up, before its result, until it completes. */
+    private var exportGate: CompletableDeferred<Unit>? = null
     private var saveError: Exception? = null
+
+    /** Originals that can't be added. */
+    private val brokenOriginals = mutableSetOf<String>()
+    private var nextId = NEW_ID
 
     /** Holds the add up until it completes. */
     private var addGate: CompletableDeferred<Unit>? = null
@@ -59,12 +70,14 @@ class SaveWallpaperUseCaseImplTest {
                 outputPath: String,
                 crop: CropRect,
                 clip: ClipRange,
-                tint: Tint?,
             ): Flow<ExportStatus> {
                 exports += inputPath to outputPath
-                exportedTints += tint
                 exportedAreas += crop
-                return flowOf(*exportResult.toTypedArray())
+                if (inputPath in brokenInputs) return flowOf(ExportStatus.Error(IllegalStateException("encoder")))
+                return flow {
+                    exportGate?.await()
+                    exportResult.forEach { emit(it) }
+                }
             }
 
             override fun canEncode(width: Int, height: Int) = encodes
@@ -73,8 +86,9 @@ class SaveWallpaperUseCaseImplTest {
             override suspend fun invoke(wallpaper: NewWallpaper): Int {
                 addGate?.await()
                 saveError?.let { throw it }
+                if ((wallpaper as? NewWallpaper.Media)?.originalPath in brokenOriginals) error("database")
                 added += wallpaper
-                return NEW_ID
+                return nextId++
             }
         },
         updateWallpaperUseCase = object : UpdateWallpaperUseCase {
@@ -99,7 +113,7 @@ class SaveWallpaperUseCaseImplTest {
         },
     )
 
-    private val video = PreparedMedia("editor/media", MediaType.VIDEO, MediaInfo(1920, 1080, 90, 10_000))
+    private val video = PreparedMedia("editor/0/media", MediaType.VIDEO, MediaInfo(1920, 1080, 90, 10_000))
     private val savedVideo = PreparedMedia(
         path = "originals/a",
         type = MediaType.VIDEO,
@@ -108,6 +122,16 @@ class SaveWallpaperUseCaseImplTest {
     )
     private val crop = CropRect(0, 0, 100, 200)
     private val framing = Framing(crop)
+
+    /** The same video picked again, in [slot]. */
+    private fun video(slot: Int) = video.copy(path = "editor/$slot/media", slot = slot)
+
+    private fun draft(media: PreparedMedia, process: Boolean = false, tint: Tint? = null, framing: Framing = this.framing) =
+        WallpaperDraft(id = media.slot, media = media, framing = framing, clip = clip, process = process, tint = tint)
+
+    /** A save of one wallpaper, as the editor of one media makes it. */
+    private suspend fun save(media: PreparedMedia, framing: Framing, process: Boolean, tint: Tint?): List<SaveStatus> =
+        useCase(listOf(draft(media, process, tint, framing))).toList()
 
     /**
      * The crop and the landscape window derived from it (200 x 100, slid inside the frame) make a square of
@@ -120,7 +144,7 @@ class SaveWallpaperUseCaseImplTest {
     fun `an optimised video holds both ways the screen can be turned, its turned crop too`() = runTest(dispatcher) {
         val turned = CropRect(0, 1000, 200, 1100)
 
-        useCase(video, Framing(crop, turned), clip, process = true, tint = null).toList()
+        save(video, Framing(crop, turned), process = true, tint = null)
 
         assertEquals(listOf(CropRect(0, 0, 200, 1100)), exportedAreas)
         assertEquals(
@@ -135,7 +159,7 @@ class SaveWallpaperUseCaseImplTest {
     fun `an encoder that can't take both ways gets the crop alone`() = runTest(dispatcher) {
         encodes = false
 
-        useCase(video, framing, clip, process = true, tint = null).toList()
+        save(video, framing, process = true, tint = null)
 
         assertEquals(listOf(crop), exportedAreas)
         assertEquals(
@@ -148,7 +172,7 @@ class SaveWallpaperUseCaseImplTest {
     fun `an original keeps its turned crop`() = runTest(dispatcher) {
         val turned = CropRect(0, 1000, 200, 1100)
 
-        useCase(video, Framing(crop, turned), clip, process = false, tint = null).toList()
+        save(video, Framing(crop, turned), process = false, tint = null)
 
         assertEquals(
             NewWallpaper.Media(
@@ -162,9 +186,9 @@ class SaveWallpaperUseCaseImplTest {
 
     @Test
     fun `video without processing keeps the original and is cropped later in GL`() = runTest(dispatcher) {
-        val statuses = useCase(video, framing, clip, process = false, tint = null).toList()
+        val statuses = save(video, framing, process = false, tint = null)
 
-        assertEquals(listOf<ExportStatus>(ExportStatus.Success), statuses)
+        assertEquals(listOf(SaveStatus.Saved(0, NEW_ID), SaveStatus.Done), statuses)
         assertTrue(exports.isEmpty())
         assertEquals(
             NewWallpaper.Media(MediaType.VIDEO, FakeMediaStorage.MEDIA, FakeMediaStorage.THUMBNAIL, crop, clip, video.mediaInfo),
@@ -174,10 +198,18 @@ class SaveWallpaperUseCaseImplTest {
 
     @Test
     fun `processed video is exported in scratch and keeps only the export`() = runTest(dispatcher) {
-        val statuses = useCase(video, framing, clip, process = true, tint = null).toList()
+        val statuses = save(video, framing, process = true, tint = null)
 
-        assertEquals(listOf(ExportStatus.InProgress(50), ExportStatus.Success), statuses)
-        assertEquals(listOf("editor/media" to "editor/processed.mp4"), exports)
+        assertEquals(
+            listOf(
+                SaveStatus.Exporting(0, 1, 1, ExportStatus.InProgress(50)),
+                SaveStatus.Exported(0),
+                SaveStatus.Saved(0, NEW_ID),
+                SaveStatus.Done,
+            ),
+            statuses,
+        )
+        assertEquals(listOf("editor/0/media" to "editor/0/processed.mp4"), exports)
         assertEquals(exported(), added.single())
         assertEquals(listOf(FakeMediaStorage.THUMBNAIL, FakeMediaStorage.PROCESSED), storage.persisted)
     }
@@ -186,7 +218,7 @@ class SaveWallpaperUseCaseImplTest {
     fun `a save the export has finished runs to its end when the editor stops waiting for it`() = runTest(dispatcher) {
         val gate = CompletableDeferred<Unit>()
         addGate = gate
-        val saving = launch { useCase(video, framing, clip, process = true, tint = null).toList() }
+        val saving = launch { save(video, framing, process = true, tint = null) }
 
         // The export is done and the wallpaper is being added when the user cancels.
         saving.cancel()
@@ -203,19 +235,18 @@ class SaveWallpaperUseCaseImplTest {
     fun `a tint is saved with the original, which is drawn under it later`() = runTest(dispatcher) {
         val tint = Tint(0x4D000000)
 
-        useCase(video, framing, clip, process = false, tint = tint).toList()
+        save(video, framing, process = false, tint = tint)
 
         assertTrue(exports.isEmpty())
         assertEquals(tint, (added.single() as NewWallpaper.Media).tint)
     }
 
     @Test
-    fun `a tint goes into a processed video's frames and is kept for its thumbnail`() = runTest(dispatcher) {
+    fun `a processed video's tint is saved beside it, its frames left alone`() = runTest(dispatcher) {
         val tint = Tint(0xCC3366FF.toInt())
 
-        useCase(video, framing, clip, process = true, tint = tint).toList()
+        save(video, framing, process = true, tint = tint)
 
-        assertEquals(listOf<Tint?>(tint), exportedTints)
         assertEquals(exported(tint = tint), added.single())
     }
 
@@ -223,17 +254,18 @@ class SaveWallpaperUseCaseImplTest {
     fun `an edit saves the new tint in place of the old one`() = runTest(dispatcher) {
         val tinted = savedVideo.copy(edited = savedVideo.edited?.copy(tint = Tint(0x4D000000)))
 
-        useCase(tinted, framing, clip, process = false, tint = null).toList()
+        save(tinted, framing, process = false, tint = null)
 
         assertEquals(null, (updated.single().second as NewWallpaper.Media).tint)
     }
 
     @Test
     fun `failed export saves nothing and leaves nothing in permanent storage`() = runTest(dispatcher) {
-        exportResult = listOf(ExportStatus.Error(IllegalStateException("encoder")))
+        brokenInputs += video.path
 
-        useCase(video, framing, clip, process = true, tint = null).toList()
+        val statuses = save(video, framing, process = true, tint = null)
 
+        assertTrue(statuses.single() is SaveStatus.Failed)
         assertTrue(added.isEmpty())
         assertTrue(storage.persisted.isEmpty())
     }
@@ -242,7 +274,9 @@ class SaveWallpaperUseCaseImplTest {
     fun `a wallpaper that can't be saved takes its copies with it`() = runTest(dispatcher) {
         saveError = IllegalStateException("database")
 
-        assertFailsWith<IllegalStateException> { useCase(video, framing, clip, process = false, tint = null).toList() }
+        val statuses = save(video, framing, process = false, tint = null)
+
+        assertEquals(listOf<SaveStatus>(SaveStatus.Failed(0, saveError!!)), statuses)
 
         assertEquals(listOf(FakeMediaStorage.THUMBNAIL, FakeMediaStorage.MEDIA), storage.persisted)
         assertEquals(storage.persisted, storage.deleted)
@@ -250,9 +284,9 @@ class SaveWallpaperUseCaseImplTest {
 
     @Test
     fun `image is never processed and has no video thumbnail`() = runTest(dispatcher) {
-        val image = PreparedMedia("editor/media", MediaType.IMAGE, MediaInfo(800, 600, 0, 0))
+        val image = PreparedMedia("editor/0/media", MediaType.IMAGE, MediaInfo(800, 600, 0, 0))
 
-        useCase(image, framing, clip, process = true, tint = null).toList()
+        save(image, framing, process = true, tint = null)
 
         assertTrue(exports.isEmpty())
         assertEquals(NewWallpaper.Media(MediaType.IMAGE, FakeMediaStorage.MEDIA, "", crop, clip, image.mediaInfo), added.single())
@@ -260,24 +294,105 @@ class SaveWallpaperUseCaseImplTest {
 
     @Test
     fun `a new wallpaper becomes the active one, if the user wants it so`() = runTest(dispatcher) {
-        useCase(video, framing, clip, process = false, tint = null).toList()
+        save(video, framing, process = false, tint = null)
         assertEquals(listOf(NEW_ID), activated)
 
         appSettings.value = AppSettings(activateNewWallpapers = false)
-        useCase(video, framing, clip, process = false, tint = null).toList()
+        save(video, framing, process = false, tint = null)
+        assertEquals(listOf(NEW_ID), activated)
+    }
+
+    @Test
+    fun `several are saved in order, and the last one becomes the active wallpaper`() = runTest(dispatcher) {
+        val statuses = useCase(listOf(draft(video(0)), draft(video(1), process = true), draft(video(2)))).toList()
+
+        assertEquals(
+            listOf(
+                SaveStatus.Exporting(1, 1, 1, ExportStatus.InProgress(50)),
+                SaveStatus.Exported(1),
+                SaveStatus.Saved(0, NEW_ID),
+                SaveStatus.Saved(1, NEW_ID + 1),
+                SaveStatus.Saved(2, NEW_ID + 2),
+                SaveStatus.Done,
+            ),
+            statuses,
+        )
+        assertEquals(listOf("editor/1/media" to "editor/1/processed.mp4"), exports)
+        assertEquals(listOf(NEW_ID + 2), activated)
+        assertEquals(
+            listOf(FakeMediaStorage.MEDIA, FakeMediaStorage.processed(1), FakeMediaStorage.media(2)),
+            storage.persisted.filterNot { it.startsWith("thumbnails/") },
+        )
+    }
+
+    @Test
+    fun `wallpapers made for a series are saved without any becoming the active one`() = runTest(dispatcher) {
+        useCase(listOf(draft(video(0)), draft(video(1))), activate = false).toList()
+
+        assertEquals(2, added.size)
+        assertTrue(activated.isEmpty())
+    }
+
+    @Test
+    fun `an export that fails saves none of them`() = runTest(dispatcher) {
+        brokenInputs += video(1).path
+
+        val statuses = useCase(listOf(draft(video(0)), draft(video(1), process = true), draft(video(2)))).toList()
+
+        assertTrue(statuses.single().let { it is SaveStatus.Failed && it.id == 1 })
+        assertTrue(added.isEmpty())
+        assertTrue(storage.persisted.isEmpty())
+        assertTrue(activated.isEmpty())
+    }
+
+    @Test
+    fun `a save stopped during an export saves none of them`() = runTest(dispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        exportGate = gate
+        val saving = launch { useCase(listOf(draft(video(0)), draft(video(1), process = true))).toList() }
+
+        saving.cancel()
+        gate.complete(Unit)
+        saving.join()
+
+        assertTrue(added.isEmpty())
+        assertTrue(storage.persisted.isEmpty())
+    }
+
+    @Test
+    fun `a save started again doesn't make the exports it has`() = runTest(dispatcher) {
+        storage.sizes["editor/0/processed.mp4"] = 1_000
+
+        useCase(listOf(draft(video(0), process = true), draft(video(1), process = true)), exported = setOf(0)).toList()
+
+        assertEquals(listOf("editor/1/media" to "editor/1/processed.mp4"), exports)
+        assertEquals(2, added.size)
+    }
+
+    @Test
+    fun `one that can't be saved stops the save there, and those before it stay`() = runTest(dispatcher) {
+        brokenOriginals += FakeMediaStorage.media(1)
+
+        val statuses = useCase(listOf(draft(video(0)), draft(video(1)), draft(video(2)))).toList()
+
+        assertEquals(SaveStatus.Saved(0, NEW_ID), statuses.first())
+        assertTrue(statuses.last().let { it is SaveStatus.Failed && it.id == 1 })
+        assertEquals(1, added.size)
+        // The one that failed took its copies with it; the last new wallpaper there is becomes the active one.
+        assertEquals(listOf(FakeMediaStorage.thumbnail(1), FakeMediaStorage.media(1)), storage.deleted)
         assertEquals(listOf(NEW_ID), activated)
     }
 
     @Test
     fun `an edit doesn't change which wallpaper is active`() = runTest(dispatcher) {
-        useCase(savedVideo, framing, clip, process = false, tint = null).toList()
+        save(savedVideo, framing, process = false, tint = null)
 
         assertTrue(activated.isEmpty())
     }
 
     @Test
     fun `an edit without processing only changes the crop and the trim`() = runTest(dispatcher) {
-        useCase(savedVideo, framing, clip, process = false, tint = null).toList()
+        save(savedVideo, framing, process = false, tint = null)
 
         assertEquals(
             7 to NewWallpaper.Media(MediaType.VIDEO, "originals/a", "thumbnails/old", crop, clip, video.mediaInfo),
@@ -289,9 +404,9 @@ class SaveWallpaperUseCaseImplTest {
 
     @Test
     fun `an edit with processing exports the original and replaces it with the export`() = runTest(dispatcher) {
-        useCase(savedVideo, framing, clip, process = true, tint = null).toList()
+        save(savedVideo, framing, process = true, tint = null)
 
-        assertEquals(listOf("originals/a" to "editor/processed.mp4"), exports)
+        assertEquals(listOf("originals/a" to "editor/0/processed.mp4"), exports)
         assertEquals(7 to exported(thumbnailPath = "thumbnails/old"), updated.single())
         assertEquals(listOf(FakeMediaStorage.PROCESSED), storage.persisted)
     }

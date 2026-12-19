@@ -1,6 +1,7 @@
 package com.onthecrow.wallper.wallpapers.mapper
 
 import com.onthecrow.wallper.core.engine.WallpaperSpec
+import com.onthecrow.wallper.core.engine.withSeriesTint
 import com.onthecrow.wallper.core.model.BuiltInWallpaper
 import com.onthecrow.wallper.core.model.ClipRange
 import com.onthecrow.wallper.core.model.CropRect
@@ -45,6 +46,8 @@ internal fun WallpaperEntity.toGroup(members: List<Wallpaper>) = Wallpaper.Group
         effect = TransitionEffect.fromKey(transition),
         durationMs = transitionMs?.let(SlideTransition::duration) ?: SlideTransition.DEFAULT_DURATION_MS,
     ),
+    shuffle = shuffle,
+    tint = tint?.let(::Tint),
 )
 
 /**
@@ -63,6 +66,7 @@ internal fun WallpaperEntity.toDomain(): Wallpaper? = when {
         thumbnailPath = thumbnailPath,
         isActive = isActive,
         tint = tint?.let(::Tint),
+        isTintInFrames = tintInFrames,
         // Zeros before v9: all of the export.
         frameWidth = mediaWidth,
         frameHeight = mediaHeight,
@@ -158,6 +162,7 @@ internal fun Wallpaper.toSpec(): WallpaperSpec = when (this) {
         path = path,
         thumbnailPath = thumbnailPath,
         tint = tint,
+        isTintInFrames = isTintInFrames,
         frameWidth = frameWidth,
         frameHeight = frameHeight,
         crop = crop,
@@ -165,21 +170,24 @@ internal fun Wallpaper.toSpec(): WallpaperSpec = when (this) {
     )
     is Wallpaper.BuiltIn -> WallpaperSpec.BuiltIn(wallpaper)
     is Wallpaper.Group -> WallpaperSpec.Series(
-        slides = members.filterNot { it is Wallpaper.Group }.map { it.toSpec() },
+        slides = members.filterNot { it is Wallpaper.Group }.map { it.toSpec().withSeriesTint(tint) },
         slideDuration = slideDuration,
         transition = transition,
+        shuffle = shuffle,
     )
 }
 
 /**
  * A group's row: what it shows is in its items; the media columns hold placeholders, like a built-in's. No
- * transition is stored as NULLs.
+ * transition is stored as NULLs. Its `tint` is the series' own, which its members show through.
  */
 internal fun groupEntity(
     id: Int = 0,
     slideDuration: SlideDuration,
     transition: SlideTransition = SlideTransition.NONE,
     isActive: Boolean = false,
+    shuffle: Boolean = false,
+    tint: Tint? = null,
 ) = WallpaperEntity(
     id = id,
     type = MediaType.VIDEO,
@@ -200,4 +208,6 @@ internal fun groupEntity(
     slideDurationMs = slideDuration.ms,
     transition = transition.effect.takeUnless { transition.isNone }?.key,
     transitionMs = transition.durationMs.takeUnless { transition.isNone },
+    shuffle = shuffle,
+    tint = tint?.argb,
 )

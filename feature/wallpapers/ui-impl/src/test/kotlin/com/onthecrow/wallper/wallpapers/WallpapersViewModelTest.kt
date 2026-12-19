@@ -15,7 +15,9 @@ import com.onthecrow.wallper.core.model.WallpaperPicker
 import com.onthecrow.wallper.core.navigation.Destination
 import com.onthecrow.wallper.core.navigation.Navigator
 import com.onthecrow.wallper.editor.EditorDestination
+import com.onthecrow.wallper.editor.domain.CheckStorageSpaceUseCase
 import com.onthecrow.wallper.editor.domain.IsMediaSupportedUseCase
+import com.onthecrow.wallper.editor.domain.model.StorageSpace
 import com.onthecrow.wallper.settings.SettingsDestination
 import com.onthecrow.wallper.settings.domain.AppSettings
 import com.onthecrow.wallper.settings.domain.AppSettingsSource
@@ -37,6 +39,7 @@ import com.onthecrow.wallper.settings.domain.CollectionFilter
 import com.onthecrow.wallper.settings.domain.MainListSort
 import com.onthecrow.wallper.wallpapers.model.ListEntry
 import com.onthecrow.wallper.wallpapers.model.ListSection
+import com.onthecrow.wallper.wallpapers.model.SelectionEdit
 import com.onthecrow.wallper.wallpapers.model.WallpaperItem
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -70,6 +73,8 @@ class WallpapersViewModelTest {
     private val previews = FakeBuiltInPreviews()
     private val seriesPictures = FakeSeriesPictures()
     private var mediaSupported = true
+    private val unsupportedUris = mutableSetOf<String>()
+    private var freeBytes = Long.MAX_VALUE
     private var builtInsSupported = true
     private val appSettings = MutableStateFlow(AppSettings())
     private var wallpaperSet = false
@@ -127,7 +132,10 @@ class WallpapersViewModelTest {
             override suspend fun invoke(id: Int) { deleted += id }
         },
         isMediaSupportedUseCase = object : IsMediaSupportedUseCase {
-            override suspend fun invoke(uri: String) = mediaSupported
+            override suspend fun invoke(uri: String) = mediaSupported && uri !in unsupportedUris
+        },
+        checkStorageSpaceUseCase = object : CheckStorageSpaceUseCase {
+            override suspend fun invoke(uris: List<String>) = StorageSpace(neededBytes = 100L * uris.size, availableBytes = freeBytes)
         },
         liveWallpaperController = object : LiveWallpaperController {
             override fun wallpaperPickers(): List<WallpaperPicker> = error("not used in these tests")
@@ -170,7 +178,7 @@ class WallpapersViewModelTest {
         val viewModel = createViewModel()
 
         wallpapers.value = listOf(group(id = 7, wallpaper(id = 1, type = MediaType.VIDEO)))
-        viewModel.onEvent(WallpapersEvent.OnGroupEditClick(7))
+        viewModel.onEvent(WallpapersEvent.OnSelectionEditClick(SelectionEdit.Group(7)))
 
         assertEquals(
             listOf(WallpaperItem(7, "thumbnail-1", true, isGroup = true, cover = listOf(WallpaperItem(1, "thumbnail-1", false)))),
@@ -244,12 +252,18 @@ class WallpapersViewModelTest {
     }
 
     @Test
-    fun `edit opens the editor on the saved wallpaper`() = runTest(dispatcher) {
+    fun `edit opens the editor on the selected wallpapers, one or several together`() = runTest(dispatcher) {
+        wallpapers.value = listOf(wallpaper(id = 1, type = MediaType.VIDEO), wallpaper(id = 2, type = MediaType.IMAGE))
         val viewModel = createViewModel()
 
-        viewModel.onEvent(WallpapersEvent.OnEditClick(1))
+        viewModel.onEvent(WallpapersEvent.OnSelectionStart(1))
+        viewModel.onEvent(WallpapersEvent.OnSelectionEditClick(viewModel.state.value.selectionEdit!!))
+        viewModel.onEvent(WallpapersEvent.OnSelectAllClick)
+        viewModel.onEvent(WallpapersEvent.OnSelectionEditClick(viewModel.state.value.selectionEdit!!))
 
-        assertEquals(listOf<Destination>(EditorDestination.Edit(1)), navigator.destinations)
+        // Newest first, as the list has them.
+        assertEquals(listOf<Destination>(EditorDestination.Edit(1), EditorDestination.Edit(listOf(2, 1))), navigator.destinations)
+        assertEquals(emptySet(), viewModel.state.value.selection)
     }
 
     @Test
@@ -265,24 +279,24 @@ class WallpapersViewModelTest {
     fun `delete asks first and removes only once confirmed`() = runTest(dispatcher) {
         val viewModel = createViewModel()
 
-        viewModel.onEvent(WallpapersEvent.OnDeleteClick(1))
-        assertEquals(1, viewModel.state.value.deleteCandidate)
+        viewModel.onEvent(WallpapersEvent.OnSelectionDeleteClick(listOf(1, 2)))
+        assertEquals(listOf(1, 2), viewModel.state.value.deleteCandidates)
         assertEquals(emptyList(), deleted)
 
-        viewModel.onEvent(WallpapersEvent.OnDeleteConfirm(1))
-        assertEquals(listOf(1), deleted)
-        assertEquals(null, viewModel.state.value.deleteCandidate)
+        viewModel.onEvent(WallpapersEvent.OnDeleteConfirm(listOf(1, 2)))
+        assertEquals(listOf(1, 2), deleted)
+        assertEquals(emptyList(), viewModel.state.value.deleteCandidates)
     }
 
     @Test
     fun `a dismissed delete removes nothing`() = runTest(dispatcher) {
         val viewModel = createViewModel()
 
-        viewModel.onEvent(WallpapersEvent.OnDeleteClick(1))
+        viewModel.onEvent(WallpapersEvent.OnSelectionDeleteClick(listOf(1)))
         viewModel.onEvent(WallpapersEvent.OnDeleteDismiss)
 
         assertEquals(emptyList(), deleted)
-        assertEquals(null, viewModel.state.value.deleteCandidate)
+        assertEquals(emptyList(), viewModel.state.value.deleteCandidates)
     }
 
     @Test
@@ -414,36 +428,10 @@ class WallpapersViewModelTest {
     }
 
     @Test
-    fun `a series is offered from two wallpapers it could pick, not counting groups`() = runTest(dispatcher) {
-        val video = wallpaper(id = 1, type = MediaType.VIDEO)
-        wallpapers.value = listOf(builtIn(id = 5, isActive = true), video, group(id = 9, video, builtIn(id = 5)))
-        val viewModel = createViewModel()
-        // The black hole and the video.
-        assertTrue(viewModel.state.value.offersSeries)
-
-        // How the list shows them doesn't change what a series can pick.
-        viewModel.onEvent(WallpapersEvent.OnSectionClick(ListSection.COLLECTION))
-        assertTrue(viewModel.state.value.offersSeries)
-
-        wallpapers.value = listOf(video, group(id = 9, video))
-        assertFalse(viewModel.state.value.offersSeries)
-        wallpapers.value += wallpaper(id = 2, type = MediaType.IMAGE)
-        assertTrue(viewModel.state.value.offersSeries)
-    }
-
-    @Test
-    fun `a built-in this device can't draw doesn't count for a series`() = runTest(dispatcher) {
-        builtInsSupported = false
-        wallpapers.value = listOf(builtIn(id = 5), wallpaper(id = 1, type = MediaType.VIDEO))
-
-        assertFalse(createViewModel().state.value.offersSeries)
-    }
-
-    @Test
     fun `settings of a built-in open its settings screen`() = runTest(dispatcher) {
         val viewModel = createViewModel()
 
-        viewModel.onEvent(WallpapersEvent.OnBuiltInSettingsClick(BuiltInWallpaper.BLACK_HOLE))
+        viewModel.onEvent(WallpapersEvent.OnSelectionEditClick(SelectionEdit.BuiltInSettings(BuiltInWallpaper.BLACK_HOLE)))
 
         assertEquals(listOf<Destination>(BlackHoleSettingsDestination), navigator.destinations)
     }
@@ -461,9 +449,36 @@ class WallpapersViewModelTest {
     fun `supported media opens the editor`() = runTest(dispatcher) {
         val viewModel = createViewModel()
 
-        viewModel.onEvent(WallpapersEvent.OnMediaPicked("content://video"))
+        viewModel.onEvent(WallpapersEvent.OnMediaPicked(listOf("content://video")))
 
         assertEquals(listOf<Destination>(EditorDestination.New("content://video")), navigator.destinations)
+    }
+
+    @Test
+    fun `several picked together open one editor, without those it can't open`() = runTest(dispatcher) {
+        unsupportedUris += "content://text"
+        val viewModel = createViewModel()
+
+        viewModel.onEvent(WallpapersEvent.OnMediaPicked(listOf("content://a", "content://text", "content://b")))
+
+        assertEquals(
+            listOf<Destination>(EditorDestination.New(listOf("content://a", "content://b"), skipped = 1)),
+            navigator.destinations,
+        )
+    }
+
+    @Test
+    fun `media the phone has no room for doesn't open the editor`() = runTest(dispatcher) {
+        freeBytes = 150
+        val viewModel = createViewModel()
+
+        viewModel.onEvent(WallpapersEvent.OnMediaPicked(listOf("content://a", "content://b")))
+
+        assertTrue(navigator.destinations.isEmpty())
+        assertEquals(StorageSpace(neededBytes = 200, availableBytes = 150), viewModel.state.value.spaceShort)
+
+        viewModel.onEvent(WallpapersEvent.OnSpaceShortDismiss)
+        assertEquals(null, viewModel.state.value.spaceShort)
     }
 
     @Test
@@ -473,7 +488,7 @@ class WallpapersViewModelTest {
         val events = mutableListOf<WallpapersEvent>()
         backgroundScope.launch { viewModel.eventFlow.toList(events) }
 
-        viewModel.onEvent(WallpapersEvent.OnMediaPicked("content://file"))
+        viewModel.onEvent(WallpapersEvent.OnMediaPicked(listOf("content://file")))
 
         assertTrue(navigator.destinations.isEmpty())
         assertTrue(WallpapersEvent.OnUnsupportedMediaPicked in events)

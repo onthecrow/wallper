@@ -10,8 +10,14 @@
     <string name="add_media">New wallpaper</string>
     <string name="add_media_description">From a video or photo in your gallery</string>
     <string name="add_series">New series</string>
-    <string name="add_series_description">From the wallpapers you already have, shown one after another</string>
-    <string name="add_series_unavailable">A series needs at least two wallpapers. Add another one first.</string>
+    <string name="add_series_description">Wallpapers or photos from your gallery, shown one after another</string>
+    <string name="select_all">Select all</string>
+    <string name="clear_selection">Clear selection</string>
+    <plurals name="delete_wallpapers_title">
+        <item quantity="one">Delete %d wallpaper?</item>
+        <item quantity="other">Delete %d wallpapers?</item>
+    </plurals>
+    <string name="delete_wallpapers_text">Wallper\'s copies of them go too. The files in your gallery stay.</string>
     <string name="delete_group_text">The wallpapers in it stay.</string>
     <string name="back">Back</string>
     <string name="group_pick_title">Choose wallpapers</string>
@@ -23,10 +29,26 @@
         <item quantity="one">Add at least %1$d wallpaper</item>
         <item quantity="other">Add at least %1$d wallpapers</item>
     </plurals>
-    <plurals name="group_pick_more">
-        <item quantity="one">Pick %1$d more wallpaper</item>
-        <item quantity="other">Pick %1$d more wallpapers</item>
+    <string name="group_add_existing">From your wallpapers</string>
+    <string name="group_add_existing_description">The ones you already have in Wallper</string>
+    <string name="group_add_gallery">From your gallery</string>
+    <string name="group_add_gallery_description">Photos or videos, which become wallpapers too</string>
+    <string name="group_leave_title">Delete the wallpapers you added?</string>
+    <plurals name="group_leave_text">
+        <item quantity="one">You made %d wallpaper from your gallery for this series, which isn\'t saved. Delete it too, or keep it as a wallpaper of its own?</item>
+        <item quantity="other">You made %d wallpapers from your gallery for this series, which isn\'t saved. Delete them too, or keep them as wallpapers of their own?</item>
     </plurals>
+    <string name="group_leave_delete">Delete</string>
+    <string name="group_leave_keep">Keep</string>
+    <string name="group_tint">Tint</string>
+    <string name="group_tint_enabled">Tint enabled</string>
+    <string name="group_tint_disabled">Tint disabled</string>
+    <string name="group_tint_notice_title">One tint for the series</string>
+    <string name="group_tint_notice_text">While a wallpaper shows in this series, the series\' tint takes the place of its own. On its own it keeps the tint you gave it. Built-in animations aren\'t tinted.</string>
+    <string name="group_tint_notice_dont_show">Don\'t show again</string>
+    <string name="group_shuffle">Random order</string>
+    <string name="group_shuffle_on">On</string>
+    <string name="group_shuffle_off">Off</string>
     <string name="group_swipe_hint">Swipe a wallpaper aside to take it out, or hold it to move it</string>
     <string name="group_empty_title">No wallpapers yet</string>
     <string name="group_empty_text">Add the ones this series will show in turn</string>

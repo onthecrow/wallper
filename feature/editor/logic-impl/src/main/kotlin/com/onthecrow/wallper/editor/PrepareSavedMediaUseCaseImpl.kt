@@ -17,9 +17,10 @@ internal class PrepareSavedMediaUseCaseImpl @Inject constructor(
     private val dispatchersProvider: DispatchersProvider,
 ) : PrepareSavedMediaUseCase {
 
-    override suspend fun invoke(wallpaperId: Int): Result<PreparedMedia> = withContext(dispatchersProvider.io) {
+    override suspend fun invoke(wallpaperId: Int, slot: Int): Result<PreparedMedia> = withContext(dispatchersProvider.io) {
         runCatching {
             // An edit killed with the process may have left its scratch files behind, and an export goes there.
+            // With several opened together each clears them again: there are none until the save.
             mediaStorage.clearTemp()
             val wallpaper = getWallpaperUseCase(wallpaperId)
             check(wallpaper is Wallpaper.Media) { "Wallpaper $wallpaperId keeps no original to edit: $wallpaper" }
@@ -27,6 +28,8 @@ internal class PrepareSavedMediaUseCaseImpl @Inject constructor(
                 path = wallpaper.originalPath,
                 type = wallpaper.type,
                 mediaInfo = wallpaper.mediaInfo,
+                slot = slot,
+                thumbnailPath = wallpaper.thumbnailPath.ifEmpty { wallpaper.originalPath },
                 edited = EditedWallpaper(
                     id = wallpaper.id,
                     thumbnailPath = wallpaper.thumbnailPath,

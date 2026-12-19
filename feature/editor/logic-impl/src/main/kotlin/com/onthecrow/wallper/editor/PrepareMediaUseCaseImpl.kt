@@ -16,16 +16,26 @@ internal class PrepareMediaUseCaseImpl @Inject constructor(
     private val dispatchersProvider: DispatchersProvider,
 ) : PrepareMediaUseCase {
 
-    override suspend fun invoke(uri: String): Result<PreparedMedia> = withContext(dispatchersProvider.io) {
+    override suspend fun invoke(uri: String, slot: Int): Result<PreparedMedia> = withContext(dispatchersProvider.io) {
         runCatching {
-            // An edit killed with the process may have left its scratch files behind.
-            mediaStorage.clearTemp()
             val type = if (mediaInspector.isVideo(uri)) MediaType.VIDEO else MediaType.IMAGE
+            val thumbnail = mediaStorage.scratch(slot).thumbnail
             if (type == MediaType.VIDEO) {
-                mediaInspector.writeVideoThumbnail(uri, mediaStorage.tempThumbnailFile)
+                mediaInspector.writeVideoThumbnail(uri, thumbnail)
             }
-            val path = checkNotNull(mediaStorage.copyToTemp(uri)) { "Can't read $uri" }
-            PreparedMedia(path = path, type = type, mediaInfo = mediaInspector.readMediaInfo(path, type))
-        }.onFailure(Timber::e)
+            val path = checkNotNull(mediaStorage.copyToTemp(uri, slot)) { "Can't read $uri" }
+            PreparedMedia(
+                path = path,
+                type = type,
+                mediaInfo = mediaInspector.readMediaInfo(path, type),
+                slot = slot,
+                // A picture is its own; a video's first frame, where one could be written.
+                thumbnailPath = if (type == MediaType.VIDEO) thumbnail.takeIf { it.length() > 0 }?.absolutePath else path,
+            )
+        }.onFailure { error ->
+            Timber.e(error)
+            // Whatever of it was written: it never reaches the editor.
+            mediaStorage.clearTemp(slot)
+        }
     }
 }

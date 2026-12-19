@@ -28,6 +28,7 @@ internal sealed interface SettingsEvent : Event {
     data class OnSeriesSwitchSelect(val switch: SeriesSwitch) : SettingsEvent
     data object OnDialogDismiss : SettingsEvent
     data object OnSendReportClick : SettingsEvent
+    data object OnFeedbackClick : SettingsEvent
 
     // The screen is shown again, e.g. back from the system wallpaper picker
     data object OnResume : SettingsEvent

@@ -1,5 +1,16 @@
 package com.onthecrow.wallper.wallpapers.group
 
+import kotlin.test.assertNull
+import com.onthecrow.wallper.wallpapers.domain.SeriesTintNoticeMemory
+import com.onthecrow.wallper.core.model.Tint
+import com.onthecrow.wallper.editor.domain.CheckStorageSpaceUseCase
+import com.onthecrow.wallper.editor.domain.IsMediaSupportedUseCase
+import com.onthecrow.wallper.editor.domain.SeriesAdditions
+import com.onthecrow.wallper.editor.domain.model.StorageSpace
+import com.onthecrow.wallper.wallpapers.domain.DeleteWallpaperUseCase
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import android.content.Intent
 import com.onthecrow.wallper.blackhole.BlackHoleSettingsDestination
 import com.onthecrow.wallper.core.coroutines.DispatchersProvider
@@ -48,6 +59,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -58,6 +70,8 @@ class GroupEditorViewModelTest {
         val memberIds: List<Int>,
         val slideDuration: SlideDuration,
         val transition: SlideTransition = SlideTransition.NONE,
+        val shuffle: Boolean = false,
+        val tint: Tint? = null,
     )
 
     private val dispatcher = UnconfinedTestDispatcher()
@@ -70,6 +84,11 @@ class GroupEditorViewModelTest {
     private val saves = mutableListOf<SaveCall>()
     private var saveError: Exception? = null
     private var backNavigations = 0
+    private var tintNoticeDue = true
+    private val deleted = mutableListOf<Int>()
+    private val unsupportedUris = mutableSetOf<String>()
+    private var freeBytes = Long.MAX_VALUE
+    private val additions = MutableSharedFlow<Int>(extraBufferCapacity = 16)
     private val destinations = mutableListOf<Destination>()
     private var builtInsSupported = true
     private val appSettings = MutableStateFlow(AppSettings())
@@ -98,11 +117,26 @@ class GroupEditorViewModelTest {
                 memberIds: List<Int>,
                 slideDuration: SlideDuration,
                 transition: SlideTransition,
+                shuffle: Boolean,
+                tint: Tint?,
             ): Int {
                 saveError?.let { throw it }
-                saves += SaveCall(id, memberIds, slideDuration, transition)
+                saves += SaveCall(id, memberIds, slideDuration, transition, shuffle, tint)
                 return id ?: 10
             }
+        },
+        deleteWallpaperUseCase = object : DeleteWallpaperUseCase {
+            override suspend fun invoke(id: Int) { deleted += id }
+        },
+        isMediaSupportedUseCase = object : IsMediaSupportedUseCase {
+            override suspend fun invoke(uri: String) = uri !in unsupportedUris
+        },
+        checkStorageSpaceUseCase = object : CheckStorageSpaceUseCase {
+            override suspend fun invoke(uris: List<String>) = StorageSpace(neededBytes = 100L * uris.size, availableBytes = freeBytes)
+        },
+        seriesAdditions = object : SeriesAdditions {
+            override val added = additions
+            override fun publish(wallpaperId: Int) { additions.tryEmit(wallpaperId) }
         },
         liveWallpaperController = object : LiveWallpaperController {
             override fun wallpaperPickers(): List<WallpaperPicker> = error("not used in these tests")
@@ -113,6 +147,10 @@ class GroupEditorViewModelTest {
         },
         builtInPreviews = object : BuiltInPreviews {
             override fun previews(wallpaper: BuiltInWallpaper): Flow<String> = emptyFlow()
+        },
+        seriesTintNoticeMemory = object : SeriesTintNoticeMemory {
+            override suspend fun isDue() = tintNoticeDue
+            override fun dismiss() { tintNoticeDue = false }
         },
         swipeHintMemory = object : SwipeHintMemory {
             override suspend fun isDue() = hintShown < SwipeHintMemory.SHOWS
@@ -149,7 +187,7 @@ class GroupEditorViewModelTest {
         val viewModel = createViewModel()
 
         assertEquals(listOf(2, 1, 3), viewModel.state.value.pickable.map { it.id })
-        assertEquals(GroupEditorStep.PICK, viewModel.state.value.step)
+        assertEquals(GroupEditorStep.ARRANGE, viewModel.state.value.step)
 
         appSettings.update { it.copy(mainListSort = MainListSort.OLDEST) }
         assertEquals(listOf(1, 2, 3), viewModel.state.value.pickable.map { it.id })
@@ -176,13 +214,13 @@ class GroupEditorViewModelTest {
     @Test
     fun `the swipe hint shows on the first visits of the members, each counted once`() = runTest(dispatcher) {
         val viewModel = createViewModel()
-        // Still picking: not a visit of the members yet.
+        // No members yet: nothing to swipe, not a visit.
         assertEquals(0, hintShown)
 
         viewModel.onEvent(GroupEditorEvent.OnWallpaperClick(1))
         viewModel.onEvent(GroupEditorEvent.OnWallpaperClick(2))
         viewModel.onEvent(GroupEditorEvent.OnPickConfirm)
-        viewModel.onEvent(GroupEditorEvent.OnAddClick)
+        viewModel.onEvent(GroupEditorEvent.OnAddExistingClick)
         viewModel.onEvent(GroupEditorEvent.OnPickCancel)
         assertEquals(true, viewModel.state.value.showsSwipeHint)
         assertEquals(1, hintShown)
@@ -274,7 +312,7 @@ class GroupEditorViewModelTest {
         assertEquals(listOf(listOf(2), listOf(2)), specRequests)
 
         viewModel.onEvent(GroupEditorEvent.OnTransitionClose)
-        viewModel.onEvent(GroupEditorEvent.OnAddClick)
+        viewModel.onEvent(GroupEditorEvent.OnAddExistingClick)
         viewModel.onEvent(GroupEditorEvent.OnWallpaperClick(3))
         viewModel.onEvent(GroupEditorEvent.OnPickConfirm)
         viewModel.onEvent(GroupEditorEvent.OnSaveClick)
@@ -287,7 +325,7 @@ class GroupEditorViewModelTest {
     @Test
     fun `the transition's step plays only the first two members`() = runTest(dispatcher) {
         val viewModel = createViewModel(groupId = 4)
-        viewModel.onEvent(GroupEditorEvent.OnAddClick)
+        viewModel.onEvent(GroupEditorEvent.OnAddExistingClick)
         viewModel.onEvent(GroupEditorEvent.OnWallpaperClick(3))
         viewModel.onEvent(GroupEditorEvent.OnPickConfirm)
         assertEquals(listOf(2, 1, 3), viewModel.state.value.members)
@@ -311,6 +349,130 @@ class GroupEditorViewModelTest {
         // What the group had stays.
         viewModel.onEvent(GroupEditorEvent.OnSaveClick)
         assertEquals(iris, saves.single().transition)
+    }
+
+    @Test
+    fun `media from the gallery opens the editor for this series, and what it saves joins the members`() = runTest(dispatcher) {
+        unsupportedUris += "content://text"
+        val viewModel = createViewModel()
+
+        viewModel.onEvent(GroupEditorEvent.OnMediaPicked(listOf("content://a", "content://text", "content://b")))
+
+        assertEquals(
+            listOf<Destination>(EditorDestination.New(listOf("content://a", "content://b"), skipped = 1, forSeries = true)),
+            destinations,
+        )
+
+        additions.tryEmit(21)
+        additions.tryEmit(22)
+
+        assertEquals(listOf(21, 22), viewModel.state.value.members)
+        assertEquals(setOf(21, 22), viewModel.state.value.added)
+    }
+
+    @Test
+    fun `media that can't be opened or doesn't fit opens no editor`() = runTest(dispatcher) {
+        unsupportedUris += "content://text"
+        val viewModel = createViewModel()
+        val events = mutableListOf<GroupEditorEvent>()
+        backgroundScope.launch { viewModel.eventFlow.toList(events) }
+
+        viewModel.onEvent(GroupEditorEvent.OnMediaPicked(listOf("content://text")))
+        assertTrue(GroupEditorEvent.OnUnsupportedMediaPicked in events)
+
+        freeBytes = 50
+        viewModel.onEvent(GroupEditorEvent.OnMediaPicked(listOf("content://a")))
+
+        assertEquals(StorageSpace(neededBytes = 100, availableBytes = 50), viewModel.state.value.spaceShort)
+        assertTrue(destinations.isEmpty())
+    }
+
+    @Test
+    fun `leaving a series that isn't saved deletes the wallpapers made for it, unless the user keeps them`() = runTest(dispatcher) {
+        val deleting = createViewModel()
+        additions.tryEmit(21)
+        deleting.onEvent(GroupEditorEvent.OnCloseClick)
+        assertEquals(0, backNavigations)
+
+        deleting.onEvent(GroupEditorEvent.OnLeaveDeleteClick)
+
+        assertEquals(listOf(21), deleted)
+        assertEquals(1, backNavigations)
+    }
+
+    @Test
+    fun `the wallpapers made for a series stay when the user says so, and when the series is saved`() = runTest(dispatcher) {
+        val keeping = createViewModel()
+        additions.tryEmit(21)
+        keeping.onEvent(GroupEditorEvent.OnCloseClick)
+        keeping.onEvent(GroupEditorEvent.OnLeaveKeepClick)
+
+        assertTrue(deleted.isEmpty())
+        assertEquals(1, backNavigations)
+    }
+
+    @Test
+    fun `a series is saved shuffled or not, and an edited one opens as it was saved`() = runTest(dispatcher) {
+        wallpapers.value = listOf(blackHole, first, second, group.copy(shuffle = true))
+        val viewModel = createViewModel(groupId = 4)
+        assertTrue(viewModel.state.value.shuffle)
+
+        viewModel.onEvent(GroupEditorEvent.OnSaveClick)
+        assertTrue(saves.single().shuffle)
+
+        val other = createViewModel(groupId = 4)
+        other.onEvent(GroupEditorEvent.OnShuffleClick)
+        other.onEvent(GroupEditorEvent.OnSaveClick)
+        assertFalse(saves.last().shuffle)
+    }
+
+    @Test
+    fun `a series' tint says first what it does, and is saved with the series`() = runTest(dispatcher) {
+        val viewModel = createViewModel(groupId = 4)
+        viewModel.onEvent(GroupEditorEvent.OnTintClick)
+        assertEquals(GroupEditorStep.TINT, viewModel.state.value.step)
+
+        viewModel.onEvent(GroupEditorEvent.OnTintToggle)
+        assertFalse(viewModel.state.value.tint.isOn)
+        assertTrue(viewModel.state.value.tintNotice)
+
+        viewModel.onEvent(GroupEditorEvent.OnTintNoticeConfirm(dontShowAgain = true))
+        assertTrue(viewModel.state.value.tint.isOn)
+        assertFalse(tintNoticeDue)
+
+        viewModel.onEvent(GroupEditorEvent.OnTintClose)
+        viewModel.onEvent(GroupEditorEvent.OnSaveClick)
+        assertEquals(Tint(0x4D000000), saves.single().tint)
+
+        // Not asked again, here or in the next series.
+        val next = createViewModel(groupId = 4)
+        next.onEvent(GroupEditorEvent.OnTintToggle)
+        assertTrue(next.state.value.tint.isOn)
+    }
+
+    @Test
+    fun `an edited series opens with its tint, and without one saves none`() = runTest(dispatcher) {
+        wallpapers.value = listOf(blackHole, first, second, group.copy(tint = Tint(0x8000FF00.toInt())))
+        val viewModel = createViewModel(groupId = 4)
+
+        assertEquals(Tint(0x8000FF00.toInt()), viewModel.state.value.tint.tint)
+
+        viewModel.onEvent(GroupEditorEvent.OnTintToggle)
+        viewModel.onEvent(GroupEditorEvent.OnSaveClick)
+        assertNull(saves.single().tint)
+    }
+
+    @Test
+    fun `the transition's step plays the members through the series' tint`() = runTest(dispatcher) {
+        tintNoticeDue = false
+        val viewModel = createViewModel(groupId = 4)
+        viewModel.onEvent(GroupEditorEvent.OnTintToggle)
+
+        viewModel.onEvent(GroupEditorEvent.OnTransitionClick)
+
+        val slides = viewModel.state.value.previewSlides.orEmpty()
+        assertEquals(2, slides.size)
+        assertTrue(slides.all { (it as WallpaperSpec.ProcessedVideo).tint == Tint(0x4D000000) })
     }
 
     @Test

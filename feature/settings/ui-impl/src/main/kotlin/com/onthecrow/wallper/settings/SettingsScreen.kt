@@ -291,6 +291,11 @@ private fun AppearanceSection(settings: AppSettings, onEvent: (SettingsEvent) ->
 private fun HelpSection(isReportInProgress: Boolean, onEvent: (SettingsEvent) -> Unit) {
     SectionHeader(text = stringResource(R.string.settings_section_help))
     ClickableItem(
+        title = stringResource(R.string.settings_feedback),
+        summary = stringResource(R.string.settings_feedback_summary),
+        onClick = { onEvent(SettingsEvent.OnFeedbackClick) },
+    )
+    ClickableItem(
         title = stringResource(R.string.settings_send_report),
         summary = stringResource(R.string.settings_send_report_summary),
         onClick = { onEvent(SettingsEvent.OnSendReportClick) },

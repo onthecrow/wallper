@@ -64,6 +64,7 @@ class PrepareSavedMediaUseCaseImplTest {
                     clip = ClipRange(500, 1500),
                     tint = Tint(0x4D000000),
                 ),
+                thumbnailPath = "thumbnails/a",
             ),
             media,
         )

@@ -2,7 +2,15 @@
 
 package com.onthecrow.wallper.wallpapers.group
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -92,13 +100,17 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.onthecrow.wallper.core.designsystem.component.NotEnoughSpaceDialog
+import com.onthecrow.wallper.editor.EditorDestination
 import com.onthecrow.wallper.core.designsystem.component.FAB
 import com.onthecrow.wallper.core.model.BuiltInWallpaper
 import com.onthecrow.wallper.core.model.SlideDuration
 import com.onthecrow.wallper.core.model.TransitionEffect
 import com.onthecrow.wallper.wallpapers.model.WallpaperItem
 import com.onthecrow.wallper.wallpapers.ui.R
+import com.onthecrow.wallper.wallpapers.view.AddToSeriesDialog
 import com.onthecrow.wallper.wallpapers.view.CornerEditButton
+import com.onthecrow.wallper.wallpapers.view.KeepAddedDialog
 import com.onthecrow.wallper.wallpapers.view.KindLabel
 import com.onthecrow.wallper.wallpapers.view.WallpaperCard
 import com.onthecrow.wallper.wallpapers.view.WallpaperPicture
@@ -121,14 +133,24 @@ internal fun GroupEditorScreen(
     modifier: Modifier = Modifier,
 ) {
     val saveFailedMessage = stringResource(R.string.group_save_failed)
+    val unsupportedFileMessage = stringResource(R.string.unsupported_file)
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(eventFlow) {
         eventFlow.collect { event ->
-            if (event == GroupEditorEvent.OnSaveFailed) {
-                // Its own coroutine: a snackbar waits until it is gone.
-                launch { snackbarHostState.showSnackbar(saveFailedMessage, duration = SnackbarDuration.Long) }
+            // Its own coroutine: a snackbar waits until it is gone.
+            when (event) {
+                GroupEditorEvent.OnSaveFailed ->
+                    launch { snackbarHostState.showSnackbar(saveFailedMessage, duration = SnackbarDuration.Long) }
+                GroupEditorEvent.OnUnsupportedMediaPicked -> launch { snackbarHostState.showSnackbar(unsupportedFileMessage) }
+                else -> Unit
             }
         }
+    }
+    // One or several: the editor makes a wallpaper of each, and each joins the series.
+    val pickMedia = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(EditorDestination.MAX_MEDIA),
+    ) { uris ->
+        if (uris.isNotEmpty()) onEvent(GroupEditorEvent.OnMediaPicked(uris.map { it.toString() }))
     }
 
     // Out here, not in the arrange step: that leaves the composition while more are picked, and coming back
@@ -136,13 +158,43 @@ internal fun GroupEditorScreen(
     val memberListState = rememberLazyListState()
 
     // Back from adding, or from the transition, goes back to the members; otherwise it leaves, like the arrow.
-    val backCancelsPick = state.step == GroupEditorStep.PICK && state.members.isNotEmpty()
-    val backEvent = when {
-        backCancelsPick -> GroupEditorEvent.OnPickCancel
-        state.step == GroupEditorStep.TRANSITION -> GroupEditorEvent.OnTransitionClose
-        else -> null
+    val backEvent = when (state.step) {
+        GroupEditorStep.PICK -> GroupEditorEvent.OnPickCancel
+        GroupEditorStep.TRANSITION -> GroupEditorEvent.OnTransitionClose
+        GroupEditorStep.TINT -> GroupEditorEvent.OnTintClose
+        GroupEditorStep.ARRANGE -> null
     }
-    BackHandler(enabled = backEvent != null) { backEvent?.let(onEvent) }
+    // With wallpapers made for the series, leaving asks about them first: the system's back too.
+    BackHandler(enabled = backEvent != null || state.added.isNotEmpty()) {
+        onEvent(backEvent ?: GroupEditorEvent.OnCloseClick)
+    }
+
+    if (state.isAddDialogShown) {
+        AddToSeriesDialog(
+            offersExisting = state.pickable.isNotEmpty(),
+            onExistingClick = { onEvent(GroupEditorEvent.OnAddExistingClick) },
+            onGalleryClick = {
+                onEvent(GroupEditorEvent.OnAddFromGalleryClick)
+                pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+            },
+            onDismiss = { onEvent(GroupEditorEvent.OnAddDismiss) },
+        )
+    }
+    if (state.asksAboutAdded) {
+        KeepAddedDialog(
+            count = state.added.size,
+            onDelete = { onEvent(GroupEditorEvent.OnLeaveDeleteClick) },
+            onKeep = { onEvent(GroupEditorEvent.OnLeaveKeepClick) },
+            onDismiss = { onEvent(GroupEditorEvent.OnLeaveDismiss) },
+        )
+    }
+    state.spaceShort?.let { space ->
+        NotEnoughSpaceDialog(
+            neededBytes = space.neededBytes,
+            availableBytes = space.availableBytes,
+            onDismiss = { onEvent(GroupEditorEvent.OnSpaceShortDismiss) },
+        )
+    }
 
     Scaffold(
         modifier = modifier,
@@ -155,6 +207,7 @@ internal fun GroupEditorScreen(
                             when {
                                 state.step == GroupEditorStep.PICK -> R.string.group_pick_title
                                 state.step == GroupEditorStep.TRANSITION -> R.string.group_transition_title
+                                state.step == GroupEditorStep.TINT -> R.string.group_tint
                                 state.isNew -> R.string.group_new_title
                                 else -> R.string.group_edit_title
                             }
@@ -168,27 +221,27 @@ internal fun GroupEditorScreen(
                         Icon(painter = painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.back))
                     }
                 },
+                actions = {
+                    // The series' own settings, over its members only.
+                    if (state.step == GroupEditorStep.ARRANGE) {
+                        TintButton(isOn = state.tint.isOn, onClick = { onEvent(GroupEditorEvent.OnTintClick) })
+                        ShuffleButton(isOn = state.shuffle, onClick = { onEvent(GroupEditorEvent.OnShuffleClick) })
+                    }
+                },
             )
         },
         floatingActionButton = {
-            // Comes up from below once something is ticked, and goes back down when nothing is. Until there
-            // are enough for a series it is greyed out, and says beside it how many more.
+            // Comes up from below once something is ticked, and goes back down when nothing is.
             AnimatedVisibility(
-                visible = state.step == GroupEditorStep.PICK && state.picked.isNotEmpty(),
+                visible = state.step == GroupEditorStep.PICK && state.canConfirmPick,
                 enter = slideInVertically { height -> height * FAB_TRAVEL },
                 exit = slideOutVertically { height -> height * FAB_TRAVEL },
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AnimatedVisibility(visible = !state.canConfirmPick) {
-                        PickMoreHint(missing = GroupEditorState.MIN_MEMBERS - state.picked.size)
-                    }
-                    FAB(
-                        painter = painterResource(R.drawable.ic_check),
-                        contentDescription = stringResource(android.R.string.ok),
-                        enabled = state.canConfirmPick,
-                        onClick = { onEvent(GroupEditorEvent.OnPickConfirm) },
-                    )
-                }
+                FAB(
+                    painter = painterResource(R.drawable.ic_check),
+                    contentDescription = stringResource(android.R.string.ok),
+                    onClick = { onEvent(GroupEditorEvent.OnPickConfirm) },
+                )
             }
         },
     ) { padding ->
@@ -213,28 +266,54 @@ internal fun GroupEditorScreen(
                 )
                 GroupEditorStep.ARRANGE -> ArrangeStep(state = state, listState = memberListState, onEvent = onEvent)
                 GroupEditorStep.TRANSITION -> TransitionStep(state = state, onEvent = onEvent)
+                GroupEditorStep.TINT -> TintStep(state = state, onEvent = onEvent)
             }
         }
     }
 }
 
-/** How many more to tick, as a snackbar says it: it stands out over the pictures. */
+/**
+ * Opens the series' tint. As the editor's tint button: with a tint ([isOn]) the icon is filled and in the
+ * accent.
+ */
 @Composable
-private fun PickMoreHint(missing: Int) {
-    // While it fades out the count is already enough: it keeps saying the last one, which was one.
-    val shown = missing.coerceAtLeast(1)
-    Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.inverseSurface,
-        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-        shadowElevation = 3.dp,
-        modifier = Modifier.padding(end = 12.dp),
+private fun TintButton(isOn: Boolean, onClick: () -> Unit) {
+    val iconColor by animateColorAsState(
+        targetValue = if (isOn) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+        label = "tint button",
+    )
+    val enabled = stringResource(R.string.group_tint_enabled)
+    val disabled = stringResource(R.string.group_tint_disabled)
+    IconButton(onClick = onClick, modifier = Modifier.semantics { stateDescription = if (isOn) enabled else disabled }) {
+        Icon(
+            painter = painterResource(if (isOn) R.drawable.ic_tint_filled else R.drawable.ic_tint),
+            contentDescription = stringResource(R.string.group_tint),
+            tint = iconColor,
+        )
+    }
+}
+
+/**
+ * The members in a random order, or in theirs: on, the icon is the boxed one and in the accent. A plain icon
+ * button in the bar, toggled like a switch.
+ */
+@Composable
+private fun ShuffleButton(isOn: Boolean, onClick: () -> Unit) {
+    val iconColor by animateColorAsState(
+        targetValue = if (isOn) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+        label = "shuffle button",
+    )
+    val on = stringResource(R.string.group_shuffle_on)
+    val off = stringResource(R.string.group_shuffle_off)
+    IconToggleButton(
+        checked = isOn,
+        onCheckedChange = { onClick() },
+        modifier = Modifier.semantics { stateDescription = if (isOn) on else off },
     ) {
-        Text(
-            text = pluralStringResource(R.plurals.group_pick_more, shown, shown),
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+        Icon(
+            painter = painterResource(if (isOn) R.drawable.ic_shuffle_on else R.drawable.ic_shuffle),
+            contentDescription = stringResource(R.string.group_shuffle),
+            tint = iconColor,
         )
     }
 }
@@ -252,9 +331,8 @@ private fun PickGrid(wallpapers: List<WallpaperItem>, picked: Set<Int>, onClick:
             WallpaperCard(
                 wallpaper = wallpaper,
                 onClick = { onClick(wallpaper.id) },
-                onEditClick = {},
-                onDeleteClick = {},
                 selected = wallpaper.id in picked,
+                marksActive = false,
                 modifier = Modifier
                     .aspectRatio(1f)
                     .fillMaxWidth()

@@ -1,5 +1,6 @@
 package com.onthecrow.wallper.core.navigation.impl
 
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -49,12 +50,42 @@ internal class NavigationProviderImpl @Inject constructor(
             }
         }
         val backStack = rememberNavBackStack(config, startDestination)
+        val direction = remember { LastChange() }
+        val goBack = remember(backStack) {
+            {
+                if (backStack.size > 1) {
+                    direction.wentBack = true
+                    backStack.removeLastOrNull()
+                }
+            }
+        }
 
         LaunchedEffect(navigator) {
             navigator.commands.collect { command ->
                 when (command) {
-                    is NavigationCommand.To -> backStack.add(command.destination)
-                    is NavigationCommand.Back -> if (backStack.size > 1) backStack.removeLastOrNull()
+                    is NavigationCommand.To -> {
+                        direction.wentBack = false
+                        backStack.add(command.destination)
+                    }
+                    is NavigationCommand.Back -> goBack()
+                }
+            }
+        }
+
+        // The same instances at every recomposition: NavDisplay compares its entries, their content too, to
+        // tell a screen that closes from one that opens.
+        val saveableStateDecorator = rememberSaveableStateHolderNavEntryDecorator<NavKey>()
+        val viewModelStoreDecorator = rememberViewModelStoreNavEntryDecorator<NavKey>()
+        val entryDecorators = remember(saveableStateDecorator, viewModelStoreDecorator) {
+            listOf(saveableStateDecorator, viewModelStoreDecorator)
+        }
+        val entryProvider = remember(entryMap) {
+            { key: NavKey ->
+                NavEntry(key) {
+                    @Suppress("UNCHECKED_CAST")
+                    val entry = entryMap[key::class] as? FeatureEntry<NavKey>
+                        ?: error("No screen registered for ${key::class.simpleName}")
+                    entry.content(key, Modifier.fillMaxSize())
                 }
             }
         }
@@ -62,31 +93,28 @@ internal class NavigationProviderImpl @Inject constructor(
         NavDisplay(
             modifier = modifier,
             backStack = backStack,
-            onBack = { if (backStack.size > 1) backStack.removeLastOrNull() },
-            entryDecorators = listOf(
-                rememberSaveableStateHolderNavEntryDecorator(),
-                rememberViewModelStoreNavEntryDecorator(),
-            ),
-            transitionSpec = {
-                slideInHorizontally(initialOffsetX = { it }) togetherWith
-                    slideOutHorizontally(targetOffsetX = { -it })
-            },
-            popTransitionSpec = {
-                slideInHorizontally(initialOffsetX = { -it }) togetherWith
-                    slideOutHorizontally(targetOffsetX = { it })
-            },
-            predictivePopTransitionSpec = {
-                slideInHorizontally(initialOffsetX = { -it }) togetherWith
-                    slideOutHorizontally(targetOffsetX = { it })
-            },
-            entryProvider = { key ->
-                NavEntry(key) {
-                    @Suppress("UNCHECKED_CAST")
-                    val entry = entryMap[key::class] as? FeatureEntry<NavKey>
-                        ?: error("No screen registered for ${key::class.simpleName}")
-                    entry.content(key, Modifier.fillMaxSize())
-                }
-            },
+            onBack = goBack,
+            entryDecorators = entryDecorators,
+            // NavDisplay tells a closing screen by comparing the stack with the one before, at every new list
+            // of entries: asked again while a screen is still closing, it takes it for one that opens. Which
+            // way the stack last went is known here, so the screens never slide the other way.
+            transitionSpec = { if (direction.wentBack) closing() else opening() },
+            popTransitionSpec = { closing() },
+            predictivePopTransitionSpec = { closing() },
+            entryProvider = entryProvider,
         )
     }
 }
+
+/** Which way the back stack last changed. Touched only on the main thread. */
+private class LastChange {
+    var wentBack = false
+}
+
+/** A screen opens: it comes from the right, over the one that leaves to the left. */
+private fun opening(): ContentTransform =
+    slideInHorizontally(initialOffsetX = { it }) togetherWith slideOutHorizontally(targetOffsetX = { -it })
+
+/** A screen closes: it leaves to the right, and the one under it comes back from the left. */
+private fun closing(): ContentTransform =
+    slideInHorizontally(initialOffsetX = { -it }) togetherWith slideOutHorizontally(targetOffsetX = { it })

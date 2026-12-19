@@ -22,6 +22,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -57,30 +58,29 @@ import kotlin.math.roundToInt
 
 /**
  * A wallpaper of the list; a tap makes it the active one, which glows round its edge ([activeGlow]). Over its
- * picture: its actions (top right) and what it is (bottom right).
+ * picture: what it is (bottom right). It has no actions of its own: the main list's are in its toolbar, for the
+ * cards selected there.
  *
- * With [selected] it is a choice instead (a group's members): no actions and no glow; a tap toggles it,
- * and a chosen one is tinted in the accent colour with a check in the middle.
+ * With [selected] it is a choice (the main list while some are selected, a group's members): a tap toggles
+ * it, and a chosen one is tinted in the accent colour with a check in the middle.
  *
- * A catalog video not downloaded yet has no actions: a download icon in the middle, ringed by its progress while
+ * A catalog video not downloaded yet is no choice: a download icon in the middle, ringed by its progress while
  * it downloads ([CatalogDownloadMark]); a tap downloads it, or asks whether to stop.
  *
- * @param onEditClick the editor for media that keeps its original, a group's members, the settings of a built-in.
- * @param onDeleteClick the user's media and groups only: built-ins stay.
+ * @param marksActive the glow round the active one; not where the list only offers a choice (a group's members).
  * @param showsCollection the «Collection» label of a catalog video; the main list's section says it instead.
  */
 @Composable
 internal fun WallpaperCard(
     wallpaper: WallpaperItem,
     onClick: () -> Unit,
-    onEditClick: () -> Unit,
-    onDeleteClick: () -> Unit,
     modifier: Modifier = Modifier,
     selected: Boolean? = null,
+    marksActive: Boolean = true,
     showsCollection: Boolean = true,
 ) {
     val haptics = LocalHapticFeedback.current
-    val isMarked = selected == null && wallpaper.isActive
+    val isMarked = marksActive && wallpaper.isActive
     val primary = MaterialTheme.colorScheme.primary
     val tertiary = MaterialTheme.colorScheme.tertiary
     val accent = remember(primary) { primary.vivid() }
@@ -103,26 +103,12 @@ internal fun WallpaperCard(
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             WallpaperPicture(wallpaper, Modifier.matchParentSize())
-            if (selected != null) {
-                SelectionMark(selected)
-            } else if (!wallpaper.isDownloaded) {
+            if (!wallpaper.isDownloaded) {
                 CatalogDownloadMark(wallpaper.download)
-            } else {
-                // Each element shades its corner behind it. The actions' shade reaches furthest: they come
-                // first, so that it falls on the picture only.
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .cornerShade(Alignment.TopEnd),
-                ) {
-                    EditButton(wallpaper, onEditClick)
-                    if (wallpaper.builtIn == null) {
-                        IconButton(onClick = onDeleteClick, colors = IconButtonDefaults.iconButtonColors(contentColor = ActionColor)) {
-                            Icon(painter = painterResource(DesignR.drawable.ic_delete), contentDescription = stringResource(DesignR.string.delete))
-                        }
-                    }
-                }
+            } else if (selected != null) {
+                SelectionMark(selected)
             }
+            // It shades its corner behind it.
             KindLabel(wallpaper, showsCollection)
         }
     }
@@ -221,6 +207,9 @@ private fun Modifier.cornerShade(alignment: Alignment): Modifier = drawBehind {
 @Composable
 private fun BoxScope.SelectionMark(selected: Boolean) {
     val alpha by animateFloatAsState(targetValue = if (selected) 1f else 0f, label = "selection")
+    // Nothing of it is there while nothing of it shows: the main list has it on every card.
+    val isShown by remember { derivedStateOf { alpha > 0f } }
+    if (!selected && !isShown) return
     Box(
         modifier = Modifier
             .matchParentSize()
@@ -359,8 +348,6 @@ private fun WallpaperCardPreview() {
     WallpaperCard(
         wallpaper = WallpaperItem(0, null, isActive = true),
         onClick = {},
-        onEditClick = {},
-        onDeleteClick = {},
     )
 }
 
@@ -370,8 +357,6 @@ private fun SelectedWallpaperCardPreview() {
     WallpaperCard(
         wallpaper = WallpaperItem(0, null, isActive = false),
         onClick = {},
-        onEditClick = {},
-        onDeleteClick = {},
         selected = true,
     )
 }
@@ -382,7 +367,5 @@ private fun BuiltInWallpaperCardPreview() {
     WallpaperCard(
         wallpaper = WallpaperItem(0, null, isActive = false, builtIn = BuiltInWallpaper.BLACK_HOLE),
         onClick = {},
-        onEditClick = {},
-        onDeleteClick = {},
     )
 }
