@@ -39,6 +39,7 @@ import com.onthecrow.wallper.settings.domain.CollectionFilter
 import com.onthecrow.wallper.settings.domain.MainListSort
 import com.onthecrow.wallper.wallpapers.model.ListEntry
 import com.onthecrow.wallper.wallpapers.model.ListSection
+import com.onthecrow.wallper.wallpapers.model.SelectionEdit
 import com.onthecrow.wallper.wallpapers.model.WallpaperItem
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -177,7 +178,7 @@ class WallpapersViewModelTest {
         val viewModel = createViewModel()
 
         wallpapers.value = listOf(group(id = 7, wallpaper(id = 1, type = MediaType.VIDEO)))
-        viewModel.onEvent(WallpapersEvent.OnGroupEditClick(7))
+        viewModel.onEvent(WallpapersEvent.OnSelectionEditClick(SelectionEdit.Group(7)))
 
         assertEquals(
             listOf(WallpaperItem(7, "thumbnail-1", true, isGroup = true, cover = listOf(WallpaperItem(1, "thumbnail-1", false)))),
@@ -251,12 +252,18 @@ class WallpapersViewModelTest {
     }
 
     @Test
-    fun `edit opens the editor on the saved wallpaper`() = runTest(dispatcher) {
+    fun `edit opens the editor on the selected wallpapers, one or several together`() = runTest(dispatcher) {
+        wallpapers.value = listOf(wallpaper(id = 1, type = MediaType.VIDEO), wallpaper(id = 2, type = MediaType.IMAGE))
         val viewModel = createViewModel()
 
-        viewModel.onEvent(WallpapersEvent.OnEditClick(1))
+        viewModel.onEvent(WallpapersEvent.OnSelectionStart(1))
+        viewModel.onEvent(WallpapersEvent.OnSelectionEditClick(viewModel.state.value.selectionEdit!!))
+        viewModel.onEvent(WallpapersEvent.OnSelectAllClick)
+        viewModel.onEvent(WallpapersEvent.OnSelectionEditClick(viewModel.state.value.selectionEdit!!))
 
-        assertEquals(listOf<Destination>(EditorDestination.Edit(1)), navigator.destinations)
+        // Newest first, as the list has them.
+        assertEquals(listOf<Destination>(EditorDestination.Edit(1), EditorDestination.Edit(listOf(2, 1))), navigator.destinations)
+        assertEquals(emptySet(), viewModel.state.value.selection)
     }
 
     @Test
@@ -272,24 +279,24 @@ class WallpapersViewModelTest {
     fun `delete asks first and removes only once confirmed`() = runTest(dispatcher) {
         val viewModel = createViewModel()
 
-        viewModel.onEvent(WallpapersEvent.OnDeleteClick(1))
-        assertEquals(1, viewModel.state.value.deleteCandidate)
+        viewModel.onEvent(WallpapersEvent.OnSelectionDeleteClick(listOf(1, 2)))
+        assertEquals(listOf(1, 2), viewModel.state.value.deleteCandidates)
         assertEquals(emptyList(), deleted)
 
-        viewModel.onEvent(WallpapersEvent.OnDeleteConfirm(1))
-        assertEquals(listOf(1), deleted)
-        assertEquals(null, viewModel.state.value.deleteCandidate)
+        viewModel.onEvent(WallpapersEvent.OnDeleteConfirm(listOf(1, 2)))
+        assertEquals(listOf(1, 2), deleted)
+        assertEquals(emptyList(), viewModel.state.value.deleteCandidates)
     }
 
     @Test
     fun `a dismissed delete removes nothing`() = runTest(dispatcher) {
         val viewModel = createViewModel()
 
-        viewModel.onEvent(WallpapersEvent.OnDeleteClick(1))
+        viewModel.onEvent(WallpapersEvent.OnSelectionDeleteClick(listOf(1)))
         viewModel.onEvent(WallpapersEvent.OnDeleteDismiss)
 
         assertEquals(emptyList(), deleted)
-        assertEquals(null, viewModel.state.value.deleteCandidate)
+        assertEquals(emptyList(), viewModel.state.value.deleteCandidates)
     }
 
     @Test
@@ -424,7 +431,7 @@ class WallpapersViewModelTest {
     fun `settings of a built-in open its settings screen`() = runTest(dispatcher) {
         val viewModel = createViewModel()
 
-        viewModel.onEvent(WallpapersEvent.OnBuiltInSettingsClick(BuiltInWallpaper.BLACK_HOLE))
+        viewModel.onEvent(WallpapersEvent.OnSelectionEditClick(SelectionEdit.BuiltInSettings(BuiltInWallpaper.BLACK_HOLE)))
 
         assertEquals(listOf<Destination>(BlackHoleSettingsDestination), navigator.destinations)
     }

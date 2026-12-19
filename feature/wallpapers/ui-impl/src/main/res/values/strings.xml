@@ -11,6 +11,13 @@
     <string name="add_media_description">From a video or photo in your gallery</string>
     <string name="add_series">New series</string>
     <string name="add_series_description">Wallpapers or photos from your gallery, shown one after another</string>
+    <string name="select_all">Select all</string>
+    <string name="clear_selection">Clear selection</string>
+    <plurals name="delete_wallpapers_title">
+        <item quantity="one">Delete %d wallpaper?</item>
+        <item quantity="other">Delete %d wallpapers?</item>
+    </plurals>
+    <string name="delete_wallpapers_text">Wallper\'s copies of them go too. The files in your gallery stay.</string>
     <string name="delete_group_text">The wallpapers in it stay.</string>
     <string name="back">Back</string>
     <string name="group_pick_title">Choose wallpapers</string>

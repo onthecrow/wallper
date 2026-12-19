@@ -6,10 +6,13 @@ import com.onthecrow.wallper.settings.domain.MainListSort
 import com.onthecrow.wallper.wallpapers.model.ListEntry
 import com.onthecrow.wallper.wallpapers.model.ListSection
 import com.onthecrow.wallper.wallpapers.model.ListView
+import com.onthecrow.wallper.wallpapers.model.SelectionEdit
 import com.onthecrow.wallper.wallpapers.model.WallpaperItem
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.test.assertSame
 
 class WallpapersReducerTest {
@@ -64,12 +67,106 @@ class WallpapersReducerTest {
     }
 
     @Test
-    fun `a delete waits for its confirmation`() = runTest {
-        val asked = reducer.reduce(WallpapersState(), WallpapersEvent.OnDeleteClick(3))
-        assertEquals(3, asked.deleteCandidate)
+    fun `a delete waits for its confirmation, and only a confirmed one lets the selection go`() = runTest {
+        val selected = WallpapersState(selection = setOf(3, 4))
+        val asked = reducer.reduce(selected, WallpapersEvent.OnSelectionDeleteClick(listOf(3, 4)))
+        assertEquals(listOf(3, 4), asked.deleteCandidates)
 
-        assertEquals(null, reducer.reduce(asked, WallpapersEvent.OnDeleteConfirm(3)).deleteCandidate)
-        assertEquals(null, reducer.reduce(asked, WallpapersEvent.OnDeleteDismiss).deleteCandidate)
+        val confirmed = reducer.reduce(asked, WallpapersEvent.OnDeleteConfirm(listOf(3, 4)))
+        assertEquals(emptyList(), confirmed.deleteCandidates)
+        assertEquals(emptySet(), confirmed.selection)
+
+        val dismissed = reducer.reduce(asked, WallpapersEvent.OnDeleteDismiss)
+        assertEquals(emptyList(), dismissed.deleteCandidates)
+        assertEquals(setOf(3, 4), dismissed.selection)
+    }
+
+    @Test
+    fun `a card held is selected, and from then a tap puts one in or out`() = runTest {
+        val held = reducer.reduce(five, WallpapersEvent.OnSelectionStart(2))
+        assertEquals(setOf(2), held.selection)
+        assertTrue(held.isSelecting)
+
+        val lifted = reducer.reduce(held, WallpapersEvent.OnSelectionDragEnd)
+        val two = reducer.reduce(lifted, WallpapersEvent.OnSelectionToggle(4))
+        assertEquals(setOf(2, 4), two.selection)
+
+        val one = reducer.reduce(two, WallpapersEvent.OnSelectionToggle(2))
+        assertEquals(setOf(4), one.selection)
+        // The last one out ends it.
+        assertFalse(reducer.reduce(one, WallpapersEvent.OnSelectionToggle(4)).isSelecting)
+    }
+
+    @Test
+    fun `a finger dragged on takes everything from the card it held to the one it is over, and gives back what it leaves`() = runTest {
+        val held = reducer.reduce(five, WallpapersEvent.OnSelectionStart(2))
+
+        val down = reducer.reduce(held, WallpapersEvent.OnSelectionDrag(5))
+        assertEquals(setOf(2, 3, 4, 5), down.selection)
+
+        val back = reducer.reduce(down, WallpapersEvent.OnSelectionDrag(3))
+        assertEquals(setOf(2, 3), back.selection)
+
+        val up = reducer.reduce(back, WallpapersEvent.OnSelectionDrag(1))
+        assertEquals(setOf(1, 2), up.selection)
+    }
+
+    @Test
+    fun `a second drag adds to what was selected, and a drag that isn't on does nothing`() = runTest {
+        val first = reducer.reduce(reducer.reduce(five, WallpapersEvent.OnSelectionStart(1)), WallpapersEvent.OnSelectionDragEnd)
+
+        val second = reducer.reduce(reducer.reduce(first, WallpapersEvent.OnSelectionStart(4)), WallpapersEvent.OnSelectionDrag(5))
+        assertEquals(setOf(1, 4, 5), second.selection)
+        // Back over its start: what the first drag selected stays.
+        assertEquals(setOf(1, 4), reducer.reduce(second, WallpapersEvent.OnSelectionDrag(4)).selection)
+
+        assertSame(first, reducer.reduce(first, WallpapersEvent.OnSelectionDrag(3)))
+    }
+
+    @Test
+    fun `a catalog video not here can't be selected, and all is all that can`() = runTest {
+        val offer = WallpaperItem(WallpaperItem.NOT_DOWNLOADED, null, false, catalogId = "a")
+        val state = WallpapersState(entries = (five.items + offer).asEntries())
+
+        assertSame(state, reducer.reduce(state, WallpapersEvent.OnSelectionStart(WallpaperItem.NOT_DOWNLOADED)))
+        assertSame(state, reducer.reduce(state, WallpapersEvent.OnSelectionToggle(WallpaperItem.NOT_DOWNLOADED)))
+
+        val all = reducer.reduce(state, WallpapersEvent.OnSelectAllClick)
+        assertEquals(setOf(1, 2, 3, 4, 5), all.selection)
+        assertTrue(all.isAllSelected)
+        assertEquals(emptySet(), reducer.reduce(all, WallpapersEvent.OnSelectionClear).selection)
+    }
+
+    @Test
+    fun `what leaves the list is no longer selected`() = runTest {
+        val state = five.copy(selection = setOf(1, 2), deleteCandidates = listOf(1, 2))
+
+        val updated = reducer.reduce(state, WallpapersEvent.OnWallpapersChanged(five.items.drop(1).asEntries()))
+
+        assertEquals(setOf(2), updated.selection)
+        assertEquals(listOf(2), updated.deleteCandidates)
+    }
+
+    @Test
+    fun `one selected opens what is its own, several the editor with those it can open`() = runTest {
+        val media = WallpaperItem(1, "", false)
+        val picture = WallpaperItem(2, "", false)
+        val optimised = WallpaperItem(3, "", false, isOptimised = true)
+        val series = WallpaperItem(4, "", false, isGroup = true)
+        val builtIn = WallpaperItem(5, "", false, builtIn = BuiltInWallpaper.BLACK_HOLE)
+        val state = WallpapersState(entries = listOf(media, picture, optimised, series, builtIn).asEntries())
+
+        assertEquals(SelectionEdit.Media(listOf(1)), state.copy(selection = setOf(1)).selectionEdit)
+        assertEquals(null, state.copy(selection = setOf(3)).selectionEdit)
+        assertEquals(SelectionEdit.Group(4), state.copy(selection = setOf(4)).selectionEdit)
+        assertEquals(SelectionEdit.BuiltInSettings(BuiltInWallpaper.BLACK_HOLE), state.copy(selection = setOf(5)).selectionEdit)
+        // In the list's order, whatever order they were selected in.
+        assertEquals(SelectionEdit.Media(listOf(1, 2)), state.copy(selection = setOf(5, 4, 3, 2, 1)).selectionEdit)
+        assertEquals(null, state.copy(selection = setOf(3, 4, 5)).selectionEdit)
+        // The built-ins stay.
+        assertEquals(listOf(1, 2, 3, 4), state.copy(selection = setOf(1, 2, 3, 4, 5)).deletable)
+
+        assertEquals(emptySet(), reducer.reduce(state.copy(selection = setOf(1)), WallpapersEvent.OnSelectionEditClick(SelectionEdit.Media(listOf(1)))).selection)
     }
 
     @Test
@@ -119,10 +216,7 @@ class WallpapersReducerTest {
         val initial = WallpapersState()
 
         assertSame(initial, reducer.reduce(initial, WallpapersEvent.OnWallpaperClick(1)))
-        assertSame(initial, reducer.reduce(initial, WallpapersEvent.OnEditClick(1)))
-        assertSame(initial, reducer.reduce(initial, WallpapersEvent.OnGroupEditClick(1)))
         assertSame(initial, reducer.reduce(initial, WallpapersEvent.OnMediaPicked(listOf("content://x"))))
-        assertSame(initial, reducer.reduce(initial, WallpapersEvent.OnBuiltInSettingsClick(BuiltInWallpaper.BLACK_HOLE)))
         // The view goes to the settings, and comes back with the next list.
         assertSame(initial, reducer.reduce(initial, WallpapersEvent.OnSectionClick(ListSection.COLLECTION)))
         assertSame(initial, reducer.reduce(initial, WallpapersEvent.OnSortPick(MainListSort.OLDEST)))
@@ -141,4 +235,7 @@ class WallpapersReducerTest {
     }
 
     private fun List<WallpaperItem>.asEntries(): List<ListEntry> = map { ListEntry.Card(it) }
+
+    /** Five of the user's wallpapers, in the list's order. */
+    private val five = WallpapersState(entries = (1..5).map { WallpaperItem(it, "", false) }.asEntries())
 }

@@ -331,9 +331,8 @@ private fun PickGrid(wallpapers: List<WallpaperItem>, picked: Set<Int>, onClick:
             WallpaperCard(
                 wallpaper = wallpaper,
                 onClick = { onClick(wallpaper.id) },
-                onEditClick = {},
-                onDeleteClick = {},
                 selected = wallpaper.id in picked,
+                marksActive = false,
                 modifier = Modifier
                     .aspectRatio(1f)
                     .fillMaxWidth()

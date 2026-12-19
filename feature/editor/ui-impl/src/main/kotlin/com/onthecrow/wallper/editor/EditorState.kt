@@ -20,6 +20,11 @@ import com.onthecrow.wallper.editor.domain.model.WallpaperDraft
 internal data class EditorState(
     /** New wallpapers, not one being edited: what the bar says. */
     val isNew: Boolean = true,
+    /**
+     * The bar has the list of the media: new wallpapers, to which more can be added there, and saved ones
+     * opened several at once.
+     */
+    val hasList: Boolean = isNew,
     /** The media being edited, in the order they were picked. */
     val items: List<EditorItem> = emptyList(),
     /** The [EditorItem.id] of the one on screen. */

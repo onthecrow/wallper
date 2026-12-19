@@ -18,9 +18,14 @@ sealed interface EditorDestination : Destination {
         constructor(uri: String) : this(listOf(uri))
     }
 
-    /** Saved wallpaper [wallpaperId]. Only one that keeps its original can be edited. */
+    /**
+     * Saved wallpapers [wallpaperIds], one or several edited together, each saved over itself. Only one that
+     * keeps its original can be edited.
+     */
     @Serializable
-    data class Edit(val wallpaperId: Int) : EditorDestination
+    data class Edit(val wallpaperIds: List<Int>) : EditorDestination {
+        constructor(wallpaperId: Int) : this(listOf(wallpaperId))
+    }
 
     companion object {
         /** The most media the editor opens at once: each is copied before it shows. */

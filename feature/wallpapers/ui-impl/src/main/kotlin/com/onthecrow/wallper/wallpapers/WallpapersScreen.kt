@@ -17,7 +17,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,8 +32,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -42,7 +43,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -55,7 +60,6 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.onthecrow.wallper.core.designsystem.R as DesignR
 import com.onthecrow.wallper.core.designsystem.component.DeleteWallpaperDialog
-import com.onthecrow.wallper.core.designsystem.component.FAB
 import com.onthecrow.wallper.core.model.BuiltInWallpaper
 import com.onthecrow.wallper.wallpapers.model.ListEntry
 import com.onthecrow.wallper.wallpapers.model.ListSection
@@ -63,7 +67,9 @@ import com.onthecrow.wallper.wallpapers.model.WallpaperItem
 import com.onthecrow.wallper.wallpapers.ui.R
 import com.onthecrow.wallper.wallpapers.view.AddWallpaperDialog
 import com.onthecrow.wallper.wallpapers.view.ListSectionHeader
-import com.onthecrow.wallper.wallpapers.view.ListViewMenu
+import com.onthecrow.wallper.wallpapers.view.ListToolbar
+import com.onthecrow.wallper.wallpapers.view.SelectionActions
+import com.onthecrow.wallper.wallpapers.view.selectionGestures
 import com.onthecrow.wallper.wallpapers.view.NoneOfMineCard
 import com.onthecrow.wallper.wallpapers.view.WallpaperCard
 import com.onthecrow.wallper.wallpapers.view.WallperTitle
@@ -134,6 +140,11 @@ internal fun WallpapersScreen(
     }
 
     val gridState = rememberLazyGridState()
+    val haptics = LocalHapticFeedback.current
+    // The wallpaper of each card that can be selected, by its key in the grid.
+    val selectableIds = remember(state.entries) {
+        state.items.filter { it.isDownloaded }.associate { it.key to it.id }
+    }
     val hazeState = rememberHazeState()
     // The list goes on under the bar, which is clear: at the list's top the active card's glow reaches over it.
     // Scrolled, what goes under the bar is blurred and dimmed, the most at the top and not at all at its bottom
@@ -172,44 +183,40 @@ internal fun WallpapersScreen(
                     scrolledContainerColor = Color.Transparent,
                     // The title, Wallper's name, and the buttons beside it in the accent.
                     titleContentColor = MaterialTheme.colorScheme.primary,
-                    actionIconContentColor = MaterialTheme.colorScheme.primary,
                 ),
-                actions = {
-                    ListViewMenu(
-                        view = state.view,
-                        onGroupedChange = { onEvent(WallpapersEvent.OnGroupedChange(it)) },
-                        onSortPick = { onEvent(WallpapersEvent.OnSortPick(it)) },
-                        onFilterPick = { onEvent(WallpapersEvent.OnFilterPick(it)) },
-                    )
-                    IconButton(onClick = { onEvent(WallpapersEvent.OnSettingsClick) }) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_settings),
-                            contentDescription = stringResource(id = R.string.settings),
-                        )
-                    }
-                }
             )
         },
-        floatingActionButton = {
-            FAB(contentDescription = stringResource(R.string.add_wallpaper)) {
-                onEvent(WallpapersEvent.OnAddClick)
-            }
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        // Above the toolbar, not over it.
+        snackbarHost = { SnackbarHost(snackbarHostState, Modifier.padding(bottom = ToolbarRoom)) },
     ) {
         // The grid goes on under the bar and the system's navigation, so that the active card's glow does too
         // instead of ending in a line at the grid's edge. It fills the screen even with a row or two: a lazy grid
         // is only as tall as its content otherwise, and clips the glow below the last row.
+        Box(modifier = Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             state = gridState,
             modifier = Modifier
                 .fillMaxSize()
-                .hazeSource(hazeState),
-            // At the end the last row stops above the «+», not under it.
+                .hazeSource(hazeState)
+                .selectionGestures(
+                    gridState = gridState,
+                    idOfKey = selectableIds::get,
+                    startPadding = ListPadding,
+                    onStart = { id ->
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onEvent(WallpapersEvent.OnSelectionStart(id))
+                    },
+                    onDrag = { id ->
+                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        onEvent(WallpapersEvent.OnSelectionDrag(id))
+                    },
+                    onEnd = { onEvent(WallpapersEvent.OnSelectionDragEnd) },
+                ),
+            // At the end the last row stops above the toolbar, not under it.
             contentPadding = PaddingValues(
-                start = 8.dp,
+                start = ListPadding,
                 top = it.calculateTopPadding() + 8.dp,
-                end = 8.dp,
+                end = ListPadding,
                 bottom = it.calculateBottomPadding() + ListEndPadding,
             ),
             columns = GridCells.Fixed(2),
@@ -238,23 +245,63 @@ internal fun WallpapersScreen(
                         screenAspectRatio = screenAspectRatio,
                         // In sections, the collection's title says it.
                         showsCollection = !state.view.grouped,
+                        isSelecting = state.isSelecting,
+                        isSelected = entry.item.id in state.selection,
                         onEvent = onEvent,
                         modifier = Modifier.animateItem(),
                     )
                 }
             }
         }
+        val edit = state.selectionEdit
+        val deletable = state.deletable
+        ListToolbar(
+            view = state.view,
+            selection = if (state.isSelecting) {
+                SelectionActions(
+                    onEdit = edit?.let { { onEvent(WallpapersEvent.OnSelectionEditClick(it)) } },
+                    onDelete = { onEvent(WallpapersEvent.OnSelectionDeleteClick(deletable)) }.takeIf { deletable.isNotEmpty() },
+                    onSelectAll = { onEvent(WallpapersEvent.OnSelectAllClick) }.takeIf { !state.isAllSelected },
+                    onClear = { onEvent(WallpapersEvent.OnSelectionClear) },
+                )
+            } else {
+                null
+            },
+            onAddClick = { onEvent(WallpapersEvent.OnAddClick) },
+            onSettingsClick = { onEvent(WallpapersEvent.OnSettingsClick) },
+            onGroupedChange = { onEvent(WallpapersEvent.OnGroupedChange(it)) },
+            onSortPick = { onEvent(WallpapersEvent.OnSortPick(it)) },
+            onFilterPick = { onEvent(WallpapersEvent.OnFilterPick(it)) },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                // Over the system's navigation, and no wider than the screen within its margins: what doesn't
+                // fit there scrolls.
+                .padding(bottom = it.calculateBottomPadding())
+                .padding(horizontal = ToolbarMargin)
+                .padding(bottom = ToolbarMargin),
+        )
+        }
     }
 
-    state.deleteCandidate?.let { id ->
-        val item = state.items.firstOrNull { it.id == id }
+    // Back lets the selection go first.
+    BackHandler(enabled = state.isSelecting) { onEvent(WallpapersEvent.OnSelectionClear) }
+
+    if (state.deleteCandidates.isNotEmpty()) {
+        val ids = state.deleteCandidates
+        val single = ids.singleOrNull()?.let { id -> state.items.firstOrNull { it.id == id } }
         DeleteWallpaperDialog(
-            onConfirm = { onEvent(WallpapersEvent.OnDeleteConfirm(id)) },
+            onConfirm = { onEvent(WallpapersEvent.OnDeleteConfirm(ids)) },
             onDismiss = { onEvent(WallpapersEvent.OnDeleteDismiss) },
+            title = if (ids.size > 1) {
+                pluralStringResource(R.plurals.delete_wallpapers_title, ids.size, ids.size)
+            } else {
+                stringResource(DesignR.string.delete_wallpaper_title)
+            },
             text = when {
+                ids.size > 1 -> stringResource(R.string.delete_wallpapers_text)
                 // A group keeps no files: only it goes.
-                item?.isGroup == true -> stringResource(R.string.delete_group_text)
-                item?.catalogId != null -> stringResource(R.string.delete_catalog_text)
+                single?.isGroup == true -> stringResource(R.string.delete_group_text)
+                single?.catalogId != null -> stringResource(R.string.delete_catalog_text)
                 else -> stringResource(DesignR.string.delete_wallpaper_text)
             },
         )
@@ -297,12 +344,18 @@ internal fun WallpapersScreen(
     }
 }
 
-/** A card of the main list: a tap sets it, or downloads a catalog video that isn't here. */
+/**
+ * A card of the main list: a tap sets it, or downloads a catalog video that isn't here; while some are selected
+ * ([isSelecting]) it puts the card in or out of the selection instead. Held, it is selected (the grid's
+ * [selectionGestures]).
+ */
 @Composable
 private fun WallpaperListCard(
     wallpaper: WallpaperItem,
     screenAspectRatio: Float,
     showsCollection: Boolean,
+    isSelecting: Boolean,
+    isSelected: Boolean,
     onEvent: (WallpapersEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -310,24 +363,15 @@ private fun WallpaperListCard(
         wallpaper = wallpaper,
         onClick = {
             onEvent(
-                if (wallpaper.isDownloaded) {
-                    WallpapersEvent.OnWallpaperClick(wallpaper.id)
-                } else {
-                    WallpapersEvent.OnCatalogClick(wallpaper, screenAspectRatio)
-                }
-            )
-        },
-        onEditClick = {
-            val builtIn = wallpaper.builtIn
-            onEvent(
                 when {
-                    builtIn != null -> WallpapersEvent.OnBuiltInSettingsClick(builtIn)
-                    wallpaper.isGroup -> WallpapersEvent.OnGroupEditClick(wallpaper.id)
-                    else -> WallpapersEvent.OnEditClick(wallpaper.id)
+                    !wallpaper.isDownloaded -> WallpapersEvent.OnCatalogClick(wallpaper, screenAspectRatio)
+                    isSelecting -> WallpapersEvent.OnSelectionToggle(wallpaper.id)
+                    else -> WallpapersEvent.OnWallpaperClick(wallpaper.id)
                 }
             )
         },
-        onDeleteClick = { onEvent(WallpapersEvent.OnDeleteClick(wallpaper.id)) },
+        // A catalog video not here can't be selected.
+        selected = isSelected.takeIf { wallpaper.isDownloaded },
         showsCollection = showsCollection,
         modifier = modifier
             .aspectRatio(1f)
@@ -345,8 +389,15 @@ private fun CatalogDownloadError.messageRes(): Int = when (this) {
     CatalogDownloadError.OTHER -> R.string.catalog_error_other
 }
 
-/** The «+» (56 dp) and its 16 dp margin, and the grid's own 8 dp gap above it. */
-private val ListEndPadding = 56.dp + 16.dp + 8.dp
+/** The toolbar (64 dp) and its 16 dp margin, and the grid's own 8 dp gap above it. */
+private val ListEndPadding = 64.dp + 16.dp + 8.dp
+
+/** The grid's padding at its sides. */
+private val ListPadding = 8.dp
+
+/** The toolbar's distance from the screen's edges, Material's, and the room it takes at the bottom with it. */
+private val ToolbarMargin = 16.dp
+private val ToolbarRoom = 64.dp + ToolbarMargin
 
 /** The blur at the top of the bar over a scrolled list, and how far the background dims it there. */
 private val BarBlurRadius = 24.dp

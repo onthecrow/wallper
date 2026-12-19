@@ -10,26 +10,36 @@ import com.onthecrow.wallper.settings.domain.MainListSort
 import com.onthecrow.wallper.wallpapers.model.ListEntry
 import com.onthecrow.wallper.wallpapers.model.ListSection
 import com.onthecrow.wallper.wallpapers.model.ListView
+import com.onthecrow.wallper.wallpapers.model.SelectionEdit
 import com.onthecrow.wallper.wallpapers.model.WallpaperItem
 import com.onthecrow.wallper.wallpapers.model.cards
 
 internal sealed interface WallpapersEvent : Event {
     // User actions
+    /** A tap while nothing is selected: it becomes the wallpaper. */
     data class OnWallpaperClick(val id: Int) : WallpapersEvent
-    data class OnEditClick(val id: Int) : WallpapersEvent
-    /** A group's edit: its members. */
-    data class OnGroupEditClick(val id: Int) : WallpapersEvent
+    /** A card held: it is selected, and the finger may go on over others ([OnSelectionDrag]). */
+    data class OnSelectionStart(val id: Int) : WallpapersEvent
+    /** The finger that started a selection is over card [id] now: everything from the first to it is selected. */
+    data class OnSelectionDrag(val id: Int) : WallpapersEvent
+    data object OnSelectionDragEnd : WallpapersEvent
+    /** A tap while some are selected: in or out of the selection. */
+    data class OnSelectionToggle(val id: Int) : WallpapersEvent
+    data object OnSelectAllClick : WallpapersEvent
+    /** The toolbar's cross, or back: nothing is selected. */
+    data object OnSelectionClear : WallpapersEvent
+    /** The toolbar's pencil, with what it opens for the selection as the screen showed it. */
+    data class OnSelectionEditClick(val edit: SelectionEdit) : WallpapersEvent
     /** The «+»: asks what to add. */
     data object OnAddClick : WallpapersEvent
     data object OnAddDismiss : WallpapersEvent
     /** One wallpaper from the gallery: the screen opens the picker. */
     data object OnAddMediaClick : WallpapersEvent
     data object OnAddSeriesClick : WallpapersEvent
-    /** Asks first: the wallpaper's files go with it. */
-    data class OnDeleteClick(val id: Int) : WallpapersEvent
-    data class OnDeleteConfirm(val id: Int) : WallpapersEvent
+    /** The toolbar's bin, with the selected wallpapers it deletes. Asks first: their files go with them. */
+    data class OnSelectionDeleteClick(val ids: List<Int>) : WallpapersEvent
+    data class OnDeleteConfirm(val ids: List<Int>) : WallpapersEvent
     data object OnDeleteDismiss : WallpapersEvent
-    data class OnBuiltInSettingsClick(val wallpaper: BuiltInWallpaper) : WallpapersEvent
     /** One media or several from the gallery: the editor opens with those it can. */
     data class OnMediaPicked(val uris: List<String>) : WallpapersEvent
     data object OnSpaceShortDismiss : WallpapersEvent
@@ -65,6 +75,9 @@ internal sealed interface WallpapersEvent : Event {
         val view: ListView = ListView(),
     ) : WallpapersEvent {
         val items: List<WallpaperItem> get() = entries.cards()
+
+        /** The ids of the wallpapers that can be selected. */
+        val selectableIds: Set<Int> get() = items.filter { it.isDownloaded }.mapTo(HashSet()) { it.id }
     }
     data class OnWallpapersLoadFailed(val message: String) : WallpapersEvent
     /** [path] is null for a built-in this device can't render: none will come. */

@@ -112,7 +112,12 @@ internal class EditorViewModel @AssistedInject constructor(
     private fun prepareMedia() {
         viewModelScope.launch {
             when (destination) {
-                is EditorDestination.Edit -> prepareSavedMediaUseCase(destination.wallpaperId).report(EDITED_ID)
+                is EditorDestination.Edit -> {
+                    destination.wallpaperIds.forEachIndexed { id, wallpaperId ->
+                        // Taken out of the editor before its turn came.
+                        if (id !in removed) prepareSavedMediaUseCase(wallpaperId, slot = id).report(id)
+                    }
+                }
                 is EditorDestination.New -> {
                     // An edit killed with the process may have left its scratch files behind.
                     discardPreparedMediaUseCase()
@@ -172,16 +177,19 @@ internal class EditorViewModel @AssistedInject constructor(
             }
 
     private companion object {
-        /** The only media of an editor that edits a saved wallpaper. */
-        const val EDITED_ID = 0
-
         fun initialState(destination: EditorDestination): EditorState = when (destination) {
             is EditorDestination.New -> EditorState(
                 isNew = true,
+                hasList = true,
                 items = destination.uris.indices.map { EditorItem(id = it) },
                 skipped = destination.skipped,
             )
-            is EditorDestination.Edit -> EditorState(isNew = false, items = listOf(EditorItem(id = EDITED_ID)))
+            // Saved wallpapers have a list only when several were opened; none can be added to them.
+            is EditorDestination.Edit -> EditorState(
+                isNew = false,
+                hasList = destination.wallpaperIds.size > 1,
+                items = destination.wallpaperIds.indices.map { EditorItem(id = it) },
+            )
         }
     }
 }

@@ -104,9 +104,9 @@ class EditorViewModelTest {
             }
         },
         prepareSavedMediaUseCase = object : PrepareSavedMediaUseCase {
-            override suspend fun invoke(wallpaperId: Int): Result<PreparedMedia> {
+            override suspend fun invoke(wallpaperId: Int, slot: Int): Result<PreparedMedia> {
                 preparedSaved += wallpaperId
-                return Result.success(savedMedia)
+                return Result.success(savedMedia.copy(slot = slot))
             }
         },
         saveWallpaperUseCase = object : SaveWallpaperUseCase {
@@ -260,6 +260,22 @@ class EditorViewModelTest {
         assertEquals(savedMedia, viewModel.state.value.media)
         assertEquals(ClipRange(2_000, 6_000), viewModel.state.value.trim)
         assertTrue(prepared.isEmpty())
+    }
+
+    @Test
+    fun `several saved wallpapers open together, each in a slot of its own, with a list and nothing to add`() = runTest(dispatcher) {
+        val viewModel = createViewModel(EditorDestination.Edit(listOf(4, 9)))
+
+        assertEquals(listOf(4, 9), preparedSaved)
+        assertEquals(listOf(0, 1), viewModel.state.value.items.mapNotNull { it.media?.slot })
+        assertTrue(viewModel.state.value.hasList)
+        assertTrue(viewModel.state.value.isBatch)
+
+        viewModel.onEvent(EditorEvent.OnMediaPicked(listOf("content://b")))
+
+        assertEquals(2, viewModel.state.value.items.size)
+        assertTrue(prepared.isEmpty())
+        assertFalse(createViewModel(EditorDestination.Edit(wallpaperId = 4)).state.value.hasList)
     }
 
     @Test

@@ -7,6 +7,9 @@ import com.onthecrow.wallper.wallpapers.domain.model.CatalogWallpaper
 import com.onthecrow.wallper.wallpapers.domain.model.Wallpaper
 import com.onthecrow.wallper.wallpapers.model.ListEntry
 import com.onthecrow.wallper.wallpapers.model.ListView
+import com.onthecrow.wallper.wallpapers.model.SelectionDrag
+import com.onthecrow.wallper.wallpapers.model.SelectionEdit
+import com.onthecrow.wallper.wallpapers.model.selectionEdit
 import com.onthecrow.wallper.wallpapers.model.WallpaperItem
 import com.onthecrow.wallper.wallpapers.model.cards
 import com.onthecrow.wallper.wallpapers.model.listEntries
@@ -24,8 +27,15 @@ internal data class WallpapersState(
     /** The series' pictures made so far, by group id; kept apart from [items] like [builtInPreviews]. */
     val seriesPictures: Map<Int, String> = emptyMap(),
     val error: String = "",
-    /** The wallpaper whose deletion waits for the user's confirmation. */
-    val deleteCandidate: Int? = null,
+    /**
+     * The wallpapers the user has selected, by id: held to select the first, then tapped or dragged over. While
+     * there are any the list selects instead of setting a wallpaper, and the toolbar has their actions.
+     */
+    val selection: Set<Int> = emptySet(),
+    /** The selection a finger is drawing now, null when none is. */
+    val selectionDrag: SelectionDrag? = null,
+    /** The wallpapers whose deletion waits for the user's confirmation. */
+    val deleteCandidates: List<Int> = emptyList(),
     /** The «+» asks whether to add one wallpaper or a series. */
     val isAddDialogShown: Boolean = false,
     /** Whether Wallper is the phone's wallpaper, which the title writes itself for; null until known. */
@@ -40,6 +50,22 @@ internal data class WallpapersState(
 
     /** The cards the grid shows, in order. */
     val items: List<WallpaperItem> get() = entries.cards()
+
+    val isSelecting: Boolean get() = selection.isNotEmpty()
+
+    /** What can be selected, in the list's order: every wallpaper here, not the catalog's offers. */
+    val selectable: List<Int> get() = items.filter { it.isDownloaded }.map { it.id }
+
+    /** The selected wallpapers, in the list's order. */
+    val selected: List<WallpaperItem> get() = items.filter { it.isDownloaded && it.id in selection }
+
+    /** What the toolbar's pencil opens for the selection, null while it has nothing to. */
+    val selectionEdit: SelectionEdit? get() = selectionEdit(selected)
+
+    /** The selected wallpapers that can be deleted: the built-ins stay. */
+    val deletable: List<Int> get() = selected.filter { it.builtIn == null }.map { it.id }
+
+    val isAllSelected: Boolean get() = selection.containsAll(selectable)
 
     /**
      * What each series' picture is to be made of, by group id: its cover's pictures, once every built-in among

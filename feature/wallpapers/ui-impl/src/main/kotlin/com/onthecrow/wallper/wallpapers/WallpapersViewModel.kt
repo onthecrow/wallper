@@ -26,6 +26,7 @@ import com.onthecrow.wallper.wallpapers.domain.ObserveWallpapersUseCase
 import com.onthecrow.wallper.wallpapers.mapper.toItem
 import com.onthecrow.wallper.wallpapers.model.WallpaperItem
 import com.onthecrow.wallper.wallpapers.model.ListSection
+import com.onthecrow.wallper.wallpapers.model.SelectionEdit
 import com.onthecrow.wallper.wallpapers.model.listEntries
 import com.onthecrow.wallper.wallpapers.model.listView
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -86,11 +87,15 @@ internal class WallpapersViewModel @Inject constructor(
         eventFlow.onEach { event ->
             when (event) {
                 is WallpapersEvent.OnWallpaperClick -> activateWallpaper(event.id)
-                is WallpapersEvent.OnEditClick -> navigator.navigate(EditorDestination.Edit(event.id))
-                is WallpapersEvent.OnGroupEditClick -> navigator.navigate(WallpaperGroupDestination(event.id))
+                is WallpapersEvent.OnSelectionEditClick -> navigator.navigate(
+                    when (val edit = event.edit) {
+                        is SelectionEdit.BuiltInSettings -> edit.wallpaper.settingsDestination()
+                        is SelectionEdit.Group -> WallpaperGroupDestination(edit.id)
+                        is SelectionEdit.Media -> EditorDestination.Edit(edit.ids)
+                    }
+                )
                 WallpapersEvent.OnAddSeriesClick -> navigator.navigate(WallpaperGroupDestination())
-                is WallpapersEvent.OnDeleteConfirm -> deleteWallpaper(event.id)
-                is WallpapersEvent.OnBuiltInSettingsClick -> navigator.navigate(event.wallpaper.settingsDestination())
+                is WallpapersEvent.OnDeleteConfirm -> deleteWallpapers(event.ids)
                 is WallpapersEvent.OnWallpapersChanged -> {
                     event.items.flatMap { it.previewsShown }.forEach(::followPreview)
                     reportFailedDownloads(event.items)
@@ -221,9 +226,9 @@ internal class WallpapersViewModel @Inject constructor(
         }
     }
 
-    private fun deleteWallpaper(id: Int) {
+    private fun deleteWallpapers(ids: List<Int>) {
         viewModelScope.launch(dispatchersProvider.io) {
-            deleteWallpaperUseCase(id)
+            ids.forEach { deleteWallpaperUseCase(it) }
         }
     }
 
