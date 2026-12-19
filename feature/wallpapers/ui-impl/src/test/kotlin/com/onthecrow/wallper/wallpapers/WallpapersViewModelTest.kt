@@ -18,6 +18,7 @@ import com.onthecrow.wallper.editor.EditorDestination
 import com.onthecrow.wallper.editor.domain.CheckStorageSpaceUseCase
 import com.onthecrow.wallper.editor.domain.IsMediaSupportedUseCase
 import com.onthecrow.wallper.editor.domain.model.StorageSpace
+import com.onthecrow.wallper.series.WallpaperGroupDestination
 import com.onthecrow.wallper.settings.SettingsDestination
 import com.onthecrow.wallper.settings.domain.AppSettings
 import com.onthecrow.wallper.settings.domain.AppSettingsSource

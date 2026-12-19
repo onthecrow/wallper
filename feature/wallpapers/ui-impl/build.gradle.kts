@@ -11,6 +11,8 @@ android {
 dependencies {
     implementation(projects.feature.wallpapers.uiApi)
     implementation(projects.feature.wallpapers.logicApi)
+    implementation(projects.feature.wallpapers.uiKit)
+    implementation(projects.feature.series.uiApi)
     implementation(projects.feature.editor.uiApi)
     implementation(projects.feature.editor.logicApi)
     implementation(projects.feature.blackhole.uiApi)

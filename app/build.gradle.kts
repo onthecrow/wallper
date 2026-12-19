@@ -118,6 +118,7 @@ dependencies {
     implementation(projects.feature.wallpapers.logicImpl)
     implementation(projects.feature.wallpapers.uiApi)
     implementation(projects.feature.wallpapers.uiImpl)
+    implementation(projects.feature.series.uiImpl)
     implementation(projects.feature.editor.logicImpl)
     implementation(projects.feature.editor.uiImpl)
     implementation(projects.feature.blackhole.logicImpl)

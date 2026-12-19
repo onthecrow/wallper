@@ -34,7 +34,7 @@ import com.onthecrow.wallper.settings.domain.MainListSort
 import com.onthecrow.wallper.wallpapers.model.ListView
 import com.onthecrow.wallper.wallpapers.ui.R
 
-/** What the toolbar does for the selected wallpapers; a null one is off: the selection has nothing for it. */
+/** What the toolbar does for the selected wallpapers; a null one has no button: the selection has nothing for it. */
 internal class SelectionActions(
     val onEdit: (() -> Unit)?,
     val onDelete: (() -> Unit)?,
@@ -46,7 +46,7 @@ internal class SelectionActions(
  * The main list's toolbar, floating at its bottom corner: as Material's horizontal one in its vibrant colours,
  * beside the «+» it is paired with, which stays in the corner. It has the list's view and the settings; while
  * wallpapers are selected ([selection] not null) their actions instead: edit, delete, select all, and a cross
- * that lets the selection go. One set turns into the other button by button ([Changing]), the toolbar only
+ * that lets the selection go; an action the selection has nothing for has no button. One set turns into the other button by button ([Changing]), the toolbar only
  * getting wider or narrower with it.
  *
  * The toolbar is drawn here, in Material's shape, colours and sizes, beside Material's button for it. Material's
@@ -91,10 +91,10 @@ internal fun ListToolbar(
                 .padding(FloatingToolbarDefaults.ContentPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Changing(visible = isSelecting) {
+            Changing(visible = isSelecting && actions?.onEdit != null) {
                 ToolbarButton(DesignR.drawable.ic_edit, stringResource(DesignR.string.edit), actions?.onEdit)
             }
-            Changing(visible = isSelecting) {
+            Changing(visible = isSelecting && actions?.onDelete != null) {
                 ToolbarButton(DesignR.drawable.ic_delete, stringResource(DesignR.string.delete), actions?.onDelete)
             }
             Changing(visible = !isSelecting) {
@@ -108,7 +108,7 @@ internal fun ListToolbar(
             Changing(visible = !isSelecting) {
                 ToolbarButton(R.drawable.ic_settings, stringResource(R.string.settings), onSettingsClick)
             }
-            Changing(visible = isSelecting) {
+            Changing(visible = isSelecting && actions?.onSelectAll != null) {
                 ToolbarButton(R.drawable.ic_select_all, stringResource(R.string.select_all), actions?.onSelectAll)
             }
             Changing(visible = isSelecting) {
@@ -153,10 +153,13 @@ private val FabGap = 8.dp
 /** Material's floating action button. */
 private val FabSize = 56.dp
 
-/** Off while it has no [onClick]. */
+/**
+ * A button without an [onClick] is one on its way out, its action gone with what it was for: it does nothing,
+ * and looks as it did.
+ */
 @Composable
 private fun ToolbarButton(icon: Int, description: String, onClick: (() -> Unit)?) {
-    IconButton(onClick = { onClick?.invoke() }, enabled = onClick != null) {
+    IconButton(onClick = { onClick?.invoke() }) {
         Icon(painter = painterResource(icon), contentDescription = description)
     }
 }
