@@ -40,7 +40,7 @@ internal sealed interface EditorEvent : Event {
     data object OnCloseClick : EditorEvent
     /** The tint's switch. */
     data object OnTintToggle : EditorEvent
-    /** A touch on the picker: it also switches the tint on, or the colour would change unseen. */
+    /** A touch on the picker: the tint's colour, whether it is on or off; only the switch switches it. */
     data class OnTintColorChange(val color: HsvColor) : EditorEvent
     /** The picture snapped level, or its centre to the frame's middle: a tick. */
     data object OnCropSnapped : EditorEvent

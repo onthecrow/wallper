@@ -20,6 +20,11 @@ import com.onthecrow.wallper.editor.domain.model.WallpaperDraft
 internal data class EditorState(
     /** New wallpapers, not one being edited: what the bar says. */
     val isNew: Boolean = true,
+    /**
+     * The bar has the list of the media: new wallpapers, to which more can be added there, and saved ones
+     * opened several at once.
+     */
+    val hasList: Boolean = isNew,
     /** The media being edited, in the order they were picked. */
     val items: List<EditorItem> = emptyList(),
     /** The [EditorItem.id] of the one on screen. */
@@ -100,6 +105,9 @@ internal data class EditorItem(
     val hasEdits: Boolean
         get() = media != null && (trim != media.initialTrim || isOptimised || tint.tint != media.edited?.tint)
 
+    /** The tint it opened with: none for a new wallpaper, also one still being copied. */
+    val initialTint: TintChoice get() = media?.initialTint ?: TintChoice()
+
     /** Back to the trim, the tint and the choice it opened with. */
     fun reset(): EditorItem =
         copy(trim = media?.initialTrim ?: trim, isOptimised = false, tint = media?.initialTint ?: tint)
@@ -165,7 +173,7 @@ internal sealed interface EditorQuestion {
     /**
      * The tint was switched ([isOn]) or the original / optimised choice made ([isOptimised]) for the media on
      * screen: for the others too? With [overwrites] some of them have a setting of their own that it would
-     * replace.
+     * replace: one the user gave it that the change would alter.
      */
     data class ApplyToAll(val change: SharedChange, val overwrites: Boolean) : EditorQuestion
 

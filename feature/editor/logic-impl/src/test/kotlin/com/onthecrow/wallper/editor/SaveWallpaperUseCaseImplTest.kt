@@ -42,7 +42,6 @@ class SaveWallpaperUseCaseImplTest {
     private val added = mutableListOf<NewWallpaper>()
     private val updated = mutableListOf<Pair<Int, NewWallpaper>>()
     private val exports = mutableListOf<Pair<String, String>>()
-    private val exportedTints = mutableListOf<Tint?>()
     private val exportedAreas = mutableListOf<CropRect>()
     private var encodes = true
     private var exportResult: List<ExportStatus> = listOf(ExportStatus.InProgress(50), ExportStatus.Success)
@@ -71,10 +70,8 @@ class SaveWallpaperUseCaseImplTest {
                 outputPath: String,
                 crop: CropRect,
                 clip: ClipRange,
-                tint: Tint?,
             ): Flow<ExportStatus> {
                 exports += inputPath to outputPath
-                exportedTints += tint
                 exportedAreas += crop
                 if (inputPath in brokenInputs) return flowOf(ExportStatus.Error(IllegalStateException("encoder")))
                 return flow {
@@ -245,12 +242,11 @@ class SaveWallpaperUseCaseImplTest {
     }
 
     @Test
-    fun `a tint goes into a processed video's frames and is kept for its thumbnail`() = runTest(dispatcher) {
+    fun `a processed video's tint is saved beside it, its frames left alone`() = runTest(dispatcher) {
         val tint = Tint(0xCC3366FF.toInt())
 
         save(video, framing, process = true, tint = tint)
 
-        assertEquals(listOf<Tint?>(tint), exportedTints)
         assertEquals(exported(tint = tint), added.single())
     }
 
@@ -327,6 +323,14 @@ class SaveWallpaperUseCaseImplTest {
             listOf(FakeMediaStorage.MEDIA, FakeMediaStorage.processed(1), FakeMediaStorage.media(2)),
             storage.persisted.filterNot { it.startsWith("thumbnails/") },
         )
+    }
+
+    @Test
+    fun `wallpapers made for a series are saved without any becoming the active one`() = runTest(dispatcher) {
+        useCase(listOf(draft(video(0)), draft(video(1))), activate = false).toList()
+
+        assertEquals(2, added.size)
+        assertTrue(activated.isEmpty())
     }
 
     @Test

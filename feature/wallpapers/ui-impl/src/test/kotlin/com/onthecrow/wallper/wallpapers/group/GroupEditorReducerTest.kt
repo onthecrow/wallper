@@ -1,5 +1,7 @@
 package com.onthecrow.wallper.wallpapers.group
 
+import com.onthecrow.wallper.core.model.Tint
+import com.onthecrow.wallper.core.designsystem.component.colorpicker.HsvColor
 import com.onthecrow.wallper.core.model.BuiltInWallpaper
 import com.onthecrow.wallper.core.model.SlideDuration
 import com.onthecrow.wallper.core.model.SlideTransition
@@ -20,12 +22,13 @@ class GroupEditorReducerTest {
     private val listed = GroupEditorState(wallpapers = items)
 
     @Test
-    fun `a new group starts by picking, an edited one by arranging once it is read`() {
+    fun `a group opens on its members, a new one with none, an edited one once it is read`() {
         val new = GroupEditorState.initial(groupId = null)
         val edited = GroupEditorState.initial(groupId = 3)
 
-        assertEquals(GroupEditorStep.PICK, new.step)
+        assertEquals(GroupEditorStep.ARRANGE, new.step)
         assertTrue(new.isLoaded)
+        assertTrue(new.members.isEmpty())
         assertEquals(GroupEditorStep.ARRANGE, edited.step)
         assertFalse(edited.isLoaded)
     }
@@ -46,24 +49,59 @@ class GroupEditorReducerTest {
     }
 
     @Test
-    fun `fewer than two picked, nothing to confirm`() = runTest {
+    fun `with nothing ticked there is nothing to confirm, and one is enough`() = runTest {
         assertSame(listed, reducer.reduce(listed, GroupEditorEvent.OnPickConfirm))
 
         val one = reducer.reduce(listed, GroupEditorEvent.OnWallpaperClick(2))
-        assertFalse(one.canConfirmPick)
-        assertSame(one, reducer.reduce(one, GroupEditorEvent.OnPickConfirm))
+        assertTrue(one.canConfirmPick)
+        assertEquals(listOf(2), reducer.reduce(one, GroupEditorEvent.OnPickConfirm).members)
+    }
 
-        // Adding to members: those unticked down to one can't go on either.
-        val adding = reducer.reduce(listed.copy(step = GroupEditorStep.ARRANGE, members = listOf(3, 1)), GroupEditorEvent.OnAddClick)
-        val unticked = reducer.reduce(adding, GroupEditorEvent.OnWallpaperClick(1))
-        assertSame(unticked, reducer.reduce(unticked, GroupEditorEvent.OnPickConfirm))
+    @Test
+    fun `add asks where from every time, and only from the members`() = runTest {
+        val asked = reducer.reduce(listed, GroupEditorEvent.OnAddClick)
+        assertTrue(asked.isAddDialogShown)
+        assertEquals(GroupEditorStep.ARRANGE, asked.step)
+        assertFalse(reducer.reduce(asked, GroupEditorEvent.OnAddDismiss).isAddDialogShown)
+        assertFalse(reducer.reduce(asked, GroupEditorEvent.OnAddFromGalleryClick).isAddDialogShown)
+
+        val picking = reducer.reduce(asked, GroupEditorEvent.OnAddExistingClick)
+        assertFalse(picking.isAddDialogShown)
+        assertEquals(GroupEditorStep.PICK, picking.step)
+        assertSame(picking, reducer.reduce(picking, GroupEditorEvent.OnAddClick))
+    }
+
+    @Test
+    fun `wallpapers made from the gallery join at the end, once each`() = runTest {
+        var state = listed.copy(members = listOf(3))
+        state = reducer.reduce(state, GroupEditorEvent.OnWallpaperAdded(7))
+        state = reducer.reduce(state, GroupEditorEvent.OnWallpaperAdded(8))
+        state = reducer.reduce(state, GroupEditorEvent.OnWallpaperAdded(7))
+
+        assertEquals(listOf(3, 7, 8), state.members)
+        assertEquals(setOf(7, 8), state.added)
+    }
+
+    @Test
+    fun `leaving a group that isn't saved asks about the wallpapers made for it`() = runTest {
+        assertEquals(GroupLeave(), reducer.reduce(listed, GroupEditorEvent.OnCloseClick).leave)
+
+        val added = reducer.reduce(listed, GroupEditorEvent.OnWallpaperAdded(7))
+        val asked = reducer.reduce(added, GroupEditorEvent.OnCloseClick)
+        assertTrue(asked.asksAboutAdded)
+        assertNull(asked.leave)
+
+        assertNull(reducer.reduce(asked, GroupEditorEvent.OnLeaveDismiss).leave)
+        assertFalse(reducer.reduce(asked, GroupEditorEvent.OnLeaveDismiss).asksAboutAdded)
+        assertEquals(GroupLeave(), reducer.reduce(asked, GroupEditorEvent.OnLeaveKeepClick).leave)
+        assertEquals(GroupLeave(listOf(7)), reducer.reduce(asked, GroupEditorEvent.OnLeaveDeleteClick).leave)
     }
 
     @Test
     fun `adding keeps the members' order, new ones follow and unticked ones leave`() = runTest {
         val arranged = listed.copy(step = GroupEditorStep.ARRANGE, members = listOf(3, 1))
 
-        var state = reducer.reduce(arranged, GroupEditorEvent.OnAddClick)
+        var state = reducer.reduce(arranged, GroupEditorEvent.OnAddExistingClick)
         assertEquals(GroupEditorStep.PICK, state.step)
         assertEquals(setOf(3, 1), state.picked)
         state = reducer.reduce(state, GroupEditorEvent.OnWallpaperClick(1))
@@ -77,7 +115,7 @@ class GroupEditorReducerTest {
     @Test
     fun `back from adding changes nothing`() = runTest {
         val arranged = listed.copy(step = GroupEditorStep.ARRANGE, members = listOf(3, 1))
-        val adding = reducer.reduce(reducer.reduce(arranged, GroupEditorEvent.OnAddClick), GroupEditorEvent.OnWallpaperClick(4))
+        val adding = reducer.reduce(reducer.reduce(arranged, GroupEditorEvent.OnAddExistingClick), GroupEditorEvent.OnWallpaperClick(4))
 
         val state = reducer.reduce(adding, GroupEditorEvent.OnPickCancel)
 
@@ -86,20 +124,18 @@ class GroupEditorReducerTest {
     }
 
     @Test
-    fun `steps slide on as they open and back as they close, a new group's first pick going on`() = runTest {
-        var state = reducer.reduce(listed, GroupEditorEvent.OnWallpaperClick(1))
-        state = reducer.reduce(state, GroupEditorEvent.OnWallpaperClick(2))
-        state = reducer.reduce(state, GroupEditorEvent.OnPickConfirm)
-        assertEquals(GroupEditorStep.ARRANGE, state.step)
+    fun `the pick step slides on as it opens and back as it closes, confirmed or not`() = runTest {
+        var state = reducer.reduce(listed, GroupEditorEvent.OnAddExistingClick)
+        assertEquals(GroupEditorStep.PICK, state.step)
         assertFalse(state.stepGoesBack)
 
-        state = reducer.reduce(state, GroupEditorEvent.OnAddClick)
-        assertFalse(state.stepGoesBack)
         state = reducer.reduce(state, GroupEditorEvent.OnWallpaperClick(3))
         state = reducer.reduce(state, GroupEditorEvent.OnPickConfirm)
+        assertEquals(GroupEditorStep.ARRANGE, state.step)
         assertTrue(state.stepGoesBack)
 
-        state = reducer.reduce(state, GroupEditorEvent.OnAddClick)
+        state = reducer.reduce(state, GroupEditorEvent.OnAddExistingClick)
+        assertFalse(state.stepGoesBack)
         state = reducer.reduce(state, GroupEditorEvent.OnPickCancel)
         assertTrue(state.stepGoesBack)
     }
@@ -214,5 +250,70 @@ class GroupEditorReducerTest {
         val saving = reducer.reduce(state, GroupEditorEvent.OnSaveClick)
 
         assertEquals(SlideTransition(TransitionEffect.LUMA, 800), saving.save?.transition)
+    }
+
+    @Test
+    fun `the tint's step opens from the members and closes back to them`() = runTest {
+        val open = reducer.reduce(listed, GroupEditorEvent.OnTintClick)
+        assertEquals(GroupEditorStep.TINT, open.step)
+        assertFalse(open.stepGoesBack)
+
+        val closed = reducer.reduce(open, GroupEditorEvent.OnTintClose)
+        assertEquals(GroupEditorStep.ARRANGE, closed.step)
+        assertTrue(closed.stepGoesBack)
+        assertSame(listed, reducer.reduce(listed, GroupEditorEvent.OnTintClose))
+    }
+
+    @Test
+    fun `the tint switches on and off, keeping its colour, and the picker only colours it`() = runTest {
+        val green = HsvColor(hue = 120f, saturation = 1f, value = 1f, alpha = 0.5f)
+
+        val on = reducer.reduce(listed, GroupEditorEvent.OnTintToggle)
+        assertEquals(GroupTint(isOn = true), on.tint)
+        assertEquals(Tint(0x4D000000), on.tint.tint)
+
+        val coloured = reducer.reduce(on, GroupEditorEvent.OnTintColorChange(green))
+        val off = reducer.reduce(coloured, GroupEditorEvent.OnTintToggle)
+        assertNull(off.tint.tint)
+        assertEquals(green, reducer.reduce(off, GroupEditorEvent.OnTintToggle).tint.color)
+
+        // A colour picked while it is off is kept for when it is switched on.
+        assertEquals(GroupTint(isOn = false, color = green), reducer.reduce(listed, GroupEditorEvent.OnTintColorChange(green)).tint)
+    }
+
+    @Test
+    fun `while the notice is due the tint waits for its OK, and the picker never asks`() = runTest {
+        val green = HsvColor(hue = 120f, saturation = 1f, value = 1f, alpha = 0.5f)
+        val due = reducer.reduce(listed, GroupEditorEvent.OnTintNoticeLoaded(isDue = true))
+
+        val coloured = reducer.reduce(due, GroupEditorEvent.OnTintColorChange(green))
+        assertFalse(coloured.tintNotice)
+        assertFalse(coloured.tint.isOn)
+
+        val asked = reducer.reduce(coloured, GroupEditorEvent.OnTintToggle)
+        assertTrue(asked.tintNotice)
+        assertFalse(asked.tint.isOn)
+
+        val dismissed = reducer.reduce(asked, GroupEditorEvent.OnTintNoticeDismiss)
+        assertFalse(dismissed.tint.isOn)
+        assertFalse(dismissed.tintNotice)
+
+        val confirmed = reducer.reduce(asked, GroupEditorEvent.OnTintNoticeConfirm(dontShowAgain = false))
+        assertEquals(GroupTint(isOn = true, color = green), confirmed.tint)
+        // Shown again the next time, unless the user said not to.
+        assertTrue(confirmed.isTintNoticeDue)
+        assertFalse(reducer.reduce(asked, GroupEditorEvent.OnTintNoticeConfirm(dontShowAgain = true)).isTintNoticeDue)
+
+        // Switching off never asks.
+        assertFalse(reducer.reduce(confirmed, GroupEditorEvent.OnTintToggle).tintNotice)
+    }
+
+    @Test
+    fun `the save takes the tint along, and none while it is off`() = runTest {
+        val arranged = listed.copy(members = listOf(1, 2))
+
+        val tinted = reducer.reduce(arranged, GroupEditorEvent.OnTintToggle)
+        assertEquals(Tint(0x4D000000), reducer.reduce(tinted, GroupEditorEvent.OnSaveClick).save?.tint)
+        assertNull(reducer.reduce(arranged, GroupEditorEvent.OnSaveClick).save?.tint)
     }
 }

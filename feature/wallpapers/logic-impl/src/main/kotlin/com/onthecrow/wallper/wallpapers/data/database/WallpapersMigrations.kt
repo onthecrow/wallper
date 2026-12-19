@@ -110,6 +110,20 @@ internal val MIGRATION_9_10 = object : Migration(9, 10) {
     }
 }
 
+/**
+ * v11: a group's `shuffle` (its members in a random order; the groups so far keep theirs), and
+ * `tint_in_frames` for a processed video: exports put the tint into the frames until now, and from now on
+ * leave them alone, the tint drawn each time it is shown. Every processed video with a tint so far has it in
+ * its frames.
+ */
+internal val MIGRATION_10_11 = object : Migration(10, 11) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE `wallpapers` ADD COLUMN `shuffle` INTEGER NOT NULL DEFAULT 0")
+        connection.execSQL("ALTER TABLE `wallpapers` ADD COLUMN `tint_in_frames` INTEGER NOT NULL DEFAULT 0")
+        connection.execSQL("UPDATE `wallpapers` SET `tint_in_frames` = 1 WHERE `processed_path` IS NOT NULL AND `tint` IS NOT NULL")
+    }
+}
+
 internal val MIGRATION_8_9 = object : Migration(8, 9) {
     override fun migrate(connection: SQLiteConnection) {
         connection.execSQL("ALTER TABLE `wallpapers` ADD COLUMN `turned_crop_left` INTEGER")

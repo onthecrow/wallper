@@ -8,8 +8,8 @@ import com.onthecrow.wallper.core.model.MediaType
 
 /**
  * An optimised video as GL takes one: its export is the frame, and its windows in it are the crops, one for
- * each way the screen can be turned; played from end to end, without its tint (the export put that into the
- * frames already), never panned: an export of a turned crop has corners outside the video. An export of unknown size is a frame of one by one cropped to all of it: the whole frame
+ * each way the screen can be turned; played from end to end, through its tint unless an old export put that
+ * into the frames already, never panned: an export of a turned crop has corners outside the video. An export of unknown size is a frame of one by one cropped to all of it: the whole frame
  * over the whole screen, whatever its proportions.
  */
 internal fun WallpaperSpec.ProcessedVideo.asMedia(): WallpaperSpec.Media {
@@ -24,6 +24,7 @@ internal fun WallpaperSpec.ProcessedVideo.asMedia(): WallpaperSpec.Media {
         turnedCrop = turnedCrop?.takeIf { isKnown },
         clip = ClipRange(startMs = 0, endMs = 0),
         mediaInfo = MediaInfo(width = width, height = height, rotation = 0, durationMs = 0),
+        tint = tint.takeUnless { isTintInFrames },
         pansWithPages = false,
     )
 }

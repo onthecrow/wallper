@@ -54,8 +54,10 @@ internal data class WallpaperEntity(
     /** Set for a group only: how long each of its members shows ([com.onthecrow.wallper.core.model.SlideDuration]); since v6. */
     @ColumnInfo(name = "slide_duration_ms") val slideDurationMs: Long? = null,
     /**
-     * [com.onthecrow.wallper.core.model.Tint.argb] of the user's media, null without a tint; since v7. A
-     * processed video has it in its frames already: there it is kept for the thumbnail.
+     * [com.onthecrow.wallper.core.model.Tint.argb] of the user's media, or of a group, whose members show
+     * through it in place of their own; null without a tint; since v7. A
+     * processed video exported before v11 has it in its frames already ([tintInFrames]): there it is kept for
+     * the thumbnail.
      */
     @ColumnInfo(name = "tint") val tint: Int? = null,
     /**
@@ -80,6 +82,13 @@ internal data class WallpaperEntity(
      * downloaded from, null for the user's own media; since v10. An edit keeps it.
      */
     @ColumnInfo(name = "remote_id") val remoteId: String? = null,
+    /** Set for a group only: its members show in a random order, not theirs; since v11. */
+    @ColumnInfo(name = "shuffle", defaultValue = "0") val shuffle: Boolean = false,
+    /**
+     * A processed video whose [tint] is in its frames, as every export put it until v11: it isn't drawn again.
+     * Later exports leave the frames alone, and the tint is drawn each time, like an original's.
+     */
+    @ColumnInfo(name = "tint_in_frames", defaultValue = "0") val tintInFrames: Boolean = false,
 )
 
 /** [WallpaperEntity.turnedCropLeft] and the others as a crop, null unless all of them are there. */

@@ -20,6 +20,8 @@ internal class GroupEditorReducer @Inject constructor() : Reducer<GroupEditorSta
                 members = event.memberIds,
                 slideDuration = event.slideDuration,
                 transition = event.transition,
+                shuffle = event.shuffle,
+                tint = GroupTint.of(event.tint),
                 isLoaded = true,
             )
             is GroupEditorEvent.OnTransitionsOffered -> if (!event.offered && state.step == GroupEditorStep.TRANSITION) {
@@ -49,32 +51,88 @@ internal class GroupEditorReducer @Inject constructor() : Reducer<GroupEditorSta
             )
             GroupEditorEvent.OnPickConfirm -> state.confirmPick()
             GroupEditorEvent.OnPickCancel -> state.copy(step = GroupEditorStep.ARRANGE, stepGoesBack = true, picked = emptySet())
-            GroupEditorEvent.OnAddClick -> state.copy(step = GroupEditorStep.PICK, stepGoesBack = false, picked = state.members.toSet())
+            GroupEditorEvent.OnAddClick -> if (state.step == GroupEditorStep.ARRANGE) state.copy(isAddDialogShown = true) else state
+            GroupEditorEvent.OnAddDismiss -> state.copy(isAddDialogShown = false)
+            GroupEditorEvent.OnAddExistingClick -> state.copy(
+                isAddDialogShown = false,
+                step = GroupEditorStep.PICK,
+                stepGoesBack = false,
+                picked = state.members.toSet(),
+            )
+            // The screen opens the picker.
+            GroupEditorEvent.OnAddFromGalleryClick -> state.copy(isAddDialogShown = false)
+            // At the end, as picked later. One that is a member already (the same id told twice) stays where it is.
+            is GroupEditorEvent.OnWallpaperAdded -> state.copy(
+                members = if (event.id in state.members) state.members else state.members + event.id,
+                added = state.added + event.id,
+            )
+            is GroupEditorEvent.OnSpaceShort -> state.copy(spaceShort = event.space)
+            GroupEditorEvent.OnSpaceShortDismiss -> state.copy(spaceShort = null)
+            // Wallpapers made for a group that isn't saved: the user says whether they stay.
+            GroupEditorEvent.OnCloseClick -> when {
+                state.leave != null -> state
+                state.added.isNotEmpty() -> state.copy(asksAboutAdded = true)
+                else -> state.copy(leave = GroupLeave())
+            }
+            GroupEditorEvent.OnLeaveKeepClick -> state.copy(asksAboutAdded = false, leave = GroupLeave())
+            GroupEditorEvent.OnLeaveDeleteClick -> state.copy(asksAboutAdded = false, leave = GroupLeave(state.added.toList()))
+            GroupEditorEvent.OnLeaveDismiss -> state.copy(asksAboutAdded = false)
             is GroupEditorEvent.OnMemberRemove -> state.copy(members = state.members - event.id)
             is GroupEditorEvent.OnMembersReorder -> state.copy(members = event.memberIds)
             is GroupEditorEvent.OnDurationPick -> state.copy(slideDuration = event.duration)
+            GroupEditorEvent.OnShuffleClick -> state.copy(shuffle = !state.shuffle)
+            GroupEditorEvent.OnTintClick -> if (state.step == GroupEditorStep.ARRANGE) {
+                state.copy(step = GroupEditorStep.TINT, stepGoesBack = false)
+            } else {
+                state
+            }
+            GroupEditorEvent.OnTintClose -> if (state.step == GroupEditorStep.TINT) {
+                state.copy(step = GroupEditorStep.ARRANGE, stepGoesBack = true, tintNotice = false)
+            } else {
+                state
+            }
+            GroupEditorEvent.OnTintToggle -> if (state.tint.isOn) {
+                state.copy(tint = state.tint.copy(isOn = false))
+            } else {
+                state.switchTintOn()
+            }
+            // Only the colour: the switch says whether the series has the tint.
+            is GroupEditorEvent.OnTintColorChange -> state.copy(tint = state.tint.copy(color = event.color))
+            is GroupEditorEvent.OnTintNoticeConfirm -> if (state.tintNotice) {
+                state.copy(
+                    tint = state.tint.copy(isOn = true),
+                    tintNotice = false,
+                    isTintNoticeDue = state.isTintNoticeDue && !event.dontShowAgain,
+                )
+            } else {
+                state
+            }
+            GroupEditorEvent.OnTintNoticeDismiss -> state.copy(tintNotice = false)
+            is GroupEditorEvent.OnTintNoticeLoaded -> state.copy(isTintNoticeDue = event.isDue)
             GroupEditorEvent.OnSaveClick -> if (state.canSave) {
-                state.copy(save = GroupSaveRequest(state.memberItems.map { it.id }, state.slideDuration, state.transition))
+                state.copy(save = GroupSaveRequest(state.memberItems.map { it.id }, state.slideDuration, state.transition, state.shuffle, state.tint.tint))
             } else {
                 state
             }
             GroupEditorEvent.OnSaveFailed -> state.copy(save = null)
-            GroupEditorEvent.OnCloseClick,
+            is GroupEditorEvent.OnMediaPicked,
+            GroupEditorEvent.OnUnsupportedMediaPicked,
             is GroupEditorEvent.OnMemberEditClick,
             is GroupEditorEvent.OnMemberSettingsClick -> state
         }
 
-    /**
-     * Members keep their order; the newly picked ones follow, in the list's order. Picked to add to members, it
-     * goes back to them; a new group's first pick goes on to its members.
-     */
+    /** The series' tint on; first the notice of what it does, while that is due. */
+    private fun GroupEditorState.switchTintOn(): GroupEditorState =
+        if (isTintNoticeDue) copy(tintNotice = true) else copy(tint = tint.copy(isOn = true))
+
+    /** Members keep their order; the newly picked ones follow, in the list's order. Then back to the members. */
     private fun GroupEditorState.confirmPick(): GroupEditorState {
         if (!canConfirmPick) return this
         val kept = members.filter { it in picked }
         val added = pickable.map { it.id }.filter { it in picked && it !in kept }
         return copy(
             step = GroupEditorStep.ARRANGE,
-            stepGoesBack = members.isNotEmpty(),
+            stepGoesBack = true,
             members = kept + added,
             picked = emptySet(),
         )

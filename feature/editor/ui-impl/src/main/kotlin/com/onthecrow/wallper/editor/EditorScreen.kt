@@ -161,9 +161,10 @@ internal fun EditorScreen(
                     framings.forget(id)
                     onEvent(EditorEvent.OnItemRemove(id))
                 },
+                // Only new wallpapers: a file added to saved ones being edited would be something else.
                 onAddClick = {
                     pickMore.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
-                },
+                }.takeIf { state.isNew },
             )
         },
     ) {
@@ -270,8 +271,8 @@ private fun EditorContent(
                     }
                 },
                 actions = {
-                    // Picked media has a list, where more can be added; a saved wallpaper is edited alone.
-                    if (state.isNew) {
+                    // Picked media has a list, where more can be added; so have saved wallpapers edited together.
+                    if (state.hasList) {
                         IconButton(onClick = { onEvent(EditorEvent.OnListClick) }) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_list),

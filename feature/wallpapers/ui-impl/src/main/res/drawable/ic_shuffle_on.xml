@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Material Symbols shuffle_on: the series is shuffled. -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M3,23q-0.82,0-1.41-0.59T1,21V3Q1,2.17 1.59,1.59T3,1H21q0.83,0 1.41,0.59T23,3V21q0,0.82-0.59,1.41T21,23H3Zm12-3h4q0.43,0 0.71-0.29Q20,19.43 20,19V15q0-0.43-0.29-0.71T19,14t-0.71,0.29T18,15v1.55l-2.42-2.43q-0.3-0.3-0.71-0.3t-0.71,0.3t-0.31,0.7t0.29,0.7L16.6,18H15q-0.42,0-0.71,0.29T14,19t0.29,0.71T15,20ZM4.3,19.7Q4.58,19.98 5,19.98T5.7,19.7L18,7.4V9q0,0.42 0.29,0.71T19,10t0.71-0.29T20,9V5q0-0.43-0.29-0.71T19,4H15q-0.42,0-0.71,0.29T14,5t0.29,0.71T15,6h1.6L4.3,18.3Q4.03,18.58 4.03,19T4.3,19.7ZM4.28,5.7l4.2,4.18q0.28,0.27 0.7,0.27t0.7-0.27q0.3-0.3 0.29-0.71T9.88,8.48L5.68,4.3Q5.38,4.02 4.96,4.02T4.28,4.3T4,5T4.28,5.7Z" />
+</vector>

@@ -2,6 +2,8 @@ package com.onthecrow.wallper.wallpapers
 
 import com.onthecrow.wallper.core.mvi.Reducer
 import com.onthecrow.wallper.wallpapers.domain.model.Wallpaper
+import com.onthecrow.wallper.wallpapers.model.SelectionDrag
+import com.onthecrow.wallper.wallpapers.model.selectionRange
 import com.onthecrow.wallper.wallpapers.model.withCardPreviews
 import javax.inject.Inject
 
@@ -11,7 +13,10 @@ internal class WallpapersReducer @Inject constructor() : Reducer<WallpapersState
             is WallpapersEvent.OnWallpapersChanged -> state.copy(
                 entries = event.entries.withCardPreviews(state.builtInPreviews, state.seriesPictures),
                 view = event.view,
-                offersSeries = event.seriesCandidates >= Wallpaper.Group.MIN_MEMBERS,
+                // What left the list (deleted, or folded away with its section) is no longer selected.
+                selection = state.selection.intersect(event.selectableIds),
+                selectionDrag = state.selectionDrag?.takeIf { it.anchor in event.selectableIds },
+                deleteCandidates = state.deleteCandidates.filter { it in event.selectableIds },
                 // A download that ended meanwhile has nothing left to stop.
                 stopCandidate = state.stopCandidate?.takeIf { id -> event.items.any { it.catalogId == id && it.isDownloading } },
             )
@@ -26,9 +31,28 @@ internal class WallpapersReducer @Inject constructor() : Reducer<WallpapersState
             WallpapersEvent.OnSpaceShortDismiss -> state.copy(spaceShort = null)
             is WallpapersEvent.OnWallpapersLoadFailed -> state.copy(error = event.message)
             is WallpapersEvent.OnWallpaperChecked -> state.copy(isWallpaperSet = event.isSet)
-            is WallpapersEvent.OnDeleteClick -> state.copy(deleteCandidate = event.id)
-            is WallpapersEvent.OnDeleteConfirm,
-            WallpapersEvent.OnDeleteDismiss -> state.copy(deleteCandidate = null)
+            is WallpapersEvent.OnSelectionStart -> if (event.id in state.selectable) {
+                state.copy(selection = state.selection + event.id, selectionDrag = SelectionDrag(event.id, state.selection))
+            } else {
+                state
+            }
+            is WallpapersEvent.OnSelectionDrag -> state.selectionDrag?.let { drag ->
+                state.copy(selection = drag.base + selectionRange(state.selectable, drag.anchor, event.id))
+            } ?: state
+            WallpapersEvent.OnSelectionDragEnd -> state.copy(selectionDrag = null)
+            is WallpapersEvent.OnSelectionToggle -> when (event.id) {
+                in state.selection -> state.copy(selection = state.selection - event.id)
+                in state.selectable -> state.copy(selection = state.selection + event.id)
+                else -> state
+            }
+            WallpapersEvent.OnSelectAllClick -> state.copy(selection = state.selectable.toSet())
+            // What is being edited is no longer selected when the list is back.
+            WallpapersEvent.OnSelectionClear,
+            is WallpapersEvent.OnSelectionEditClick -> state.copy(selection = emptySet(), selectionDrag = null)
+            is WallpapersEvent.OnSelectionDeleteClick -> state.copy(deleteCandidates = event.ids)
+            is WallpapersEvent.OnDeleteConfirm ->
+                state.copy(deleteCandidates = emptyList(), selection = emptySet(), selectionDrag = null)
+            WallpapersEvent.OnDeleteDismiss -> state.copy(deleteCandidates = emptyList())
             WallpapersEvent.OnAddClick,
             WallpapersEvent.OnNoneOfMineClick -> state.copy(isAddDialogShown = true)
             WallpapersEvent.OnAddDismiss,

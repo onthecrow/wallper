@@ -240,7 +240,7 @@ class EditorReducerTest {
 
     @Test
     fun `the tint's switch keeps the colour for the next time`() = runTest {
-        val off = prepared.on(EditorEvent.OnTintColorChange(green), EditorEvent.OnTintToggle)
+        val off = prepared.on(EditorEvent.OnTintToggle, EditorEvent.OnTintColorChange(green), EditorEvent.OnTintToggle)
 
         assertNull(off.tint.tint)
         assertEquals(green, off.tint.color)
@@ -248,9 +248,15 @@ class EditorReducerTest {
     }
 
     @Test
-    fun `picking a colour switches the tint on, and a fully transparent one is none`() = runTest {
-        assertEquals(greenTint, prepared.on(EditorEvent.OnTintColorChange(green)).tint)
-        assertNull(prepared.on(EditorEvent.OnTintColorChange(green.copy(alpha = 0f))).tint.tint)
+    fun `picking a colour doesn't switch the tint on, and a fully transparent one is none`() = runTest {
+        val coloured = prepared.on(EditorEvent.OnTintColorChange(green))
+        assertEquals(TintChoice(isOn = false, color = green), coloured.tint)
+        assertFalse(coloured.hasEdits)
+        assertEquals(greenTint, coloured.on(EditorEvent.OnTintToggle).tint)
+
+        val on = prepared.on(EditorEvent.OnTintToggle)
+        assertEquals(greenTint, on.on(EditorEvent.OnTintColorChange(green)).tint)
+        assertNull(on.on(EditorEvent.OnTintColorChange(green.copy(alpha = 0f))).tint.tint)
     }
 
     @Test
@@ -268,7 +274,9 @@ class EditorReducerTest {
 
     @Test
     fun `reset takes a new wallpaper's tint off and leaves the picker open`() = runTest {
-        val state = prepared.on(EditorEvent.OnTintClick, EditorEvent.OnTintColorChange(green), EditorEvent.OnResetClick)
+        val state = prepared.on(
+            EditorEvent.OnTintClick, EditorEvent.OnTintToggle, EditorEvent.OnTintColorChange(green), EditorEvent.OnResetClick,
+        )
 
         assertNull(state.tint.tint)
         assertTrue(state.isTintOpen)
@@ -288,7 +296,7 @@ class EditorReducerTest {
 
     @Test
     fun `the tint is saved with the wallpaper, and none while it is off`() = runTest {
-        val tinted = prepared.on(EditorEvent.OnTintColorChange(green))
+        val tinted = prepared.on(EditorEvent.OnTintToggle, EditorEvent.OnTintColorChange(green))
 
         assertEquals(Tint(0x8000FF00.toInt()), tinted.on(EditorEvent.OnSaveClick(framings)).save?.drafts?.single()?.tint)
         assertNull(tinted.on(EditorEvent.OnTintToggle, EditorEvent.OnSaveClick(framings)).save?.drafts?.single()?.tint)
@@ -496,6 +504,25 @@ class EditorReducerTest {
     }
 
     @Test
+    fun `a media alone in having a tint isn't told that the others have settings of their own`() = runTest {
+        // Only this one has it: switching it off overwrites nothing.
+        val own = batch.on(EditorEvent.OnTintToggle, EditorEvent.OnApplyToAll(all = false))
+
+        val asked = own.on(EditorEvent.OnTintToggle)
+
+        assertEquals(EditorQuestion.ApplyToAll(SharedChange.TintSwitch(isOn = false), overwrites = false), asked.question)
+    }
+
+    @Test
+    fun `a tint all share isn't any media's own, nor is a colour picked while the tint is off`() = runTest {
+        val shared = batch.on(EditorEvent.OnTintToggle, EditorEvent.OnApplyToAll(all = true))
+        assertEquals(false, (shared.on(EditorEvent.OnTintToggle).question as EditorQuestion.ApplyToAll).overwrites)
+
+        val coloured = batch.on(EditorEvent.OnItemClick(1), EditorEvent.OnTintColorChange(green), EditorEvent.OnItemClick(0))
+        assertEquals(false, (coloured.on(EditorEvent.OnTintToggle).question as EditorQuestion.ApplyToAll).overwrites)
+    }
+
+    @Test
     fun `a question left without an answer changes nothing`() = runTest {
         val state = batch.on(EditorEvent.OnTintToggle, EditorEvent.OnQuestionDismiss)
 
@@ -536,11 +563,16 @@ class EditorReducerTest {
 
     @Test
     fun `back to original asks too, and warns where the videos differ`() = runTest {
-        val differing = editor(item(0, isOptimised = true), item(1))
+        // The second was optimised by itself, the third never was.
+        val differing = editor(item(0, isOptimised = true), item(1, isOptimised = true), item(2))
 
         val asked = differing.on(EditorEvent.OnOptimisedToggle)
 
         assertEquals(EditorQuestion.ApplyToAll(SharedChange.Optimised(false), overwrites = true), asked.question)
+
+        // Only this one is optimised: going back overwrites nothing.
+        val alone = editor(item(0, isOptimised = true), item(1)).on(EditorEvent.OnOptimisedToggle)
+        assertEquals(EditorQuestion.ApplyToAll(SharedChange.Optimised(false), overwrites = false), alone.question)
     }
 
     @Test

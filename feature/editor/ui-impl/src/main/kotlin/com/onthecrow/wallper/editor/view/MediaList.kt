@@ -148,7 +148,7 @@ internal data class MediaListItem(
 /**
  * The editor's media in a column of cards like the main list's: the one on screen glows, a tap shows another,
  * a card's cross takes its media out of the editor (not the last one: [canRemove]), and a card at the end adds
- * more.
+ * more (new wallpapers only: [onAddClick]).
  */
 @Composable
 internal fun MediaList(
@@ -157,7 +157,7 @@ internal fun MediaList(
     canRemove: Boolean,
     onItemClick: (Int) -> Unit,
     onRemoveClick: (Int) -> Unit,
-    onAddClick: () -> Unit,
+    onAddClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerLow) {
@@ -184,14 +184,16 @@ internal fun MediaList(
                         .animateItem(),
                 )
             }
-            item(key = "add") {
-                AddCard(
-                    onClick = onAddClick,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f)
-                        .animateItem(),
-                )
+            if (onAddClick != null) {
+                item(key = "add") {
+                    AddCard(
+                        onClick = onAddClick,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .animateItem(),
+                    )
+                }
             }
         }
     }

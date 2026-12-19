@@ -28,7 +28,7 @@ sealed interface NewWallpaper {
     data class ProcessedVideo(
         val path: String,
         override val thumbnailPath: String,
-        /** Already in the video's frames; kept for its thumbnail. */
+        /** Drawn each time the video is shown; its frames are left without it. */
         val tint: Tint? = null,
         val frameWidth: Int = 0,
         val frameHeight: Int = 0,

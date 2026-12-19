@@ -20,6 +20,7 @@ import com.onthecrow.wallper.editor.domain.PrepareMediaUseCase
 import com.onthecrow.wallper.editor.domain.PrepareSavedMediaUseCase
 import com.onthecrow.wallper.editor.domain.ProcessingInfoMemory
 import com.onthecrow.wallper.editor.domain.SaveWallpaperUseCase
+import com.onthecrow.wallper.editor.domain.SeriesAdditions
 import com.onthecrow.wallper.editor.domain.model.EditedWallpaper
 import com.onthecrow.wallper.editor.domain.model.ExportStatus
 import com.onthecrow.wallper.editor.domain.model.PreparedMedia
@@ -31,6 +32,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -73,6 +75,8 @@ class EditorViewModelTest {
     /** What a save sends, by the number of the save. */
     private var saves: List<Flow<SaveStatus>> = listOf(flowOf(SaveStatus.Saved(0, 42), SaveStatus.Done))
     private val saveCalls = mutableListOf<Pair<List<WallpaperDraft>, Set<Int>>>()
+    private val activates = mutableListOf<Boolean>()
+    private val published = mutableListOf<Int>()
     private val memory = FakeProcessingInfoMemory()
     private var backNavigations = 0
     private var discards = 0
@@ -100,14 +104,15 @@ class EditorViewModelTest {
             }
         },
         prepareSavedMediaUseCase = object : PrepareSavedMediaUseCase {
-            override suspend fun invoke(wallpaperId: Int): Result<PreparedMedia> {
+            override suspend fun invoke(wallpaperId: Int, slot: Int): Result<PreparedMedia> {
                 preparedSaved += wallpaperId
-                return Result.success(savedMedia)
+                return Result.success(savedMedia.copy(slot = slot))
             }
         },
         saveWallpaperUseCase = object : SaveWallpaperUseCase {
-            override fun invoke(drafts: List<WallpaperDraft>, exported: Set<Int>): Flow<SaveStatus> {
+            override fun invoke(drafts: List<WallpaperDraft>, exported: Set<Int>, activate: Boolean): Flow<SaveStatus> {
                 saveCalls += drafts to exported
+                activates += activate
                 return saves[(saveCalls.size - 1).coerceAtMost(saves.lastIndex)]
             }
         },
@@ -122,6 +127,10 @@ class EditorViewModelTest {
             override suspend fun invoke(uris: List<String>) = StorageSpace(neededBytes = 100L * uris.size, availableBytes = freeBytes)
         },
         processingInfoMemory = memory,
+        seriesAdditions = object : SeriesAdditions {
+            override val added: Flow<Int> = emptyFlow()
+            override fun publish(wallpaperId: Int) { published += wallpaperId }
+        },
         haptics = object : Haptics {
             override fun tick() { ticks++ }
         },
@@ -254,6 +263,22 @@ class EditorViewModelTest {
     }
 
     @Test
+    fun `several saved wallpapers open together, each in a slot of its own, with a list and nothing to add`() = runTest(dispatcher) {
+        val viewModel = createViewModel(EditorDestination.Edit(listOf(4, 9)))
+
+        assertEquals(listOf(4, 9), preparedSaved)
+        assertEquals(listOf(0, 1), viewModel.state.value.items.mapNotNull { it.media?.slot })
+        assertTrue(viewModel.state.value.hasList)
+        assertTrue(viewModel.state.value.isBatch)
+
+        viewModel.onEvent(EditorEvent.OnMediaPicked(listOf("content://b")))
+
+        assertEquals(2, viewModel.state.value.items.size)
+        assertTrue(prepared.isEmpty())
+        assertFalse(createViewModel(EditorDestination.Edit(wallpaperId = 4)).state.value.hasList)
+    }
+
+    @Test
     fun `failed preparation shows the error, and dismissing it goes back, there is nothing to edit`() = runTest(dispatcher) {
         broken += "content://video"
         val viewModel = createViewModel()
@@ -333,6 +358,7 @@ class EditorViewModelTest {
     @Test
     fun `the picked tint is saved with the wallpaper`() = runTest(dispatcher) {
         val viewModel = createViewModel()
+        viewModel.onEvent(EditorEvent.OnTintToggle)
         viewModel.onEvent(EditorEvent.OnTintColorChange(HsvColor(hue = 120f, saturation = 1f, value = 1f, alpha = 128 / 255f)))
 
         viewModel.onEvent(EditorEvent.OnSaveClick(framings))
@@ -380,6 +406,29 @@ class EditorViewModelTest {
 
         assertEquals(listOf(wholeVideo, ClipRange(1_000, 5_000)), saveCalls.single().first.map { it.clip })
         assertEquals(1, backNavigations)
+    }
+
+    @Test
+    fun `wallpapers made for a series aren't made active, and the series is told of each`() = runTest(dispatcher) {
+        saves = listOf(flowOf(SaveStatus.Saved(0, 42), SaveStatus.Saved(1, 43), SaveStatus.Done))
+        val viewModel = createViewModel(EditorDestination.New(listOf("content://a", "content://b"), forSeries = true))
+
+        viewModel.onEvent(EditorEvent.OnSaveClick(mapOf(0 to Framing(crop), 1 to Framing(crop))))
+        viewModel.onEvent(EditorEvent.OnSaveConfirm)
+
+        assertEquals(listOf(false), activates)
+        assertEquals(listOf(42, 43), published)
+        assertEquals(1, backNavigations)
+    }
+
+    @Test
+    fun `wallpapers of their own tell no series`() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+
+        viewModel.onEvent(EditorEvent.OnSaveClick(framings))
+
+        assertEquals(listOf(true), activates)
+        assertTrue(published.isEmpty())
     }
 
     @Test
