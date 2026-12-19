@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.os.Build
 import android.os.PowerManager
 import androidx.core.content.ContextCompat
+import com.onthecrow.wallper.core.engine.ThermalStatusWatch
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -39,10 +40,10 @@ internal class PowerSaving @Inject constructor(@param:ApplicationContext private
             context, receiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
-        // Typed as Any: the listener interface doesn't exist before API 29.
-        val thermalListener: Any? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            PowerManager.OnThermalStatusChangedListener { trySend(current()) }
-                .also(powerManager::addThermalStatusListener)
+        // The listener stays inside the watch: a lambda that held it would be cast to its class, which
+        // Androids before 29 can't load (see ThermalStatusWatch).
+        val thermalWatch = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ThermalStatusWatch(powerManager) { trySend(current()) }.also { it.add() }
         } else {
             null
         }
@@ -50,9 +51,7 @@ internal class PowerSaving @Inject constructor(@param:ApplicationContext private
 
         awaitClose {
             context.unregisterReceiver(receiver)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                powerManager.removeThermalStatusListener(thermalListener as PowerManager.OnThermalStatusChangedListener)
-            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) thermalWatch?.remove()
         }
     }.flowOn(Dispatchers.Main).distinctUntilChanged()
 
