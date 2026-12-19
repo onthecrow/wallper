@@ -31,3 +31,7 @@ local.properties
 # The catalog's media: sources, exports, previews and the catalog itself (it has the server's address). Never
 # `git clean -x`: the sources are the only copies.
 /catalog-media/
+# The debug build's address of the feedback form's server.
+/app/src/debug/assets/feedback-url.txt
+# The feedback form's server (a Cloudflare Worker), kept locally.
+/cloudflare/

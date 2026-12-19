@@ -37,9 +37,7 @@ internal class CreateReportUseCaseImpl @Inject constructor(
     }
 
     private fun writeAbout(writer: Writer) {
-        val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-        writer.appendLine("Wallper ${packageInfo.versionName} (${PackageInfoCompat.getLongVersionCode(packageInfo)})")
-        writer.appendLine("${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE}), Android ${Build.VERSION.RELEASE}, API ${Build.VERSION.SDK_INT}")
+        writer.appendLine(aboutApp(context))
         writer.appendLine(Build.FINGERPRINT)
         writer.appendLine("Created ${Date()}")
     }
@@ -63,4 +61,11 @@ internal class CreateReportUseCaseImpl @Inject constructor(
         const val REPORT_FILE = "wallper-report.txt"
         const val LOG_LINES = 5_000
     }
+}
+
+/** The app's version, then the device and its Android: the report's first lines, and what a feedback says of itself. */
+internal fun aboutApp(context: Context): String {
+    val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+    return "Wallper ${packageInfo.versionName} (${PackageInfoCompat.getLongVersionCode(packageInfo)})\n" +
+        "${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE}), Android ${Build.VERSION.RELEASE}, API ${Build.VERSION.SDK_INT}"
 }

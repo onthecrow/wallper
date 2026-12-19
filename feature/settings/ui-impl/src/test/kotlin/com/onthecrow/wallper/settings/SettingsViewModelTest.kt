@@ -121,6 +121,9 @@ class SettingsViewModelTest {
 
         viewModel.onEvent(SettingsEvent.OnStorageClick)
         assertEquals(listOf<Destination>(StorageDestination), navigator.destinations)
+
+        viewModel.onEvent(SettingsEvent.OnFeedbackClick)
+        assertEquals(listOf(StorageDestination, FeedbackDestination), navigator.destinations)
     }
 
     @Test
