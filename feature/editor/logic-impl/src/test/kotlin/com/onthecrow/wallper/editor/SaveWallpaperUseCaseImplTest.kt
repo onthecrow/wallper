@@ -330,6 +330,14 @@ class SaveWallpaperUseCaseImplTest {
     }
 
     @Test
+    fun `wallpapers made for a series are saved without any becoming the active one`() = runTest(dispatcher) {
+        useCase(listOf(draft(video(0)), draft(video(1))), activate = false).toList()
+
+        assertEquals(2, added.size)
+        assertTrue(activated.isEmpty())
+    }
+
+    @Test
     fun `an export that fails saves none of them`() = runTest(dispatcher) {
         brokenInputs += video(1).path
 

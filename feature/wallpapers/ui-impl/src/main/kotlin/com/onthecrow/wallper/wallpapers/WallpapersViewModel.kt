@@ -143,7 +143,6 @@ internal class WallpapersViewModel @Inject constructor(
                 entries = listEntries(rows, catalog, view),
                 view = view,
                 // What a new series offers to pick: everything here but the groups.
-                seriesCandidates = rows.count { !it.isGroup },
             )
         }
             .distinctUntilChanged()

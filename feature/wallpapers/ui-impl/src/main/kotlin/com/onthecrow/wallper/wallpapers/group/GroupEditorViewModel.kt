@@ -12,6 +12,10 @@ import com.onthecrow.wallper.core.mvi.BaseViewModel
 import com.onthecrow.wallper.core.navigation.Navigator
 import com.onthecrow.wallper.settings.domain.AppSettingsSource
 import com.onthecrow.wallper.editor.EditorDestination
+import com.onthecrow.wallper.editor.domain.CheckStorageSpaceUseCase
+import com.onthecrow.wallper.editor.domain.IsMediaSupportedUseCase
+import com.onthecrow.wallper.editor.domain.SeriesAdditions
+import com.onthecrow.wallper.wallpapers.domain.DeleteWallpaperUseCase
 import com.onthecrow.wallper.wallpapers.WallpaperGroupDestination
 import com.onthecrow.wallper.wallpapers.settingsDestination
 import com.onthecrow.wallper.wallpapers.domain.GetWallpaperUseCase
@@ -46,6 +50,10 @@ internal class GroupEditorViewModel @AssistedInject constructor(
     observeWallpapersUseCase: ObserveWallpapersUseCase,
     private val getWallpaperUseCase: GetWallpaperUseCase,
     private val saveWallpaperGroupUseCase: SaveWallpaperGroupUseCase,
+    private val deleteWallpaperUseCase: DeleteWallpaperUseCase,
+    private val isMediaSupportedUseCase: IsMediaSupportedUseCase,
+    private val checkStorageSpaceUseCase: CheckStorageSpaceUseCase,
+    seriesAdditions: SeriesAdditions,
     private val liveWallpaperController: LiveWallpaperController,
     private val builtInPreviews: BuiltInPreviews,
     private val swipeHintMemory: SwipeHintMemory,
@@ -70,7 +78,7 @@ internal class GroupEditorViewModel @AssistedInject constructor(
     init {
         eventFlow.onEach { event ->
             when (event) {
-                GroupEditorEvent.OnCloseClick -> navigator.navigateBack()
+                is GroupEditorEvent.OnMediaPicked -> openEditor(event.uris)
                 // The series waits under the editor as it is, saved or not; what the editor saves shows in it.
                 is GroupEditorEvent.OnMemberEditClick -> navigator.navigate(EditorDestination.Edit(event.id))
                 is GroupEditorEvent.OnMemberSettingsClick -> navigator.navigate(event.wallpaper.settingsDestination())
@@ -95,11 +103,22 @@ internal class GroupEditorViewModel @AssistedInject constructor(
 
         destination.groupId?.let(::loadGroup)
 
+        // What the editor, opened from here with media from the gallery, saves: members, as they come.
+        seriesAdditions.added
+            .onEach { id -> onEvent(GroupEditorEvent.OnWallpaperAdded(id)) }
+            .launchIn(viewModelScope)
+
+        // The reducer decides when the screen is left without saving, and what goes with it.
+        state.map { it.leave }.filterNotNull().take(1)
+            .onEach(::leave)
+            .launchIn(viewModelScope)
+
         viewModelScope.launch(dispatchersProvider.io) {
             onEvent(GroupEditorEvent.OnSwipeHintLoaded(swipeHintMemory.isDue()))
         }
-        // A visit counts once the members show with the hint; adding more and coming back is the same visit.
-        state.map { it.step == GroupEditorStep.ARRANGE && it.showsSwipeHint == true }
+        // A visit counts once the members show with the hint, not a new group's empty list: there is nothing to
+        // swipe yet. Adding more and coming back is the same visit.
+        state.map { it.step == GroupEditorStep.ARRANGE && it.showsSwipeHint == true && it.memberItems.isNotEmpty() }
             .filter { it }
             .take(1)
             .onEach { swipeHintMemory.countShown() }
@@ -128,6 +147,42 @@ internal class GroupEditorViewModel @AssistedInject constructor(
 
         // The reducer decides when a save starts, one at a time.
         state.map { it.save }.distinctUntilChanged().filterNotNull().onEach(::save).launchIn(viewModelScope)
+    }
+
+    /**
+     * The editor with the picked media it can open, if the phone has room for it; its wallpapers are this
+     * group's ([EditorDestination.New.forSeries]).
+     */
+    private fun openEditor(uris: List<String>) {
+        viewModelScope.launch(dispatchersProvider.io) {
+            val supported = uris.filter { isMediaSupportedUseCase(it) }
+            if (supported.isEmpty()) {
+                onEvent(GroupEditorEvent.OnUnsupportedMediaPicked)
+                return@launch
+            }
+            val space = checkStorageSpaceUseCase(supported)
+            if (space.isEnough) {
+                navigator.navigate(EditorDestination.New(supported, skipped = uris.size - supported.size, forSeries = true))
+            } else {
+                onEvent(GroupEditorEvent.OnSpaceShort(space))
+            }
+        }
+    }
+
+    /** The wallpapers made for a group that wasn't saved go first, if the user said so; then the screen. */
+    private fun leave(leave: GroupLeave) {
+        viewModelScope.launch(dispatchersProvider.io) {
+            leave.deleteIds.forEach { id ->
+                try {
+                    deleteWallpaperUseCase(id)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Timber.e(error, "Can't delete wallpaper $id, made for a series that wasn't saved")
+                }
+            }
+            navigator.navigateBack()
+        }
     }
 
     /** A group that is gone (deleted meanwhile) has nothing to edit. */

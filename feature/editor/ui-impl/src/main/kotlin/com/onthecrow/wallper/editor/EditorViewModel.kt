@@ -11,6 +11,7 @@ import com.onthecrow.wallper.editor.domain.PrepareMediaUseCase
 import com.onthecrow.wallper.editor.domain.PrepareSavedMediaUseCase
 import com.onthecrow.wallper.editor.domain.ProcessingInfoMemory
 import com.onthecrow.wallper.editor.domain.SaveWallpaperUseCase
+import com.onthecrow.wallper.editor.domain.SeriesAdditions
 import com.onthecrow.wallper.editor.domain.model.PreparedMedia
 import com.onthecrow.wallper.editor.domain.model.SaveStatus
 import dagger.assisted.Assisted
@@ -44,6 +45,7 @@ internal class EditorViewModel @AssistedInject constructor(
     private val isMediaSupportedUseCase: IsMediaSupportedUseCase,
     private val checkStorageSpaceUseCase: CheckStorageSpaceUseCase,
     private val processingInfoMemory: ProcessingInfoMemory,
+    private val seriesAdditions: SeriesAdditions,
     private val navigator: Navigator,
     private val haptics: Haptics,
 ) : BaseViewModel<EditorEvent, EditorState, EditorReducer>(initialState(destination), reducer) {
@@ -52,6 +54,9 @@ internal class EditorViewModel @AssistedInject constructor(
     interface Factory {
         fun create(destination: EditorDestination): EditorViewModel
     }
+
+    /** The wallpapers are made for the series being made under the editor. */
+    private val isForSeries = (destination as? EditorDestination.New)?.forSeries == true
 
     /** Picked media waiting to be copied, one at a time, by the id it has in the editor. */
     private val toPrepare = Channel<Pair<Int, String>>(Channel.UNLIMITED)
@@ -155,8 +160,12 @@ internal class EditorViewModel @AssistedInject constructor(
     }
 
     private fun save(request: SaveRequest): Flow<SaveStatus> =
-        saveWallpaperUseCase(request.drafts, request.exported)
-            .onEach { status -> onEvent(EditorEvent.OnSaveStatusChanged(status)) }
+        saveWallpaperUseCase(request.drafts, request.exported, activate = !isForSeries)
+            .onEach { status ->
+                // The series under the editor takes each as a member, also those saved before a later one failed.
+                if (isForSeries && status is SaveStatus.Saved) seriesAdditions.publish(status.wallpaperId)
+                onEvent(EditorEvent.OnSaveStatusChanged(status))
+            }
             .catch { error ->
                 Timber.e(error, "Can't save the wallpapers")
                 onEvent(EditorEvent.OnSaveCrashed(error))

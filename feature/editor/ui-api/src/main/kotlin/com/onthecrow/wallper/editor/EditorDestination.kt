@@ -9,9 +9,12 @@ sealed interface EditorDestination : Destination {
     /**
      * Freshly picked media at [uris], one or several: each becomes a wallpaper. [skipped] more were picked
      * with them that the editor can't open, which it says.
+     *
+     * With [forSeries] they are picked for the series being made on the screen under the editor: they are
+     * wallpapers like any other, but none becomes the active one, and the series takes each as a member.
      */
     @Serializable
-    data class New(val uris: List<String>, val skipped: Int = 0) : EditorDestination {
+    data class New(val uris: List<String>, val skipped: Int = 0, val forSeries: Boolean = false) : EditorDestination {
         constructor(uri: String) : this(listOf(uri))
     }
 

@@ -59,11 +59,10 @@ internal sealed interface WallpapersEvent : Event {
     data object OnNoneOfMineClick : WallpapersEvent
 
     // Internal events
-    /** The grid's rows for [view]; [seriesCandidates] is how many a new series could pick from. */
+    /** The grid's rows for [view]. */
     data class OnWallpapersChanged(
         val entries: List<ListEntry>,
         val view: ListView = ListView(),
-        val seriesCandidates: Int = 0,
     ) : WallpapersEvent {
         val items: List<WallpaperItem> get() = entries.cards()
     }

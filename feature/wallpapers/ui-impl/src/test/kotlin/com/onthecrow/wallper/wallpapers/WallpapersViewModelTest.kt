@@ -421,32 +421,6 @@ class WallpapersViewModelTest {
     }
 
     @Test
-    fun `a series is offered from two wallpapers it could pick, not counting groups`() = runTest(dispatcher) {
-        val video = wallpaper(id = 1, type = MediaType.VIDEO)
-        wallpapers.value = listOf(builtIn(id = 5, isActive = true), video, group(id = 9, video, builtIn(id = 5)))
-        val viewModel = createViewModel()
-        // The black hole and the video.
-        assertTrue(viewModel.state.value.offersSeries)
-
-        // How the list shows them doesn't change what a series can pick.
-        viewModel.onEvent(WallpapersEvent.OnSectionClick(ListSection.COLLECTION))
-        assertTrue(viewModel.state.value.offersSeries)
-
-        wallpapers.value = listOf(video, group(id = 9, video))
-        assertFalse(viewModel.state.value.offersSeries)
-        wallpapers.value += wallpaper(id = 2, type = MediaType.IMAGE)
-        assertTrue(viewModel.state.value.offersSeries)
-    }
-
-    @Test
-    fun `a built-in this device can't draw doesn't count for a series`() = runTest(dispatcher) {
-        builtInsSupported = false
-        wallpapers.value = listOf(builtIn(id = 5), wallpaper(id = 1, type = MediaType.VIDEO))
-
-        assertFalse(createViewModel().state.value.offersSeries)
-    }
-
-    @Test
     fun `settings of a built-in open its settings screen`() = runTest(dispatcher) {
         val viewModel = createViewModel()
 

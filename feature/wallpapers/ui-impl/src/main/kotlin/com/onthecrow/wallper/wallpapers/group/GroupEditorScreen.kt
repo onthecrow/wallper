@@ -3,6 +3,9 @@
 package com.onthecrow.wallper.wallpapers.group
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -92,13 +95,17 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.onthecrow.wallper.core.designsystem.component.NotEnoughSpaceDialog
+import com.onthecrow.wallper.editor.EditorDestination
 import com.onthecrow.wallper.core.designsystem.component.FAB
 import com.onthecrow.wallper.core.model.BuiltInWallpaper
 import com.onthecrow.wallper.core.model.SlideDuration
 import com.onthecrow.wallper.core.model.TransitionEffect
 import com.onthecrow.wallper.wallpapers.model.WallpaperItem
 import com.onthecrow.wallper.wallpapers.ui.R
+import com.onthecrow.wallper.wallpapers.view.AddToSeriesDialog
 import com.onthecrow.wallper.wallpapers.view.CornerEditButton
+import com.onthecrow.wallper.wallpapers.view.KeepAddedDialog
 import com.onthecrow.wallper.wallpapers.view.KindLabel
 import com.onthecrow.wallper.wallpapers.view.WallpaperCard
 import com.onthecrow.wallper.wallpapers.view.WallpaperPicture
@@ -121,14 +128,24 @@ internal fun GroupEditorScreen(
     modifier: Modifier = Modifier,
 ) {
     val saveFailedMessage = stringResource(R.string.group_save_failed)
+    val unsupportedFileMessage = stringResource(R.string.unsupported_file)
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(eventFlow) {
         eventFlow.collect { event ->
-            if (event == GroupEditorEvent.OnSaveFailed) {
-                // Its own coroutine: a snackbar waits until it is gone.
-                launch { snackbarHostState.showSnackbar(saveFailedMessage, duration = SnackbarDuration.Long) }
+            // Its own coroutine: a snackbar waits until it is gone.
+            when (event) {
+                GroupEditorEvent.OnSaveFailed ->
+                    launch { snackbarHostState.showSnackbar(saveFailedMessage, duration = SnackbarDuration.Long) }
+                GroupEditorEvent.OnUnsupportedMediaPicked -> launch { snackbarHostState.showSnackbar(unsupportedFileMessage) }
+                else -> Unit
             }
         }
+    }
+    // One or several: the editor makes a wallpaper of each, and each joins the series.
+    val pickMedia = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(EditorDestination.MAX_MEDIA),
+    ) { uris ->
+        if (uris.isNotEmpty()) onEvent(GroupEditorEvent.OnMediaPicked(uris.map { it.toString() }))
     }
 
     // Out here, not in the arrange step: that leaves the composition while more are picked, and coming back
@@ -136,13 +153,42 @@ internal fun GroupEditorScreen(
     val memberListState = rememberLazyListState()
 
     // Back from adding, or from the transition, goes back to the members; otherwise it leaves, like the arrow.
-    val backCancelsPick = state.step == GroupEditorStep.PICK && state.members.isNotEmpty()
-    val backEvent = when {
-        backCancelsPick -> GroupEditorEvent.OnPickCancel
-        state.step == GroupEditorStep.TRANSITION -> GroupEditorEvent.OnTransitionClose
-        else -> null
+    val backEvent = when (state.step) {
+        GroupEditorStep.PICK -> GroupEditorEvent.OnPickCancel
+        GroupEditorStep.TRANSITION -> GroupEditorEvent.OnTransitionClose
+        GroupEditorStep.ARRANGE -> null
     }
-    BackHandler(enabled = backEvent != null) { backEvent?.let(onEvent) }
+    // With wallpapers made for the series, leaving asks about them first: the system's back too.
+    BackHandler(enabled = backEvent != null || state.added.isNotEmpty()) {
+        onEvent(backEvent ?: GroupEditorEvent.OnCloseClick)
+    }
+
+    if (state.isAddDialogShown) {
+        AddToSeriesDialog(
+            offersExisting = state.pickable.isNotEmpty(),
+            onExistingClick = { onEvent(GroupEditorEvent.OnAddExistingClick) },
+            onGalleryClick = {
+                onEvent(GroupEditorEvent.OnAddFromGalleryClick)
+                pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+            },
+            onDismiss = { onEvent(GroupEditorEvent.OnAddDismiss) },
+        )
+    }
+    if (state.asksAboutAdded) {
+        KeepAddedDialog(
+            count = state.added.size,
+            onDelete = { onEvent(GroupEditorEvent.OnLeaveDeleteClick) },
+            onKeep = { onEvent(GroupEditorEvent.OnLeaveKeepClick) },
+            onDismiss = { onEvent(GroupEditorEvent.OnLeaveDismiss) },
+        )
+    }
+    state.spaceShort?.let { space ->
+        NotEnoughSpaceDialog(
+            neededBytes = space.neededBytes,
+            availableBytes = space.availableBytes,
+            onDismiss = { onEvent(GroupEditorEvent.OnSpaceShortDismiss) },
+        )
+    }
 
     Scaffold(
         modifier = modifier,
@@ -171,24 +217,17 @@ internal fun GroupEditorScreen(
             )
         },
         floatingActionButton = {
-            // Comes up from below once something is ticked, and goes back down when nothing is. Until there
-            // are enough for a series it is greyed out, and says beside it how many more.
+            // Comes up from below once something is ticked, and goes back down when nothing is.
             AnimatedVisibility(
-                visible = state.step == GroupEditorStep.PICK && state.picked.isNotEmpty(),
+                visible = state.step == GroupEditorStep.PICK && state.canConfirmPick,
                 enter = slideInVertically { height -> height * FAB_TRAVEL },
                 exit = slideOutVertically { height -> height * FAB_TRAVEL },
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AnimatedVisibility(visible = !state.canConfirmPick) {
-                        PickMoreHint(missing = GroupEditorState.MIN_MEMBERS - state.picked.size)
-                    }
-                    FAB(
-                        painter = painterResource(R.drawable.ic_check),
-                        contentDescription = stringResource(android.R.string.ok),
-                        enabled = state.canConfirmPick,
-                        onClick = { onEvent(GroupEditorEvent.OnPickConfirm) },
-                    )
-                }
+                FAB(
+                    painter = painterResource(R.drawable.ic_check),
+                    contentDescription = stringResource(android.R.string.ok),
+                    onClick = { onEvent(GroupEditorEvent.OnPickConfirm) },
+                )
             }
         },
     ) { padding ->
@@ -215,27 +254,6 @@ internal fun GroupEditorScreen(
                 GroupEditorStep.TRANSITION -> TransitionStep(state = state, onEvent = onEvent)
             }
         }
-    }
-}
-
-/** How many more to tick, as a snackbar says it: it stands out over the pictures. */
-@Composable
-private fun PickMoreHint(missing: Int) {
-    // While it fades out the count is already enough: it keeps saying the last one, which was one.
-    val shown = missing.coerceAtLeast(1)
-    Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.inverseSurface,
-        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-        shadowElevation = 3.dp,
-        modifier = Modifier.padding(end = 12.dp),
-    ) {
-        Text(
-            text = pluralStringResource(R.plurals.group_pick_more, shown, shown),
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-        )
     }
 }
 

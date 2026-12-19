@@ -6,6 +6,7 @@ import com.onthecrow.wallper.core.model.SlideDuration
 import com.onthecrow.wallper.core.model.SlideTransition
 import com.onthecrow.wallper.core.model.TransitionEffect
 import com.onthecrow.wallper.core.mvi.Event
+import com.onthecrow.wallper.editor.domain.model.StorageSpace
 import com.onthecrow.wallper.wallpapers.model.WallpaperItem
 
 internal sealed interface GroupEditorEvent : Event {
@@ -16,8 +17,22 @@ internal sealed interface GroupEditorEvent : Event {
     data object OnPickConfirm : GroupEditorEvent
     /** Back from adding to an existing set of members: nothing changes. */
     data object OnPickCancel : GroupEditorEvent
-    /** Back to the pick step, the members ticked. */
+    /** «Add wallpaper»: asks where from, every time. */
     data object OnAddClick : GroupEditorEvent
+    data object OnAddDismiss : GroupEditorEvent
+    /** From the wallpapers there are: the pick step, the members ticked. */
+    data object OnAddExistingClick : GroupEditorEvent
+    /** From the gallery: the screen opens the system's picker. */
+    data object OnAddFromGalleryClick : GroupEditorEvent
+    /** Media picked in the gallery: the editor opens with it, and what it saves joins the group. */
+    data class OnMediaPicked(val uris: List<String>) : GroupEditorEvent
+    data object OnSpaceShortDismiss : GroupEditorEvent
+    /** Leaving without saving: the wallpapers made for the group stay as wallpapers of their own. */
+    data object OnLeaveKeepClick : GroupEditorEvent
+    /** Leaving without saving: the wallpapers made for the group go too. */
+    data object OnLeaveDeleteClick : GroupEditorEvent
+    /** Not leaving after all. */
+    data object OnLeaveDismiss : GroupEditorEvent
     data class OnMemberRemove(val id: Int) : GroupEditorEvent
     /** A member's pencil: its editor. */
     data class OnMemberEditClick(val id: Int) : GroupEditorEvent
@@ -33,7 +48,7 @@ internal sealed interface GroupEditorEvent : Event {
     data class OnTransitionEffectPick(val effect: TransitionEffect) : GroupEditorEvent
     data class OnTransitionDurationPick(val durationMs: Long) : GroupEditorEvent
     data object OnSaveClick : GroupEditorEvent
-    /** Leaves without saving. */
+    /** Leaves without saving; with wallpapers made for the group it asks about them first. */
     data object OnCloseClick : GroupEditorEvent
 
     // Internal events
@@ -48,6 +63,13 @@ internal sealed interface GroupEditorEvent : Event {
     data class OnPreviewSlidesLoaded(val slides: List<WallpaperSpec>) : GroupEditorEvent
     data class OnSwipeHintLoaded(val shows: Boolean) : GroupEditorEvent
 
+    /** The editor saved a wallpaper made for this group: a member, at the end. */
+    data class OnWallpaperAdded(val id: Int) : GroupEditorEvent
+    /** The picked media doesn't fit: the editor doesn't open. */
+    data class OnSpaceShort(val space: StorageSpace) : GroupEditorEvent
+
     // One-off effects, handled by the screen
     data object OnSaveFailed : GroupEditorEvent
+    /** None of the picked media can be opened. */
+    data object OnUnsupportedMediaPicked : GroupEditorEvent
 }
