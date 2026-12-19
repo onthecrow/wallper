@@ -1,5 +1,8 @@
 package com.onthecrow.wallper.wallpapers.group
 
+import kotlin.test.assertNull
+import com.onthecrow.wallper.wallpapers.domain.SeriesTintNoticeMemory
+import com.onthecrow.wallper.core.model.Tint
 import com.onthecrow.wallper.editor.domain.CheckStorageSpaceUseCase
 import com.onthecrow.wallper.editor.domain.IsMediaSupportedUseCase
 import com.onthecrow.wallper.editor.domain.SeriesAdditions
@@ -68,6 +71,7 @@ class GroupEditorViewModelTest {
         val slideDuration: SlideDuration,
         val transition: SlideTransition = SlideTransition.NONE,
         val shuffle: Boolean = false,
+        val tint: Tint? = null,
     )
 
     private val dispatcher = UnconfinedTestDispatcher()
@@ -80,6 +84,7 @@ class GroupEditorViewModelTest {
     private val saves = mutableListOf<SaveCall>()
     private var saveError: Exception? = null
     private var backNavigations = 0
+    private var tintNoticeDue = true
     private val deleted = mutableListOf<Int>()
     private val unsupportedUris = mutableSetOf<String>()
     private var freeBytes = Long.MAX_VALUE
@@ -113,9 +118,10 @@ class GroupEditorViewModelTest {
                 slideDuration: SlideDuration,
                 transition: SlideTransition,
                 shuffle: Boolean,
+                tint: Tint?,
             ): Int {
                 saveError?.let { throw it }
-                saves += SaveCall(id, memberIds, slideDuration, transition, shuffle)
+                saves += SaveCall(id, memberIds, slideDuration, transition, shuffle, tint)
                 return id ?: 10
             }
         },
@@ -141,6 +147,10 @@ class GroupEditorViewModelTest {
         },
         builtInPreviews = object : BuiltInPreviews {
             override fun previews(wallpaper: BuiltInWallpaper): Flow<String> = emptyFlow()
+        },
+        seriesTintNoticeMemory = object : SeriesTintNoticeMemory {
+            override suspend fun isDue() = tintNoticeDue
+            override fun dismiss() { tintNoticeDue = false }
         },
         swipeHintMemory = object : SwipeHintMemory {
             override suspend fun isDue() = hintShown < SwipeHintMemory.SHOWS
@@ -414,6 +424,55 @@ class GroupEditorViewModelTest {
         other.onEvent(GroupEditorEvent.OnShuffleClick)
         other.onEvent(GroupEditorEvent.OnSaveClick)
         assertFalse(saves.last().shuffle)
+    }
+
+    @Test
+    fun `a series' tint says first what it does, and is saved with the series`() = runTest(dispatcher) {
+        val viewModel = createViewModel(groupId = 4)
+        viewModel.onEvent(GroupEditorEvent.OnTintClick)
+        assertEquals(GroupEditorStep.TINT, viewModel.state.value.step)
+
+        viewModel.onEvent(GroupEditorEvent.OnTintToggle)
+        assertFalse(viewModel.state.value.tint.isOn)
+        assertTrue(viewModel.state.value.tintNotice)
+
+        viewModel.onEvent(GroupEditorEvent.OnTintNoticeConfirm(dontShowAgain = true))
+        assertTrue(viewModel.state.value.tint.isOn)
+        assertFalse(tintNoticeDue)
+
+        viewModel.onEvent(GroupEditorEvent.OnTintClose)
+        viewModel.onEvent(GroupEditorEvent.OnSaveClick)
+        assertEquals(Tint(0x4D000000), saves.single().tint)
+
+        // Not asked again, here or in the next series.
+        val next = createViewModel(groupId = 4)
+        next.onEvent(GroupEditorEvent.OnTintToggle)
+        assertTrue(next.state.value.tint.isOn)
+    }
+
+    @Test
+    fun `an edited series opens with its tint, and without one saves none`() = runTest(dispatcher) {
+        wallpapers.value = listOf(blackHole, first, second, group.copy(tint = Tint(0x8000FF00.toInt())))
+        val viewModel = createViewModel(groupId = 4)
+
+        assertEquals(Tint(0x8000FF00.toInt()), viewModel.state.value.tint.tint)
+
+        viewModel.onEvent(GroupEditorEvent.OnTintToggle)
+        viewModel.onEvent(GroupEditorEvent.OnSaveClick)
+        assertNull(saves.single().tint)
+    }
+
+    @Test
+    fun `the transition's step plays the members through the series' tint`() = runTest(dispatcher) {
+        tintNoticeDue = false
+        val viewModel = createViewModel(groupId = 4)
+        viewModel.onEvent(GroupEditorEvent.OnTintToggle)
+
+        viewModel.onEvent(GroupEditorEvent.OnTransitionClick)
+
+        val slides = viewModel.state.value.previewSlides.orEmpty()
+        assertEquals(2, slides.size)
+        assertTrue(slides.all { (it as WallpaperSpec.ProcessedVideo).tint == Tint(0x4D000000) })
     }
 
     @Test

@@ -100,6 +100,9 @@ internal data class EditorItem(
     val hasEdits: Boolean
         get() = media != null && (trim != media.initialTrim || isOptimised || tint.tint != media.edited?.tint)
 
+    /** The tint it opened with: none for a new wallpaper, also one still being copied. */
+    val initialTint: TintChoice get() = media?.initialTint ?: TintChoice()
+
     /** Back to the trim, the tint and the choice it opened with. */
     fun reset(): EditorItem =
         copy(trim = media?.initialTrim ?: trim, isOptimised = false, tint = media?.initialTint ?: tint)
@@ -165,7 +168,7 @@ internal sealed interface EditorQuestion {
     /**
      * The tint was switched ([isOn]) or the original / optimised choice made ([isOptimised]) for the media on
      * screen: for the others too? With [overwrites] some of them have a setting of their own that it would
-     * replace.
+     * replace: one the user gave it that the change would alter.
      */
     data class ApplyToAll(val change: SharedChange, val overwrites: Boolean) : EditorQuestion
 

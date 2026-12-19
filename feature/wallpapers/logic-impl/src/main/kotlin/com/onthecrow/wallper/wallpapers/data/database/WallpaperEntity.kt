@@ -54,7 +54,8 @@ internal data class WallpaperEntity(
     /** Set for a group only: how long each of its members shows ([com.onthecrow.wallper.core.model.SlideDuration]); since v6. */
     @ColumnInfo(name = "slide_duration_ms") val slideDurationMs: Long? = null,
     /**
-     * [com.onthecrow.wallper.core.model.Tint.argb] of the user's media, null without a tint; since v7. A
+     * [com.onthecrow.wallper.core.model.Tint.argb] of the user's media, or of a group, whose members show
+     * through it in place of their own; null without a tint; since v7. A
      * processed video exported before v11 has it in its frames already ([tintInFrames]): there it is kept for
      * the thumbnail.
      */

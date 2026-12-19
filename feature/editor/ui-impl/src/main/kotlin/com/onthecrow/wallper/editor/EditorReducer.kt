@@ -68,9 +68,11 @@ internal class EditorReducer @Inject constructor() : Reducer<EditorState, Editor
             EditorEvent.OnTintClick -> state.copy(isTintOpen = !state.isTintOpen && state.media != null)
             EditorEvent.OnTintClose -> state.copy(isTintOpen = false)
             EditorEvent.OnTintToggle -> state.share(SharedChange.TintSwitch(!state.tint.isOn))
-            is EditorEvent.OnTintColorChange -> {
-                val tint = TintChoice(isOn = true, color = event.color)
-                if (state.isTintShared) state.copy(items = state.items.map { it.copy(tint = tint) }) else state.updateCurrent { it.copy(tint = tint) }
+            // Only the colour: the switch says whether the wallpaper has the tint. Shared, the colour goes to all.
+            is EditorEvent.OnTintColorChange -> if (state.isTintShared) {
+                state.copy(items = state.items.map { it.copy(tint = it.tint.copy(color = event.color)) })
+            } else {
+                state.updateCurrent { it.copy(tint = it.tint.copy(color = event.color)) }
             }
             is EditorEvent.OnApplyToAll -> (state.question as? EditorQuestion.ApplyToAll)
                 ?.let { state.apply(it.change, toAll = event.all).copy(question = null) }
@@ -138,9 +140,16 @@ internal class EditorReducer @Inject constructor() : Reducer<EditorState, Editor
         val current = current ?: return this
         val others = items.filter { it.id != current.id && change.concerns(it) }
         if (others.isEmpty()) return apply(change, toAll = false)
+        // «For all» replaces a setting of another media's own: one the user gave it (not what it opened with)
+        // that the change would alter. Where all are set alike they were set together: none is anyone's own.
         val overwrites = when (change) {
-            is SharedChange.TintSwitch -> others.any { it.tint != current.tint }
-            is SharedChange.Optimised -> others.any { it.isOptimised != current.isOptimised }
+            is SharedChange.TintSwitch -> {
+                val target = current.tint.copy(isOn = change.isOn).tint
+                others.any { it.tint.tint != current.tint.tint } &&
+                    others.any { it.tint.tint != target && it.tint.tint != it.initialTint.tint }
+            }
+            is SharedChange.Optimised -> others.any { it.isOptimised != current.isOptimised } &&
+                others.any { it.isOptimised != change.isOptimised && it.isOptimised }
         }
         return copy(question = EditorQuestion.ApplyToAll(change, overwrites))
     }

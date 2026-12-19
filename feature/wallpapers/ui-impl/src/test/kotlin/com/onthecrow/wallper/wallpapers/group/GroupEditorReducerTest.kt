@@ -1,5 +1,7 @@
 package com.onthecrow.wallper.wallpapers.group
 
+import com.onthecrow.wallper.core.model.Tint
+import com.onthecrow.wallper.core.designsystem.component.colorpicker.HsvColor
 import com.onthecrow.wallper.core.model.BuiltInWallpaper
 import com.onthecrow.wallper.core.model.SlideDuration
 import com.onthecrow.wallper.core.model.SlideTransition
@@ -248,5 +250,70 @@ class GroupEditorReducerTest {
         val saving = reducer.reduce(state, GroupEditorEvent.OnSaveClick)
 
         assertEquals(SlideTransition(TransitionEffect.LUMA, 800), saving.save?.transition)
+    }
+
+    @Test
+    fun `the tint's step opens from the members and closes back to them`() = runTest {
+        val open = reducer.reduce(listed, GroupEditorEvent.OnTintClick)
+        assertEquals(GroupEditorStep.TINT, open.step)
+        assertFalse(open.stepGoesBack)
+
+        val closed = reducer.reduce(open, GroupEditorEvent.OnTintClose)
+        assertEquals(GroupEditorStep.ARRANGE, closed.step)
+        assertTrue(closed.stepGoesBack)
+        assertSame(listed, reducer.reduce(listed, GroupEditorEvent.OnTintClose))
+    }
+
+    @Test
+    fun `the tint switches on and off, keeping its colour, and the picker only colours it`() = runTest {
+        val green = HsvColor(hue = 120f, saturation = 1f, value = 1f, alpha = 0.5f)
+
+        val on = reducer.reduce(listed, GroupEditorEvent.OnTintToggle)
+        assertEquals(GroupTint(isOn = true), on.tint)
+        assertEquals(Tint(0x4D000000), on.tint.tint)
+
+        val coloured = reducer.reduce(on, GroupEditorEvent.OnTintColorChange(green))
+        val off = reducer.reduce(coloured, GroupEditorEvent.OnTintToggle)
+        assertNull(off.tint.tint)
+        assertEquals(green, reducer.reduce(off, GroupEditorEvent.OnTintToggle).tint.color)
+
+        // A colour picked while it is off is kept for when it is switched on.
+        assertEquals(GroupTint(isOn = false, color = green), reducer.reduce(listed, GroupEditorEvent.OnTintColorChange(green)).tint)
+    }
+
+    @Test
+    fun `while the notice is due the tint waits for its OK, and the picker never asks`() = runTest {
+        val green = HsvColor(hue = 120f, saturation = 1f, value = 1f, alpha = 0.5f)
+        val due = reducer.reduce(listed, GroupEditorEvent.OnTintNoticeLoaded(isDue = true))
+
+        val coloured = reducer.reduce(due, GroupEditorEvent.OnTintColorChange(green))
+        assertFalse(coloured.tintNotice)
+        assertFalse(coloured.tint.isOn)
+
+        val asked = reducer.reduce(coloured, GroupEditorEvent.OnTintToggle)
+        assertTrue(asked.tintNotice)
+        assertFalse(asked.tint.isOn)
+
+        val dismissed = reducer.reduce(asked, GroupEditorEvent.OnTintNoticeDismiss)
+        assertFalse(dismissed.tint.isOn)
+        assertFalse(dismissed.tintNotice)
+
+        val confirmed = reducer.reduce(asked, GroupEditorEvent.OnTintNoticeConfirm(dontShowAgain = false))
+        assertEquals(GroupTint(isOn = true, color = green), confirmed.tint)
+        // Shown again the next time, unless the user said not to.
+        assertTrue(confirmed.isTintNoticeDue)
+        assertFalse(reducer.reduce(asked, GroupEditorEvent.OnTintNoticeConfirm(dontShowAgain = true)).isTintNoticeDue)
+
+        // Switching off never asks.
+        assertFalse(reducer.reduce(confirmed, GroupEditorEvent.OnTintToggle).tintNotice)
+    }
+
+    @Test
+    fun `the save takes the tint along, and none while it is off`() = runTest {
+        val arranged = listed.copy(members = listOf(1, 2))
+
+        val tinted = reducer.reduce(arranged, GroupEditorEvent.OnTintToggle)
+        assertEquals(Tint(0x4D000000), reducer.reduce(tinted, GroupEditorEvent.OnSaveClick).save?.tint)
+        assertNull(reducer.reduce(arranged, GroupEditorEvent.OnSaveClick).save?.tint)
     }
 }

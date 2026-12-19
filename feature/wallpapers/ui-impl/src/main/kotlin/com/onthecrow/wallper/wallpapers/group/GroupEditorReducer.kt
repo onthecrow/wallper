@@ -21,6 +21,7 @@ internal class GroupEditorReducer @Inject constructor() : Reducer<GroupEditorSta
                 slideDuration = event.slideDuration,
                 transition = event.transition,
                 shuffle = event.shuffle,
+                tint = GroupTint.of(event.tint),
                 isLoaded = true,
             )
             is GroupEditorEvent.OnTransitionsOffered -> if (!event.offered && state.step == GroupEditorStep.TRANSITION) {
@@ -80,8 +81,36 @@ internal class GroupEditorReducer @Inject constructor() : Reducer<GroupEditorSta
             is GroupEditorEvent.OnMembersReorder -> state.copy(members = event.memberIds)
             is GroupEditorEvent.OnDurationPick -> state.copy(slideDuration = event.duration)
             GroupEditorEvent.OnShuffleClick -> state.copy(shuffle = !state.shuffle)
+            GroupEditorEvent.OnTintClick -> if (state.step == GroupEditorStep.ARRANGE) {
+                state.copy(step = GroupEditorStep.TINT, stepGoesBack = false)
+            } else {
+                state
+            }
+            GroupEditorEvent.OnTintClose -> if (state.step == GroupEditorStep.TINT) {
+                state.copy(step = GroupEditorStep.ARRANGE, stepGoesBack = true, tintNotice = false)
+            } else {
+                state
+            }
+            GroupEditorEvent.OnTintToggle -> if (state.tint.isOn) {
+                state.copy(tint = state.tint.copy(isOn = false))
+            } else {
+                state.switchTintOn()
+            }
+            // Only the colour: the switch says whether the series has the tint.
+            is GroupEditorEvent.OnTintColorChange -> state.copy(tint = state.tint.copy(color = event.color))
+            is GroupEditorEvent.OnTintNoticeConfirm -> if (state.tintNotice) {
+                state.copy(
+                    tint = state.tint.copy(isOn = true),
+                    tintNotice = false,
+                    isTintNoticeDue = state.isTintNoticeDue && !event.dontShowAgain,
+                )
+            } else {
+                state
+            }
+            GroupEditorEvent.OnTintNoticeDismiss -> state.copy(tintNotice = false)
+            is GroupEditorEvent.OnTintNoticeLoaded -> state.copy(isTintNoticeDue = event.isDue)
             GroupEditorEvent.OnSaveClick -> if (state.canSave) {
-                state.copy(save = GroupSaveRequest(state.memberItems.map { it.id }, state.slideDuration, state.transition, state.shuffle))
+                state.copy(save = GroupSaveRequest(state.memberItems.map { it.id }, state.slideDuration, state.transition, state.shuffle, state.tint.tint))
             } else {
                 state
             }
@@ -91,6 +120,10 @@ internal class GroupEditorReducer @Inject constructor() : Reducer<GroupEditorSta
             is GroupEditorEvent.OnMemberEditClick,
             is GroupEditorEvent.OnMemberSettingsClick -> state
         }
+
+    /** The series' tint on; first the notice of what it does, while that is due. */
+    private fun GroupEditorState.switchTintOn(): GroupEditorState =
+        if (isTintNoticeDue) copy(tintNotice = true) else copy(tint = tint.copy(isOn = true))
 
     /** Members keep their order; the newly picked ones follow, in the list's order. Then back to the members. */
     private fun GroupEditorState.confirmPick(): GroupEditorState {

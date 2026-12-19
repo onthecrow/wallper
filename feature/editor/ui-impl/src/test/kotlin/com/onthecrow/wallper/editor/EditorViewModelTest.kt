@@ -342,6 +342,7 @@ class EditorViewModelTest {
     @Test
     fun `the picked tint is saved with the wallpaper`() = runTest(dispatcher) {
         val viewModel = createViewModel()
+        viewModel.onEvent(EditorEvent.OnTintToggle)
         viewModel.onEvent(EditorEvent.OnTintColorChange(HsvColor(hue = 120f, saturation = 1f, value = 1f, alpha = 128 / 255f)))
 
         viewModel.onEvent(EditorEvent.OnSaveClick(framings))

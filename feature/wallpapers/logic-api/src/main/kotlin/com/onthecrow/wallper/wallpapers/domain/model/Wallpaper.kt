@@ -83,6 +83,11 @@ sealed interface Wallpaper {
         override val isActive: Boolean,
         val transition: SlideTransition = SlideTransition.NONE,
         val shuffle: Boolean = false,
+        /**
+         * The series' own tint: while it has one, every member shows through it in place of the member's own,
+         * which the member keeps on its own. Built-ins aren't tinted.
+         */
+        val tint: Tint? = null,
     ) : Wallpaper {
         companion object {
             /** A series of one wallpaper would be that wallpaper. */
