@@ -14,6 +14,10 @@ data class PreparedMedia(
     val mediaInfo: MediaInfo,
     /** Null for picked media, which becomes a new wallpaper. */
     val edited: EditedWallpaper? = null,
+    /** Where its scratch files are; picked media only. */
+    val slot: Int = 0,
+    /** A picture of it for a list: a video's first frame, a picture itself. Null where none could be made. */
+    val thumbnailPath: String? = null,
 )
 
 /**

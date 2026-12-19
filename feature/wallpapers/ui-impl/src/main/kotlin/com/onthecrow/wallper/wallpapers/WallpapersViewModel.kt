@@ -8,6 +8,7 @@ import com.onthecrow.wallper.core.model.BuiltInWallpaper
 import com.onthecrow.wallper.core.mvi.BaseViewModel
 import com.onthecrow.wallper.core.navigation.Navigator
 import com.onthecrow.wallper.editor.EditorDestination
+import com.onthecrow.wallper.editor.domain.CheckStorageSpaceUseCase
 import com.onthecrow.wallper.editor.domain.IsMediaSupportedUseCase
 import com.onthecrow.wallper.settings.SettingsDestination
 import com.onthecrow.wallper.settings.domain.AppSettingsSource
@@ -61,6 +62,7 @@ internal class WallpapersViewModel @Inject constructor(
     private val activateWallpaperUseCase: ActivateWallpaperUseCase,
     private val deleteWallpaperUseCase: DeleteWallpaperUseCase,
     private val isMediaSupportedUseCase: IsMediaSupportedUseCase,
+    private val checkStorageSpaceUseCase: CheckStorageSpaceUseCase,
     private val liveWallpaperController: LiveWallpaperController,
     private val builtInPreviews: BuiltInPreviews,
     private val makeSeriesPictureUseCase: MakeSeriesPictureUseCase,
@@ -99,7 +101,7 @@ internal class WallpapersViewModel @Inject constructor(
                     download(event.wallpaper, event.screenAspectRatio)
                 }
                 is WallpapersEvent.OnStopDownloadConfirm -> cancelCatalogDownloadUseCase(event.catalogId)
-                is WallpapersEvent.OnMediaPicked -> openEditor(event.uri)
+                is WallpapersEvent.OnMediaPicked -> openEditor(event.uris)
                 WallpapersEvent.OnSettingsClick -> navigator.navigate(SettingsDestination)
                 WallpapersEvent.OnResume -> wallpaperChecks.tryEmit(Unit)
                 is WallpapersEvent.OnSectionClick -> appSettings.update { settings ->
@@ -194,12 +196,22 @@ internal class WallpapersViewModel @Inject constructor(
         }
     }
 
-    private fun openEditor(uri: String) {
+    /**
+     * The editor with the picked media it can open, if the phone has room for it: it keeps a copy of each. It
+     * says itself how many it couldn't; with none it could, the list says so.
+     */
+    private fun openEditor(uris: List<String>) {
         viewModelScope.launch(dispatchersProvider.io) {
-            if (isMediaSupportedUseCase(uri)) {
-                navigator.navigate(EditorDestination.New(uri))
-            } else {
+            val supported = uris.filter { isMediaSupportedUseCase(it) }
+            if (supported.isEmpty()) {
                 onEvent(WallpapersEvent.OnUnsupportedMediaPicked)
+                return@launch
+            }
+            val space = checkStorageSpaceUseCase(supported)
+            if (space.isEnough) {
+                navigator.navigate(EditorDestination.New(supported, skipped = uris.size - supported.size))
+            } else {
+                onEvent(WallpapersEvent.OnSpaceShort(space))
             }
         }
     }

@@ -1,6 +1,7 @@
 package com.onthecrow.wallper.wallpapers
 
 import com.onthecrow.wallper.core.model.BuiltInWallpaper
+import com.onthecrow.wallper.editor.domain.model.StorageSpace
 import com.onthecrow.wallper.core.mvi.Event
 import com.onthecrow.wallper.wallpapers.domain.model.CatalogDownloadError
 import com.onthecrow.wallper.wallpapers.domain.model.CatalogWallpaper
@@ -29,7 +30,9 @@ internal sealed interface WallpapersEvent : Event {
     data class OnDeleteConfirm(val id: Int) : WallpapersEvent
     data object OnDeleteDismiss : WallpapersEvent
     data class OnBuiltInSettingsClick(val wallpaper: BuiltInWallpaper) : WallpapersEvent
-    data class OnMediaPicked(val uri: String) : WallpapersEvent
+    /** One media or several from the gallery: the editor opens with those it can. */
+    data class OnMediaPicked(val uris: List<String>) : WallpapersEvent
+    data object OnSpaceShortDismiss : WallpapersEvent
     data object OnSettingsClick : WallpapersEvent
     /**
      * A catalog video not here yet: asks whether to stop its download, or downloads it (asking first unless
@@ -71,6 +74,9 @@ internal sealed interface WallpapersEvent : Event {
     data class OnWallpaperChecked(val isSet: Boolean) : WallpapersEvent
     /** The video asks before it downloads. */
     data class OnDownloadNoticeDue(val wallpaper: CatalogWallpaper) : WallpapersEvent
+
+    /** The picked media needs more room than the phone has: the editor doesn't open. */
+    data class OnSpaceShort(val space: StorageSpace) : WallpapersEvent
 
     // One-off effects, handled by the screen
     data object OnUnsupportedMediaPicked : WallpapersEvent

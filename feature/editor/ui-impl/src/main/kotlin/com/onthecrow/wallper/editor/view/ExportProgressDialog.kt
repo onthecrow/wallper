@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import com.onthecrow.wallper.editor.ExportStep
 import com.onthecrow.wallper.editor.domain.model.ExportOutput
 import com.onthecrow.wallper.editor.domain.model.ExportStatus
 import com.onthecrow.wallper.editor.ui.R
@@ -30,11 +31,11 @@ import kotlin.math.roundToLong
 
 /**
  * An optimised video being made: what it will be ([ExportOutput]: size, length, codec), how far it is and about
- * how long it still takes. Only Cancel closes it: a stray back swipe or tap beside it would throw a long export
+ * how long it still takes; with [step], which of several. Only Cancel closes it: a stray back swipe or tap beside it would throw a long export
  * away.
  */
 @Composable
-internal fun ExportProgressDialog(status: ExportStatus.InProgress, onCancel: () -> Unit) {
+internal fun ExportProgressDialog(status: ExportStatus.InProgress, onCancel: () -> Unit, step: ExportStep? = null) {
     // Transformer's percent comes twice a second: the bar fills in between.
     val progress by animateFloatAsState(
         targetValue = status.progress / 100f,
@@ -52,6 +53,15 @@ internal fun ExportProgressDialog(status: ExportStatus.InProgress, onCancel: () 
         title = { Text(text = stringResource(R.string.editor_export_title)) },
         text = {
             Column {
+                // Which of the save's videos this is, where it has several to optimise.
+                step?.let {
+                    Text(
+                        text = stringResource(R.string.editor_export_step, it.index, it.total),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
                 status.output?.let { output ->
                     Text(text = output.summary(), style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(20.dp))

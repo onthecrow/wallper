@@ -15,7 +15,9 @@ import com.onthecrow.wallper.core.model.WallpaperPicker
 import com.onthecrow.wallper.core.navigation.Destination
 import com.onthecrow.wallper.core.navigation.Navigator
 import com.onthecrow.wallper.editor.EditorDestination
+import com.onthecrow.wallper.editor.domain.CheckStorageSpaceUseCase
 import com.onthecrow.wallper.editor.domain.IsMediaSupportedUseCase
+import com.onthecrow.wallper.editor.domain.model.StorageSpace
 import com.onthecrow.wallper.settings.SettingsDestination
 import com.onthecrow.wallper.settings.domain.AppSettings
 import com.onthecrow.wallper.settings.domain.AppSettingsSource
@@ -70,6 +72,8 @@ class WallpapersViewModelTest {
     private val previews = FakeBuiltInPreviews()
     private val seriesPictures = FakeSeriesPictures()
     private var mediaSupported = true
+    private val unsupportedUris = mutableSetOf<String>()
+    private var freeBytes = Long.MAX_VALUE
     private var builtInsSupported = true
     private val appSettings = MutableStateFlow(AppSettings())
     private var wallpaperSet = false
@@ -127,7 +131,10 @@ class WallpapersViewModelTest {
             override suspend fun invoke(id: Int) { deleted += id }
         },
         isMediaSupportedUseCase = object : IsMediaSupportedUseCase {
-            override suspend fun invoke(uri: String) = mediaSupported
+            override suspend fun invoke(uri: String) = mediaSupported && uri !in unsupportedUris
+        },
+        checkStorageSpaceUseCase = object : CheckStorageSpaceUseCase {
+            override suspend fun invoke(uris: List<String>) = StorageSpace(neededBytes = 100L * uris.size, availableBytes = freeBytes)
         },
         liveWallpaperController = object : LiveWallpaperController {
             override fun wallpaperPickers(): List<WallpaperPicker> = error("not used in these tests")
@@ -461,9 +468,36 @@ class WallpapersViewModelTest {
     fun `supported media opens the editor`() = runTest(dispatcher) {
         val viewModel = createViewModel()
 
-        viewModel.onEvent(WallpapersEvent.OnMediaPicked("content://video"))
+        viewModel.onEvent(WallpapersEvent.OnMediaPicked(listOf("content://video")))
 
         assertEquals(listOf<Destination>(EditorDestination.New("content://video")), navigator.destinations)
+    }
+
+    @Test
+    fun `several picked together open one editor, without those it can't open`() = runTest(dispatcher) {
+        unsupportedUris += "content://text"
+        val viewModel = createViewModel()
+
+        viewModel.onEvent(WallpapersEvent.OnMediaPicked(listOf("content://a", "content://text", "content://b")))
+
+        assertEquals(
+            listOf<Destination>(EditorDestination.New(listOf("content://a", "content://b"), skipped = 1)),
+            navigator.destinations,
+        )
+    }
+
+    @Test
+    fun `media the phone has no room for doesn't open the editor`() = runTest(dispatcher) {
+        freeBytes = 150
+        val viewModel = createViewModel()
+
+        viewModel.onEvent(WallpapersEvent.OnMediaPicked(listOf("content://a", "content://b")))
+
+        assertTrue(navigator.destinations.isEmpty())
+        assertEquals(StorageSpace(neededBytes = 200, availableBytes = 150), viewModel.state.value.spaceShort)
+
+        viewModel.onEvent(WallpapersEvent.OnSpaceShortDismiss)
+        assertEquals(null, viewModel.state.value.spaceShort)
     }
 
     @Test
@@ -473,7 +507,7 @@ class WallpapersViewModelTest {
         val events = mutableListOf<WallpapersEvent>()
         backgroundScope.launch { viewModel.eventFlow.toList(events) }
 
-        viewModel.onEvent(WallpapersEvent.OnMediaPicked("content://file"))
+        viewModel.onEvent(WallpapersEvent.OnMediaPicked(listOf("content://file")))
 
         assertTrue(navigator.destinations.isEmpty())
         assertTrue(WallpapersEvent.OnUnsupportedMediaPicked in events)

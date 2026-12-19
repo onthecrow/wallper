@@ -1,6 +1,8 @@
 package com.onthecrow.wallper.core.storage
 
 import android.content.Context
+import android.os.Build
+import android.os.storage.StorageManager
 import androidx.core.net.toUri
 import dagger.hilt.android.qualifiers.ApplicationContext
 import timber.log.Timber
@@ -21,37 +23,34 @@ internal class MediaStorageImpl @Inject constructor(
     private val thumbnailsDir = File(deviceProtectedContext.filesDir, "thumbnails")
     private val originalsDir = deviceProtectedContext.filesDir
 
-    override val tempMediaFile = File(tempDir, "media")
-    override val tempThumbnailFile = File(tempDir, "thumbnail")
-    override val tempProcessedFile = File(tempDir, "processed.mp4")
+    override fun scratch(slot: Int): EditorScratch {
+        val dir = File(tempDir, slot.toString())
+        return EditorScratch(media = File(dir, "media"), thumbnail = File(dir, "thumbnail"), processed = File(dir, "processed.mp4"))
+    }
 
-    override fun copyToTemp(uri: String): String? = runCatching {
-        tempDir.mkdirs()
+    override fun copyToTemp(uri: String, slot: Int): String? = runCatching {
+        val target = scratch(slot).media
+        target.parentFile?.mkdirs()
         checkNotNull(context.contentResolver.openInputStream(uri.toUri())) { "Can't open $uri" }.use { input ->
-            tempMediaFile.outputStream().use { output -> input.copyTo(output) }
+            target.outputStream().use { output -> input.copyTo(output) }
         }
-        tempMediaFile.absolutePath
+        target.absolutePath
     }.onFailure(Timber::e).getOrNull()
 
-    override fun persistTempMedia(): String =
-        tempMediaFile.copyTo(File(originalsDir, randomName()), overwrite = true).absolutePath
+    override fun persistTempMedia(slot: Int): String =
+        scratch(slot).media.moveTo(File(originalsDir, randomName())).absolutePath
             .also { Timber.d("Tmp file saved: $it") }
 
-    override fun persistTempProcessed(): String =
-        tempProcessedFile.copyTo(File(originalsDir, "${randomName()}.mp4"), overwrite = true).absolutePath
+    override fun persistTempProcessed(slot: Int): String =
+        scratch(slot).processed.moveTo(File(originalsDir, "${randomName()}.mp4")).absolutePath
 
-    override fun persistTempThumbnail(): String? = runCatching {
+    override fun persistTempThumbnail(slot: Int): String? = runCatching {
         thumbnailsDir.mkdirs()
-        tempThumbnailFile.copyTo(File(thumbnailsDir, randomName()), overwrite = true).absolutePath
+        scratch(slot).thumbnail.copyTo(File(thumbnailsDir, randomName()), overwrite = true).absolutePath
     }.onFailure(Timber::e).getOrNull()
 
     override fun persistMedia(file: File): String {
-        val target = File(originalsDir, "${randomName()}.mp4")
-        if (!file.renameTo(target)) {
-            file.copyTo(target, overwrite = true)
-            file.delete()
-        }
-        return target.absolutePath
+        return file.moveTo(File(originalsDir, "${randomName()}.mp4")).absolutePath
     }
 
     override fun persistThumbnail(path: String): String {
@@ -63,6 +62,26 @@ internal class MediaStorageImpl @Inject constructor(
         if (!tempDir.deleteRecursively()) Timber.e("Can't delete all of $tempDir")
     }
 
+    override fun clearTemp(slot: Int) {
+        val dir = File(tempDir, slot.toString())
+        if (dir.exists() && !dir.deleteRecursively()) Timber.e("Can't delete all of $dir")
+    }
+
+    override fun sizeOfContent(uri: String): Long = runCatching {
+        context.contentResolver.openAssetFileDescriptor(uri.toUri(), "r")?.use { it.length }?.coerceAtLeast(0) ?: 0L
+    }.getOrDefault(0L)
+
+    override fun availableBytes(): Long {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            // What the system would free for the app too (other apps' caches), not only what is free now.
+            runCatching {
+                val storage = context.getSystemService(StorageManager::class.java)
+                return storage.getAllocatableBytes(storage.getUuidForPath(originalsDir))
+            }.onFailure(Timber::w)
+        }
+        return originalsDir.usableSpace
+    }
+
     override fun delete(path: String) {
         runCatching {
             File(path).run { if (exists()) delete() }
@@ -70,6 +89,15 @@ internal class MediaStorageImpl @Inject constructor(
     }
 
     override fun sizeOf(path: String): Long = File(path).length()
+
+    /** A rename where it can be one; otherwise a copy, and the source goes. */
+    private fun File.moveTo(target: File): File {
+        if (!renameTo(target)) {
+            copyTo(target, overwrite = true)
+            delete()
+        }
+        return target
+    }
 
     private fun randomName() = UUID.randomUUID().toString()
 }

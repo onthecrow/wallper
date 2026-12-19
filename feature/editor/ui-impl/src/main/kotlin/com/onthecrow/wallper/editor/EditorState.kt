@@ -4,43 +4,105 @@ import com.onthecrow.wallper.core.designsystem.component.colorpicker.HsvColor
 import com.onthecrow.wallper.core.designsystem.component.trimbar.TrimBarDefaults.MIN_DURATION_MS
 import com.onthecrow.wallper.core.model.ClipRange
 import com.onthecrow.wallper.core.model.Framing
+import com.onthecrow.wallper.core.model.MediaType
 import com.onthecrow.wallper.core.model.Tint
 import com.onthecrow.wallper.core.mvi.State
 import com.onthecrow.wallper.editor.domain.model.ExportStatus
 import com.onthecrow.wallper.editor.domain.model.PreparedMedia
+import com.onthecrow.wallper.editor.domain.model.StorageSpace
+import com.onthecrow.wallper.editor.domain.model.WallpaperDraft
 
+/**
+ * The editor of one media or of several picked together ([items]), each with its own trim, tint and
+ * original / optimised choice; it shows one of them at a time ([currentId]), and saves them all together.
+ * Their crops live in the screen's composition; the save brings them.
+ */
 internal data class EditorState(
-    /** A new wallpaper, not one being edited: what the bar says. */
+    /** New wallpapers, not one being edited: what the bar says. */
     val isNew: Boolean = true,
-    /** Null until the picked file is copied and inspected, or the saved wallpaper is read. */
-    val media: PreparedMedia? = null,
-    /** The part of the video the wallpaper keeps: all of it once it is prepared, `0..0` if its length is unknown. */
-    val trim: ClipRange = ClipRange(startMs = 0, endMs = 0),
+    /** The media being edited, in the order they were picked. */
+    val items: List<EditorItem> = emptyList(),
+    /** The [EditorItem.id] of the one on screen. */
+    val currentId: Int = 0,
     /**
      * Whether the user wants the preview to play: not until they press play, and not after the kept part
      * has played to its end. Dragging the trim bar pauses it without changing this.
      */
     val isPlaying: Boolean = false,
+    /** Whether the explanation of original and optimised was ever shown, in this editor or an earlier one. */
+    val isProcessingInfoSeen: Boolean = false,
+    /** The explanation on screen, null when it isn't. */
+    val processingInfo: ProcessingInfo? = null,
+    /** The tint's picker and switch are on screen, in place of the trim bar and the save row. */
+    val isTintOpen: Boolean = false,
+    /**
+     * The user gave every media the same tint («for all»): from then on a change of its colour goes to all of
+     * them, until a tint is switched for one media alone.
+     */
+    val isTintShared: Boolean = false,
+    /** The list of the media is on screen, beside the editor moved aside. */
+    val isListOpen: Boolean = false,
+    /** What the editor asks before it goes on, null when nothing. */
+    val question: EditorQuestion? = null,
+    /** The save under way, from its start until it fails; the editor closes once it succeeds. */
+    val save: SaveRequest? = null,
+    /** The export of the save under way, or why the media can't be edited or the save went wrong. */
+    val exportStatus: ExportStatus? = null,
+    /** Which of the save's exports [exportStatus] is, where there are several. */
+    val exportStep: ExportStep? = null,
+    /** Nothing here can be edited: the editor closes once its error is read. */
+    val isBroken: Boolean = false,
+    /** How many media were left out because they couldn't be opened or played; the screen says each time it grows. */
+    val skipped: Int = 0,
+    /** The editor is done, saved or left: the ViewModel closes it. */
+    val isClosed: Boolean = false,
+) : State {
+
+    /** The media on screen. */
+    val current: EditorItem? get() = items.firstOrNull { it.id == currentId }
+
+    /** Several media at once: they have a list, and the editor asks before a change or a way out that concerns all. */
+    val isBatch: Boolean get() = items.size > 1
+
+    /** Null until the current media is copied and inspected, or the saved wallpaper is read. */
+    val media: PreparedMedia? get() = current?.media
+    val trim: ClipRange get() = current?.trim ?: ClipRange(startMs = 0, endMs = 0)
+    val isOptimised: Boolean get() = current?.isOptimised ?: false
+    val tint: TintChoice get() = current?.tint ?: TintChoice()
+
+    /** Whether the current media's trim, tint or original / optimised choice differs from what it opened with. */
+    val hasEdits: Boolean get() = current?.hasEdits ?: false
+
+    /** Every media is ready: until then there is nothing whole to save. */
+    val canSave: Boolean get() = items.isNotEmpty() && items.all { it.media != null } && save == null
+}
+
+/**
+ * One media in the editor. [id] is also its scratch slot.
+ */
+internal data class EditorItem(
+    val id: Int,
+    /** Null until the picked file is copied and inspected, or the saved wallpaper is read. */
+    val media: PreparedMedia? = null,
+    /** The part of the video the wallpaper keeps: all of it once it is prepared, `0..0` if its length is unknown. */
+    val trim: ClipRange = ClipRange(startMs = 0, endMs = 0),
     /**
      * Optimised: only a cropped and trimmed export of the video is kept, which can't be edited again.
      * Original, the default: the video is kept as it is and cropped while it plays.
      */
     val isOptimised: Boolean = false,
-    /** Whether the explanation of original and optimised was ever shown, in this editor or an earlier one. */
-    val isProcessingInfoSeen: Boolean = false,
-    /** The explanation on screen, null when it isn't. */
-    val processingInfo: ProcessingInfo? = null,
     /** The colour the wallpaper is seen through, and whether it is. */
     val tint: TintChoice = TintChoice(),
-    /** The tint's picker and switch are on screen, in place of the trim bar and the save row. */
-    val isTintOpen: Boolean = false,
-    /** The save under way, from its start until it fails; the editor closes once it succeeds. */
-    val save: SaveRequest? = null,
-    val exportStatus: ExportStatus? = null,
-) : State {
+) {
+    val isVideo: Boolean get() = media?.type == MediaType.VIDEO
+
     /** Whether the trim, the tint or the original / optimised choice differs from what the editor opened with. */
     val hasEdits: Boolean
         get() = media != null && (trim != media.initialTrim || isOptimised || tint.tint != media.edited?.tint)
+
+    /** Back to the trim, the tint and the choice it opened with. */
+    fun reset(): EditorItem =
+        copy(trim = media?.initialTrim ?: trim, isOptimised = false, tint = media?.initialTint ?: tint)
 }
 
 /**
@@ -98,10 +160,47 @@ private val ClipRange.isLongEnough get() = endMs - startMs >= MIN_DURATION_MS
  */
 internal data class ProcessingInfo(val optimisesOnConfirm: Boolean = false)
 
+/** What the editor of several media asks before it goes on. One at a time. */
+internal sealed interface EditorQuestion {
+    /**
+     * The tint was switched ([isOn]) or the original / optimised choice made ([isOptimised]) for the media on
+     * screen: for the others too? With [overwrites] some of them have a setting of their own that it would
+     * replace.
+     */
+    data class ApplyToAll(val change: SharedChange, val overwrites: Boolean) : EditorQuestion
+
+    /** Undo the changes of the media on screen, or of all? */
+    data object Reset : EditorQuestion
+
+    /** Leave without saving any of them? */
+    data object Discard : EditorQuestion
+
+    /** Save them all, with the crops the screen gave? */
+    data class Save(val framings: Map<Int, Framing>) : EditorQuestion
+
+    /** Media [id] couldn't be exported or saved: leave it out, try again or stop? */
+    data class SaveFailed(val id: Int, val error: Throwable) : EditorQuestion
+
+    /** The media picked to add needs more room than the phone has. */
+    data class NoSpace(val space: StorageSpace) : EditorQuestion
+}
+
+/** A setting that can go to every media at once. */
+internal sealed interface SharedChange {
+    data class TintSwitch(val isOn: Boolean) : SharedChange
+    data class Optimised(val isOptimised: Boolean) : SharedChange
+}
+
+/** The [index]th of [total] exports of a save, from 1. */
+internal data class ExportStep(val index: Int, val total: Int)
+
+/**
+ * A save of [drafts]. [exported] are those whose exports are made already: a save that is tried again after a
+ * failure keeps them.
+ */
 internal data class SaveRequest(
-    val media: PreparedMedia,
-    val framing: Framing,
-    val trim: ClipRange,
-    val isOptimised: Boolean,
-    val tint: Tint?,
+    val drafts: List<WallpaperDraft>,
+    val exported: Set<Int> = emptySet(),
+    /** Counts the tries, so that the same drafts tried again are a new request. */
+    val attempt: Int = 0,
 )

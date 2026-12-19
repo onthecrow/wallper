@@ -7,6 +7,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
+import com.onthecrow.wallper.core.designsystem.component.NotEnoughSpaceDialog
+import com.onthecrow.wallper.editor.EditorDestination
 import com.onthecrow.wallper.core.designsystem.component.phoneframe.rememberScreenAspectRatio
 import com.onthecrow.wallper.wallpapers.domain.model.CatalogDownloadError
 import com.onthecrow.wallper.wallpapers.view.DownloadNoticeDialog
@@ -92,8 +94,11 @@ internal fun WallpapersScreen(
     val screenAspectRatio = rememberScreenAspectRatio()
     // A download shows in a notification while the app is away: asked for when one starts, never again once denied.
     val askForNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        uri?.let { onEvent(WallpapersEvent.OnMediaPicked(it.toString())) }
+    // One or several: each becomes a wallpaper, edited together.
+    val pickMedia = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(EditorDestination.MAX_MEDIA),
+    ) { uris ->
+        if (uris.isNotEmpty()) onEvent(WallpapersEvent.OnMediaPicked(uris.map { it.toString() }))
     }
 
     // Back from the system wallpaper picker or from anywhere else the wallpaper could have changed.
@@ -269,6 +274,14 @@ internal fun WallpapersScreen(
         StopDownloadDialog(
             onStop = { onEvent(WallpapersEvent.OnStopDownloadConfirm(catalogId)) },
             onDismiss = { onEvent(WallpapersEvent.OnStopDownloadDismiss) },
+        )
+    }
+
+    state.spaceShort?.let { space ->
+        NotEnoughSpaceDialog(
+            neededBytes = space.neededBytes,
+            availableBytes = space.availableBytes,
+            onDismiss = { onEvent(WallpapersEvent.OnSpaceShortDismiss) },
         )
     }
 

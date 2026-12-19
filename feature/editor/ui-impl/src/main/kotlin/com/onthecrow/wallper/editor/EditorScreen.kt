@@ -3,6 +3,24 @@
 package com.onthecrow.wallper.editor
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import com.onthecrow.wallper.core.designsystem.component.NotEnoughSpaceDialog
+import com.onthecrow.wallper.editor.crop.FramingStates
+import com.onthecrow.wallper.editor.crop.rememberFramingStates
+import com.onthecrow.wallper.editor.view.ApplyToAllDialog
+import com.onthecrow.wallper.editor.view.DiscardDialog
+import com.onthecrow.wallper.editor.view.MediaList
+import com.onthecrow.wallper.editor.view.MediaListHost
+import com.onthecrow.wallper.editor.view.MediaListItem
+import com.onthecrow.wallper.editor.view.ResetDialog
+import com.onthecrow.wallper.editor.view.SaveAllDialog
+import com.onthecrow.wallper.editor.view.SaveFailedDialog
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -77,7 +95,6 @@ import com.onthecrow.wallper.core.model.MediaType
 import com.onthecrow.wallper.editor.crop.CropEditor
 import com.onthecrow.wallper.editor.crop.CropEditorDefaults
 import com.onthecrow.wallper.editor.crop.FramingState
-import com.onthecrow.wallper.editor.crop.rememberFramingState
 import com.onthecrow.wallper.editor.domain.model.ExportStatus
 import com.onthecrow.wallper.editor.preview.EditorPlayer
 import com.onthecrow.wallper.editor.preview.PictureImage
@@ -99,19 +116,169 @@ internal fun EditorScreen(
 ) {
     val screenAspectRatio = rememberScreenAspectRatio()
     val scope = rememberCoroutineScope()
+    val framings = rememberFramingStates(screenAspectRatio)
+    val prepared = remember(state.items) {
+        state.items.mapNotNull { item -> item.media?.let { item.id to it } }.toMap()
+    }
 
-    // Back from the tint's picker is back to the trim bar and the save row, not out of the editor.
+    // Back leaves an editor of several media only after it asked; the tint's picker closes first, back to the
+    // trim bar and the save row, and the list before that: the last handler here is the first one asked.
+    BackHandler(enabled = state.isBatch) { onEvent(EditorEvent.OnCloseClick) }
     BackHandler(enabled = state.isTintOpen) { onEvent(EditorEvent.OnTintClose) }
+    BackHandler(enabled = state.isListOpen) { onEvent(EditorEvent.OnListClose) }
 
-    Scaffold(
+    val snackbars = remember { SnackbarHostState() }
+    val skippedMessage = stringResource(R.string.editor_skipped_files)
+    LaunchedEffect(state.skipped) {
+        if (state.skipped > 0) snackbars.showSnackbar(skippedMessage)
+    }
+    val pickMore = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(EditorDestination.MAX_MEDIA),
+    ) { uris ->
+        if (uris.isNotEmpty()) onEvent(EditorEvent.OnMediaPicked(uris.map { it.toString() }))
+    }
+
+    MediaListHost(
+        isOpen = state.isListOpen,
+        onClose = { onEvent(EditorEvent.OnListClose) },
         modifier = modifier,
+        list = {
+            MediaList(
+                items = state.items.map { item ->
+                    val media = item.media
+                    MediaListItem(
+                        id = item.id,
+                        thumbnailPath = media?.thumbnailPath,
+                        isReady = media != null,
+                        isOptimised = item.isOptimised.takeIf { item.isVideo },
+                        isEdited = item.hasEdits || (media != null && framings.of(item.id, media).isChanged),
+                    )
+                },
+                currentId = state.currentId,
+                canRemove = state.isBatch,
+                onItemClick = { onEvent(EditorEvent.OnItemClick(it)) },
+                onRemoveClick = { id ->
+                    framings.forget(id)
+                    onEvent(EditorEvent.OnItemRemove(id))
+                },
+                onAddClick = {
+                    pickMore.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                },
+            )
+        },
+    ) {
+        EditorContent(
+            state = state,
+            framings = framings,
+            screenAspectRatio = screenAspectRatio,
+            snackbars = snackbars,
+            onEvent = onEvent,
+            onSaveClick = { onEvent(EditorEvent.OnSaveClick(framings.framings(prepared))) },
+        )
+    }
+
+    if (state.processingInfo != null) {
+        ProcessingInfoDialog(
+            onConfirm = { onEvent(EditorEvent.OnProcessingInfoConfirm) },
+            onDismiss = { onEvent(EditorEvent.OnProcessingInfoDismiss) },
+        )
+    }
+    when (val status = state.exportStatus) {
+        is ExportStatus.InProgress -> ExportProgressDialog(
+            status = status,
+            step = state.exportStep,
+            onCancel = { onEvent(EditorEvent.OnExportCancel) },
+        )
+        is ExportStatus.Error -> ErrorDialog(
+            error = status.error,
+            onDismiss = { onEvent(EditorEvent.OnErrorDismiss) },
+        )
+        ExportStatus.Success, null -> Unit
+    }
+    val dismiss = { onEvent(EditorEvent.OnQuestionDismiss) }
+    when (val question = state.question) {
+        is EditorQuestion.ApplyToAll -> ApplyToAllDialog(
+            change = question.change,
+            overwrites = question.overwrites,
+            onAll = { onEvent(EditorEvent.OnApplyToAll(all = true)) },
+            onThis = { onEvent(EditorEvent.OnApplyToAll(all = false)) },
+            onDismiss = dismiss,
+        )
+        // The crops are the screen's: it resets them, the reducer the rest.
+        EditorQuestion.Reset -> ResetDialog(
+            onAll = {
+                framings.resetAll(prepared, scope)
+                onEvent(EditorEvent.OnResetConfirm(all = true))
+            },
+            onThis = {
+                prepared[state.currentId]?.let { framings.of(state.currentId, it).reset(scope) }
+                onEvent(EditorEvent.OnResetConfirm(all = false))
+            },
+            onDismiss = dismiss,
+        )
+        EditorQuestion.Discard -> DiscardDialog(onConfirm = { onEvent(EditorEvent.OnDiscardConfirm) }, onDismiss = dismiss)
+        is EditorQuestion.Save -> SaveAllDialog(
+            count = question.framings.size,
+            onConfirm = { onEvent(EditorEvent.OnSaveConfirm) },
+            onDismiss = dismiss,
+        )
+        is EditorQuestion.SaveFailed -> SaveFailedDialog(
+            error = question.error,
+            // Without the others there is nothing to go on with.
+            onSkip = { onEvent(EditorEvent.OnSaveSkip) }.takeIf { state.isBatch || (state.save?.drafts?.size ?: 0) > 1 },
+            onRetry = { onEvent(EditorEvent.OnSaveRetry) },
+            onCancel = dismiss,
+        )
+        is EditorQuestion.NoSpace -> NotEnoughSpaceDialog(
+            neededBytes = question.space.neededBytes,
+            availableBytes = question.space.availableBytes,
+            onDismiss = dismiss,
+        )
+        null -> Unit
+    }
+}
+
+/** The editor itself, which moves aside as a whole for the list of its media. */
+@Composable
+private fun EditorContent(
+    state: EditorState,
+    framings: FramingStates,
+    screenAspectRatio: Float,
+    snackbars: SnackbarHostState,
+    onEvent: (EditorEvent) -> Unit,
+    onSaveClick: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbars) },
         topBar = {
             CenterAlignedTopAppBar(
-                title = { Text(stringResource(if (state.isNew) R.string.editor_new_title else R.string.editor_edit_title)) },
+                title = {
+                    val position = state.items.indexOfFirst { it.id == state.currentId } + 1
+                    Text(
+                        when {
+                            state.isBatch -> stringResource(R.string.editor_batch_title, position, state.items.size)
+                            state.isNew -> stringResource(R.string.editor_new_title)
+                            else -> stringResource(R.string.editor_edit_title)
+                        }
+                    )
+                },
                 navigationIcon = {
                     // As the system's back: the tint's picker closes first.
                     IconButton(onClick = { onEvent(if (state.isTintOpen) EditorEvent.OnTintClose else EditorEvent.OnCloseClick) }) {
                         Icon(painter = painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.editor_back))
+                    }
+                },
+                actions = {
+                    // Picked media has a list, where more can be added; a saved wallpaper is edited alone.
+                    if (state.isNew) {
+                        IconButton(onClick = { onEvent(EditorEvent.OnListClick) }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_list),
+                                contentDescription = stringResource(R.string.editor_list),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                     }
                 },
             )
@@ -121,181 +288,166 @@ internal fun EditorScreen(
             val contentModifier = Modifier
                 .fillMaxSize()
                 .padding(bottom = padding.calculateBottomPadding(), top = padding.calculateTopPadding())
-            val media = state.media
-            // The preview shows the media upright, so the crops work in those pixels too.
-            val cropState = media?.let {
-                rememberFramingState(
-                    mediaSize = IntSize(it.mediaInfo.displayWidth, it.mediaInfo.displayHeight),
-                    screenAspectRatio = screenAspectRatio,
-                    start = it.edited?.framing,
-                )
-            }
+            val item = state.current
+            val media = item?.media
+            // From the trim bar and the save row under the buttons, 0, to the tint's picker there, 1. Only
+            // the layout reads it, while placing, so the way between them recomposes nothing.
+            val tintProgress = animateFloatAsState(
+                targetValue = if (state.isTintOpen) 1f else 0f,
+                animationSpec = tween(TintPanelMotion.DURATION_MS, easing = FastOutSlowInEasing),
+                label = "tint panel",
+            )
 
-            if (media != null && cropState != null) {
-                // A picture has nothing to play or trim.
-                val player = if (media.type == MediaType.VIDEO) {
-                    rememberEditorPlayer(media.path, onError = { onEvent(EditorEvent.OnPreviewFailed(it)) })
-                } else {
-                    null
-                }
-                // A drag on the trim bar holds playback without touching the user's choice, and so does an
-                // export: it needs the decoders.
-                var isDragging by remember(player) { mutableStateOf(false) }
-                val isExporting = state.exportStatus is ExportStatus.InProgress
-                if (player != null) {
-                    PlaybackEffect(
-                        player = player,
-                        trim = state.trim,
-                        play = state.isPlaying && !isDragging && !isExporting,
-                        onEnd = { onEvent(EditorEvent.OnPlaybackEnded) },
+            if (item != null && media != null) {
+                // Another media is another editor under the same bar: its own player, crops and trim bar.
+                key(item.id) {
+                    val cropState = framings.of(item.id, media)
+                    // A picture has nothing to play or trim.
+                    val player = if (media.type == MediaType.VIDEO) {
+                        rememberEditorPlayer(media.path, onError = { onEvent(EditorEvent.OnPreviewFailed(item.id, it)) })
+                    } else {
+                        null
+                    }
+                    // A drag on the trim bar holds playback without touching the user's choice, and so do an
+                    // export, which needs the decoders, and the list, which shades the editor.
+                    var isDragging by remember(player) { mutableStateOf(false) }
+                    val isExporting = state.exportStatus is ExportStatus.InProgress
+                    if (player != null) {
+                        PlaybackEffect(
+                            player = player,
+                            trim = state.trim,
+                            play = state.isPlaying && !isDragging && !isExporting && !state.isListOpen,
+                            onEnd = { onEvent(EditorEvent.OnPlaybackEnded) },
+                        )
+                    }
+                    val durationMs = media.mediaInfo.durationMs
+
+                    // The picker is there only while any of it shows.
+                    val isTintPanelShown by remember { derivedStateOf { tintProgress.value > 0f } }
+                    val layoutDirection = LocalLayoutDirection.current
+                    EditorLayout(
+                        tintProgress = { tintProgress.value },
+                        cropScale = { full, visibleHeight ->
+                            CropEditorDefaults.scaleToFit(this, layoutDirection, full, visibleHeight, screenAspectRatio)
+                        },
+                        modifier = contentModifier,
+                        crop = {
+                            CropEditor(
+                                state = cropState,
+                                onSnap = { onEvent(EditorEvent.OnCropSnapped) },
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                if (player != null) {
+                                    VideoSurface(player, Modifier.fillMaxSize())
+                                } else {
+                                    PictureImage(media.path, Modifier.fillMaxSize())
+                                }
+                                // The whole picture through the tint, as the wallpaper shows it.
+                                Box(
+                                    Modifier
+                                        .fillMaxSize()
+                                        .wallpaperTint(state.tint.tint?.multiplierArgb)
+                                )
+                            }
+                        },
+                        controls = {
+                            // The playback buttons in the middle; the tint and turn buttons share the room on their
+                            // left evenly, the reset button sits on their right. A picture has only those: its
+                            // tint and turn buttons share the left half.
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 12.dp)
+                                    .heightIn(min = 48.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                ) {
+                                    TintButton(
+                                        isOn = state.tint.isOn,
+                                        isOpen = state.isTintOpen,
+                                        onClick = { onEvent(EditorEvent.OnTintClick) },
+                                    )
+                                    TurnButton(state = cropState)
+                                }
+                                if (player != null) {
+                                    PlaybackControls(
+                                        player = player,
+                                        // Without a known length there is nothing to trim.
+                                        trim = state.trim.takeIf { durationMs > 0 },
+                                        isPlaying = state.isPlaying,
+                                        onPlayPauseClick = { onEvent(EditorEvent.OnPlayPauseClick) },
+                                        onSetTrimStartClick = { onEvent(EditorEvent.OnSetTrimStartClick(player.positionMs)) },
+                                        onSetTrimEndClick = { onEvent(EditorEvent.OnSetTrimEndClick(player.positionMs)) },
+                                    )
+                                }
+                                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                                    ResetButton(
+                                        visible = state.hasEdits || cropState.isChanged,
+                                        onClick = {
+                                            // With several media the editor asks first whose changes go.
+                                            if (!state.isBatch) cropState.reset(scope)
+                                            onEvent(EditorEvent.OnResetClick)
+                                        },
+                                        modifier = Modifier.padding(end = 16.dp),
+                                    )
+                                }
+                            }
+                        },
+                        bottom = {
+                            Column {
+                                // Without a known length there is nothing to trim: the export keeps the whole video.
+                                if (player != null && durationMs > 0) {
+                                    val videoAspectRatio = media.mediaInfo.displayWidth.toFloat() / media.mediaInfo.displayHeight
+                                    val frames = rememberVideoFrames(media.path, durationMs, videoAspectRatio, paused = isExporting)
+                                    TrimBar(
+                                        durationMs = durationMs,
+                                        position = { player.positionMs },
+                                        startMs = state.trim.startMs,
+                                        endMs = state.trim.endMs,
+                                        onTrimChange = { startMs, endMs ->
+                                            onEvent(EditorEvent.OnTrimChange(ClipRange(startMs, endMs)))
+                                        },
+                                        onSeek = player::seekTo,
+                                        onDragStart = {
+                                            isDragging = true
+                                            player.setScrubbing(true)
+                                        },
+                                        onDragEnd = {
+                                            player.setScrubbing(false)
+                                            isDragging = false
+                                        },
+                                        frames = { frames.value },
+                                        modifier = Modifier.padding(bottom = 8.dp),
+                                    )
+                                }
+                                SaveRow(
+                                    // Only a video is ever optimised: a picture is always kept as it is.
+                                    isOptimised = state.isOptimised.takeIf { media.type == MediaType.VIDEO },
+                                    canSave = state.canSave,
+                                    onEvent = onEvent,
+                                    onSaveClick = onSaveClick,
+                                )
+                            }
+                        },
+                        tintPanel = {
+                            if (state.isTintOpen || isTintPanelShown) {
+                                TintPanel(
+                                    tint = state.tint,
+                                    onColorChange = { onEvent(EditorEvent.OnTintColorChange(it)) },
+                                    onToggle = { onEvent(EditorEvent.OnTintToggle) },
+                                )
+                            }
+                        },
                     )
                 }
-                val durationMs = media.mediaInfo.durationMs
-
-                // From the trim bar and the save row under the buttons, 0, to the tint's picker there, 1. Only
-                // the layout reads it, while placing, so the way between them recomposes nothing.
-                val tintProgress = animateFloatAsState(
-                    targetValue = if (state.isTintOpen) 1f else 0f,
-                    animationSpec = tween(TintPanelMotion.DURATION_MS, easing = FastOutSlowInEasing),
-                    label = "tint panel",
-                )
-                // The picker is there only while any of it shows.
-                val isTintPanelShown by remember { derivedStateOf { tintProgress.value > 0f } }
-                val layoutDirection = LocalLayoutDirection.current
-
-                EditorLayout(
-                    tintProgress = { tintProgress.value },
-                    cropScale = { full, visibleHeight ->
-                        CropEditorDefaults.scaleToFit(this, layoutDirection, full, visibleHeight, screenAspectRatio)
-                    },
-                    modifier = contentModifier,
-                    crop = {
-                        CropEditor(
-                            state = cropState,
-                            onSnap = { onEvent(EditorEvent.OnCropSnapped) },
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
-                            if (player != null) {
-                                VideoSurface(player, Modifier.fillMaxSize())
-                            } else {
-                                PictureImage(media.path, Modifier.fillMaxSize())
-                            }
-                            // The whole picture through the tint, as the wallpaper shows it.
-                            Box(
-                                Modifier
-                                    .fillMaxSize()
-                                    .wallpaperTint(state.tint.tint?.multiplierArgb)
-                            )
-                        }
-                    },
-                    controls = {
-                        // The playback buttons in the middle; the tint and turn buttons share the room on their
-                        // left evenly, the reset button sits on their right. A picture has only those: its
-                        // tint and turn buttons share the left half.
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 12.dp)
-                                .heightIn(min = 48.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Row(
-                                modifier = Modifier.weight(1f),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                            ) {
-                                TintButton(isOpen = state.isTintOpen, onClick = { onEvent(EditorEvent.OnTintClick) })
-                                TurnButton(state = cropState)
-                            }
-                            if (player != null) {
-                                PlaybackControls(
-                                    player = player,
-                                    // Without a known length there is nothing to trim.
-                                    trim = state.trim.takeIf { durationMs > 0 },
-                                    isPlaying = state.isPlaying,
-                                    onPlayPauseClick = { onEvent(EditorEvent.OnPlayPauseClick) },
-                                    onSetTrimStartClick = { onEvent(EditorEvent.OnSetTrimStartClick(player.positionMs)) },
-                                    onSetTrimEndClick = { onEvent(EditorEvent.OnSetTrimEndClick(player.positionMs)) },
-                                )
-                            }
-                            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                                ResetButton(
-                                    visible = state.hasEdits || cropState.isChanged,
-                                    onClick = {
-                                        cropState.reset(scope)
-                                        onEvent(EditorEvent.OnResetClick)
-                                    },
-                                    modifier = Modifier.padding(end = 16.dp),
-                                )
-                            }
-                        }
-                    },
-                    bottom = {
-                        Column {
-                            // Without a known length there is nothing to trim: the export keeps the whole video.
-                            if (player != null && durationMs > 0) {
-                                val videoAspectRatio = media.mediaInfo.displayWidth.toFloat() / media.mediaInfo.displayHeight
-                                val frames = rememberVideoFrames(media.path, durationMs, videoAspectRatio, paused = isExporting)
-                                TrimBar(
-                                    durationMs = durationMs,
-                                    position = { player.positionMs },
-                                    startMs = state.trim.startMs,
-                                    endMs = state.trim.endMs,
-                                    onTrimChange = { startMs, endMs ->
-                                        onEvent(EditorEvent.OnTrimChange(ClipRange(startMs, endMs)))
-                                    },
-                                    onSeek = player::seekTo,
-                                    onDragStart = {
-                                        isDragging = true
-                                        player.setScrubbing(true)
-                                    },
-                                    onDragEnd = {
-                                        player.setScrubbing(false)
-                                        isDragging = false
-                                    },
-                                    frames = { frames.value },
-                                    modifier = Modifier.padding(bottom = 8.dp),
-                                )
-                            }
-                            SaveRow(
-                                // Only a video is ever optimised: a picture is always kept as it is.
-                                isOptimised = state.isOptimised.takeIf { media.type == MediaType.VIDEO },
-                                onEvent = onEvent,
-                                onSaveClick = { onEvent(EditorEvent.OnSaveClick(cropState.framing())) },
-                            )
-                        }
-                    },
-                    tintPanel = {
-                        if (state.isTintOpen || isTintPanelShown) {
-                            TintPanel(
-                                tint = state.tint,
-                                onColorChange = { onEvent(EditorEvent.OnTintColorChange(it)) },
-                                onToggle = { onEvent(EditorEvent.OnTintToggle) },
-                            )
-                        }
-                    },
-                )
             } else {
                 // Nothing to save until the media is there.
                 Box(contentModifier, contentAlignment = Alignment.BottomCenter) {
-                    SaveRow(isOptimised = null, onEvent = onEvent, onSaveClick = {})
+                    SaveRow(isOptimised = null, canSave = false, onEvent = onEvent, onSaveClick = {})
                 }
-            }
-            if (state.processingInfo != null) {
-                ProcessingInfoDialog(
-                    onConfirm = { onEvent(EditorEvent.OnProcessingInfoConfirm) },
-                    onDismiss = { onEvent(EditorEvent.OnProcessingInfoDismiss) },
-                )
-            }
-            when (val status = state.exportStatus) {
-                is ExportStatus.InProgress -> ExportProgressDialog(
-                    status = status,
-                    onCancel = { onEvent(EditorEvent.OnExportCancel) },
-                )
-                is ExportStatus.Error -> ErrorDialog(
-                    error = status.error,
-                    onDismiss = { onEvent(EditorEvent.OnErrorDismiss) },
-                )
-                ExportStatus.Success, null -> Unit
             }
         }
     }
@@ -448,6 +600,7 @@ private fun EditorLayout(
 @Composable
 private fun SaveRow(
     isOptimised: Boolean?,
+    canSave: Boolean,
     onEvent: (EditorEvent) -> Unit,
     onSaveClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -466,12 +619,13 @@ private fun SaveRow(
                 onInfoClick = { onEvent(EditorEvent.OnProcessingInfoClick) },
             )
         }
-        Button(onClick = onSaveClick) {
+        // Every media has to be ready: the save takes them all.
+        Button(onClick = onSaveClick, enabled = canSave) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Image(
                     painter = painterResource(id = R.drawable.ic_save_outline),
                     contentDescription = "",
-                    colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onPrimary)
+                    colorFilter = ColorFilter.tint(LocalContentColor.current)
                 )
                 Spacer(modifier = Modifier.size(8.dp))
                 Text(text = "SAVE")
@@ -482,21 +636,26 @@ private fun SaveRow(
 
 /**
  * Opens the tint's picker in place of what is under the buttons, and closes it again. A plain icon button like
- * the reset button across from it, without a container either way: only the icon's colour says the picker is
- * open.
+ * the reset button across from it, without a container either way. It says whether the wallpaper has a tint:
+ * with one ([isOn]) the icon is filled and in the accent.
  */
 @Composable
-private fun TintButton(isOpen: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun TintButton(isOn: Boolean, isOpen: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val iconColor by animateColorAsState(
-        targetValue = if (isOpen) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+        targetValue = if (isOn) MaterialTheme.colorScheme.primary else LocalContentColor.current,
         label = "tint button",
     )
+    val enabled = stringResource(R.string.editor_tint_enabled)
+    val disabled = stringResource(R.string.editor_tint_disabled)
     IconButton(
         onClick = onClick,
-        modifier = modifier.semantics { selected = isOpen },
+        modifier = modifier.semantics {
+            selected = isOpen
+            stateDescription = if (isOn) enabled else disabled
+        },
     ) {
         Icon(
-            painter = painterResource(R.drawable.ic_tint),
+            painter = painterResource(if (isOn) R.drawable.ic_tint_filled else R.drawable.ic_tint),
             contentDescription = stringResource(R.string.editor_tint),
             tint = iconColor,
         )
@@ -653,5 +812,5 @@ private fun SetTrimBoundaryButton(
 @Preview
 @Composable
 private fun EditorScreenPreview() {
-    EditorScreen(state = EditorState(), onEvent = {})
+    EditorScreen(state = EditorState(items = listOf(EditorItem(id = 0))), onEvent = {})
 }

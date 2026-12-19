@@ -4,17 +4,21 @@ import androidx.lifecycle.viewModelScope
 import com.onthecrow.wallper.core.haptics.Haptics
 import com.onthecrow.wallper.core.mvi.BaseViewModel
 import com.onthecrow.wallper.core.navigation.Navigator
+import com.onthecrow.wallper.editor.domain.CheckStorageSpaceUseCase
 import com.onthecrow.wallper.editor.domain.DiscardPreparedMediaUseCase
+import com.onthecrow.wallper.editor.domain.IsMediaSupportedUseCase
 import com.onthecrow.wallper.editor.domain.PrepareMediaUseCase
 import com.onthecrow.wallper.editor.domain.PrepareSavedMediaUseCase
 import com.onthecrow.wallper.editor.domain.ProcessingInfoMemory
 import com.onthecrow.wallper.editor.domain.SaveWallpaperUseCase
-import com.onthecrow.wallper.editor.domain.model.ExportStatus
+import com.onthecrow.wallper.editor.domain.model.PreparedMedia
+import com.onthecrow.wallper.editor.domain.model.SaveStatus
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -24,6 +28,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
@@ -36,37 +41,49 @@ internal class EditorViewModel @AssistedInject constructor(
     private val prepareSavedMediaUseCase: PrepareSavedMediaUseCase,
     private val saveWallpaperUseCase: SaveWallpaperUseCase,
     private val discardPreparedMediaUseCase: DiscardPreparedMediaUseCase,
+    private val isMediaSupportedUseCase: IsMediaSupportedUseCase,
+    private val checkStorageSpaceUseCase: CheckStorageSpaceUseCase,
     private val processingInfoMemory: ProcessingInfoMemory,
     private val navigator: Navigator,
     private val haptics: Haptics,
-) : BaseViewModel<EditorEvent, EditorState, EditorReducer>(
-    EditorState(isNew = destination is EditorDestination.New),
-    reducer,
-) {
+) : BaseViewModel<EditorEvent, EditorState, EditorReducer>(initialState(destination), reducer) {
 
     @AssistedFactory
     interface Factory {
         fun create(destination: EditorDestination): EditorViewModel
     }
 
-    /** The media couldn't be prepared or played: there is nothing to edit. Touched only on the main thread. */
-    private var isMediaBroken = false
+    /** Picked media waiting to be copied, one at a time, by the id it has in the editor. */
+    private val toPrepare = Channel<Pair<Int, String>>(Channel.UNLIMITED)
+
+    /** The id the next media added gets. Touched only on the main thread, like [removed]. */
+    private var nextId = (destination as? EditorDestination.New)?.uris?.size ?: 1
+
+    /** Media that left the editor: one still waiting isn't copied, one being copied is deleted after. */
+    private val removed = mutableSetOf<Int>()
 
     init {
         eventFlow.onEach { event ->
             when (event) {
-                // A failed export can be saved again; a file that can't be read or played can't.
-                EditorEvent.OnErrorDismiss -> if (isMediaBroken) navigator.navigateBack()
-                EditorEvent.OnCloseClick -> navigator.navigateBack()
-                is EditorEvent.OnPreviewFailed -> isMediaBroken = true
                 EditorEvent.OnCropSnapped -> haptics.tick()
+                is EditorEvent.OnItemRemove -> discard(event.id)
+                // One of several that couldn't be opened is gone from the editor: so is what was copied of it.
+                is EditorEvent.OnMediaFailed -> discard(event.id)
+                is EditorEvent.OnPreviewFailed -> discard(event.id)
+                is EditorEvent.OnMediaPicked -> addMedia(event.uris)
                 else -> Unit
             }
         }.launchIn(viewModelScope)
 
+        // The reducer decides when the editor is done: saved, left, or with nothing in it to edit.
+        state.map { it.isClosed }.distinctUntilChanged().filter { it }.take(1)
+            .onEach { navigator.navigateBack() }
+            .launchIn(viewModelScope)
+
         // The reducer decides when a save starts: once the media is ready, one at a time. A save it lets go of
-        // (cancelled) stops its export.
-        state.map { it.save }.distinctUntilChanged()
+        // (cancelled) stops its export. The exports a save has made so far don't make it another save.
+        state.map { it.save }
+            .distinctUntilChanged { old, new -> old?.drafts == new?.drafts && old?.attempt == new?.attempt }
             .flatMapLatest { request -> request?.let(::save) ?: emptyFlow() }
             .launchIn(viewModelScope)
 
@@ -81,37 +98,81 @@ internal class EditorViewModel @AssistedInject constructor(
         prepareMedia()
     }
 
-    /** The editor is gone: its scratch copy of the media and what an export made of it go too. */
+    /** The editor is gone: its scratch copies of the media and what the exports made of them go too. */
     override fun onCleared() {
+        toPrepare.close()
         discardPreparedMediaUseCase()
     }
 
     private fun prepareMedia() {
         viewModelScope.launch {
-            val prepared = when (destination) {
-                is EditorDestination.New -> prepareMediaUseCase(destination.uri)
-                is EditorDestination.Edit -> prepareSavedMediaUseCase(destination.wallpaperId)
+            when (destination) {
+                is EditorDestination.Edit -> prepareSavedMediaUseCase(destination.wallpaperId).report(EDITED_ID)
+                is EditorDestination.New -> {
+                    // An edit killed with the process may have left its scratch files behind.
+                    discardPreparedMediaUseCase()
+                    destination.uris.forEachIndexed { id, uri -> toPrepare.send(id to uri) }
+                    for ((id, uri) in toPrepare) {
+                        if (id in removed) continue
+                        prepareMediaUseCase(uri, slot = id).report(id)
+                        // Removed while it was being copied.
+                        if (id in removed) discardPreparedMediaUseCase(id)
+                    }
+                }
             }
-            prepared.fold(
-                onSuccess = { media -> onEvent(EditorEvent.OnMediaPrepared(media)) },
-                onFailure = { error ->
-                    isMediaBroken = true
-                    onEvent(EditorEvent.OnExportStatusChanged(ExportStatus.Error(error)))
-                },
-            )
         }
     }
 
-    private fun save(request: SaveRequest): Flow<ExportStatus> =
-        saveWallpaperUseCase(request.media, request.framing, request.trim, request.isOptimised, request.tint)
-            .onEach { status ->
-                onEvent(EditorEvent.OnExportStatusChanged(status))
-                if (status is ExportStatus.Success) {
-                    navigator.navigateBack()
-                }
+    private fun Result<PreparedMedia>.report(id: Int) = fold(
+        onSuccess = { media -> onEvent(EditorEvent.OnMediaPrepared(id, media)) },
+        onFailure = { error -> onEvent(EditorEvent.OnMediaFailed(id, error)) },
+    )
+
+    private fun discard(id: Int) {
+        removed += id
+        discardPreparedMediaUseCase(id)
+    }
+
+    /** More media from the list's «add»: what can be opened joins, if the phone has room for it. */
+    private fun addMedia(uris: List<String>) {
+        if (destination !is EditorDestination.New) return
+        viewModelScope.launch {
+            val supported = uris.filter { isMediaSupportedUseCase(it) }
+            val skipped = uris.size - supported.size
+            if (supported.isEmpty()) {
+                onEvent(EditorEvent.OnMediaAdded(emptyList(), skipped))
+                return@launch
             }
+            val space = checkStorageSpaceUseCase(supported)
+            if (!space.isEnough) {
+                onEvent(EditorEvent.OnSpaceShort(space))
+                return@launch
+            }
+            val added = supported.map { uri -> nextId++ to uri }
+            onEvent(EditorEvent.OnMediaAdded(added.map { it.first }, skipped))
+            added.forEach { toPrepare.send(it) }
+        }
+    }
+
+    private fun save(request: SaveRequest): Flow<SaveStatus> =
+        saveWallpaperUseCase(request.drafts, request.exported)
+            .onEach { status -> onEvent(EditorEvent.OnSaveStatusChanged(status)) }
             .catch { error ->
-                Timber.e(error, "Can't save the wallpaper")
-                onEvent(EditorEvent.OnExportStatusChanged(ExportStatus.Error(error)))
+                Timber.e(error, "Can't save the wallpapers")
+                onEvent(EditorEvent.OnSaveCrashed(error))
             }
+
+    private companion object {
+        /** The only media of an editor that edits a saved wallpaper. */
+        const val EDITED_ID = 0
+
+        fun initialState(destination: EditorDestination): EditorState = when (destination) {
+            is EditorDestination.New -> EditorState(
+                isNew = true,
+                items = destination.uris.indices.map { EditorItem(id = it) },
+                skipped = destination.skipped,
+            )
+            is EditorDestination.Edit -> EditorState(isNew = false, items = listOf(EditorItem(id = EDITED_ID)))
+        }
+    }
 }

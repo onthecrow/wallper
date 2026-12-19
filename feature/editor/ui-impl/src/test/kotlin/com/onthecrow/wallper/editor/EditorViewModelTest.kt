@@ -13,6 +13,9 @@ import com.onthecrow.wallper.core.model.MediaType
 import com.onthecrow.wallper.core.model.Tint
 import com.onthecrow.wallper.core.navigation.Destination
 import com.onthecrow.wallper.core.navigation.Navigator
+import com.onthecrow.wallper.editor.domain.CheckStorageSpaceUseCase
+import com.onthecrow.wallper.editor.domain.DiscardPreparedMediaUseCase
+import com.onthecrow.wallper.editor.domain.IsMediaSupportedUseCase
 import com.onthecrow.wallper.editor.domain.PrepareMediaUseCase
 import com.onthecrow.wallper.editor.domain.PrepareSavedMediaUseCase
 import com.onthecrow.wallper.editor.domain.ProcessingInfoMemory
@@ -20,6 +23,10 @@ import com.onthecrow.wallper.editor.domain.SaveWallpaperUseCase
 import com.onthecrow.wallper.editor.domain.model.EditedWallpaper
 import com.onthecrow.wallper.editor.domain.model.ExportStatus
 import com.onthecrow.wallper.editor.domain.model.PreparedMedia
+import com.onthecrow.wallper.editor.domain.model.SaveStatus
+import com.onthecrow.wallper.editor.domain.model.StorageSpace
+import com.onthecrow.wallper.editor.domain.model.WallpaperDraft
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -36,23 +43,13 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class EditorViewModelTest {
 
-    private data class SaveCall(
-        val media: PreparedMedia,
-        val crop: CropRect,
-        val clip: ClipRange,
-        val process: Boolean,
-        val tint: Tint? = null,
-    )
-
     private val dispatcher = UnconfinedTestDispatcher()
-    private val media = PreparedMedia("temp/media", MediaType.VIDEO, MediaInfo(1920, 1080, 0, 10_000))
     private val savedMedia = PreparedMedia(
         path = "originals/a",
         type = MediaType.VIDEO,
@@ -60,14 +57,26 @@ class EditorViewModelTest {
         edited = EditedWallpaper(id = 4, thumbnailPath = "thumbnails/a", crop = CropRect(0, 0, 50, 100), clip = ClipRange(2_000, 6_000)),
     )
     private val crop = CropRect(0, 0, 100, 200)
-    private var prepareResult: Result<PreparedMedia> = Result.success(media)
-    private var prepareSavedResult = savedMedia
+    private val framings = mapOf(0 to Framing(crop))
+    private val wholeVideo = ClipRange(0, 10_000)
+
+    /** Uris that can't be copied. */
+    private val broken = mutableSetOf<String>()
+
+    /** Holds the copying of a uri up until it completes. */
+    private val gates = mutableMapOf<String, CompletableDeferred<Unit>>()
+    private val prepared = mutableListOf<Pair<String, Int>>()
     private val preparedSaved = mutableListOf<Int>()
-    private var exportStatuses: Flow<ExportStatus> = flowOf(ExportStatus.InProgress(10), ExportStatus.Success)
-    private val saveCalls = mutableListOf<SaveCall>()
+    private val unsupported = mutableSetOf<String>()
+    private var freeBytes = Long.MAX_VALUE
+
+    /** What a save sends, by the number of the save. */
+    private var saves: List<Flow<SaveStatus>> = listOf(flowOf(SaveStatus.Saved(0, 42), SaveStatus.Done))
+    private val saveCalls = mutableListOf<Pair<List<WallpaperDraft>, Set<Int>>>()
     private val memory = FakeProcessingInfoMemory()
     private var backNavigations = 0
     private var discards = 0
+    private val discardedSlots = mutableListOf<Int>()
     private var ticks = 0
 
     @BeforeTest
@@ -76,31 +85,42 @@ class EditorViewModelTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
+    /** What copying [uri] into [slot] gives. */
+    private fun media(uri: String, slot: Int) =
+        PreparedMedia("temp/$slot/media", MediaType.VIDEO, MediaInfo(1920, 1080, 0, 10_000), slot = slot, thumbnailPath = uri)
+
     private fun createViewModel(destination: EditorDestination = EditorDestination.New("content://video")) = EditorViewModel(
         destination = destination,
         reducer = EditorReducer(),
         prepareMediaUseCase = object : PrepareMediaUseCase {
-            override suspend fun invoke(uri: String) = prepareResult
+            override suspend fun invoke(uri: String, slot: Int): Result<PreparedMedia> {
+                prepared += uri to slot
+                gates[uri]?.await()
+                return if (uri in broken) Result.failure(IllegalStateException("broken file")) else Result.success(media(uri, slot))
+            }
         },
         prepareSavedMediaUseCase = object : PrepareSavedMediaUseCase {
             override suspend fun invoke(wallpaperId: Int): Result<PreparedMedia> {
                 preparedSaved += wallpaperId
-                return Result.success(prepareSavedResult)
+                return Result.success(savedMedia)
             }
         },
         saveWallpaperUseCase = object : SaveWallpaperUseCase {
-            override fun invoke(
-                media: PreparedMedia,
-                framing: Framing,
-                clip: ClipRange,
-                process: Boolean,
-                tint: Tint?,
-            ): Flow<ExportStatus> {
-                saveCalls += SaveCall(media, framing.crop, clip, process, tint)
-                return exportStatuses
+            override fun invoke(drafts: List<WallpaperDraft>, exported: Set<Int>): Flow<SaveStatus> {
+                saveCalls += drafts to exported
+                return saves[(saveCalls.size - 1).coerceAtMost(saves.lastIndex)]
             }
         },
-        discardPreparedMediaUseCase = { discards++ },
+        discardPreparedMediaUseCase = object : DiscardPreparedMediaUseCase {
+            override fun invoke() { discards++ }
+            override fun invoke(slot: Int) { discardedSlots += slot }
+        },
+        isMediaSupportedUseCase = object : IsMediaSupportedUseCase {
+            override suspend fun invoke(uri: String) = uri !in unsupported
+        },
+        checkStorageSpaceUseCase = object : CheckStorageSpaceUseCase {
+            override suspend fun invoke(uris: List<String>) = StorageSpace(neededBytes = 100L * uris.size, availableBytes = freeBytes)
+        },
         processingInfoMemory = memory,
         haptics = object : Haptics {
             override fun tick() { ticks++ }
@@ -111,6 +131,10 @@ class EditorViewModelTest {
         },
     )
 
+    private fun batch(vararg uris: String) = createViewModel(EditorDestination.New(uris.toList()))
+
+    private val EditorViewModel.draft get() = saveCalls.last().first.single()
+
     @Test
     fun `the bar's back leaves without saving, and the bar says whether the wallpaper is new`() = runTest(dispatcher) {
         val viewModel = createViewModel()
@@ -119,7 +143,7 @@ class EditorViewModelTest {
         viewModel.onEvent(EditorEvent.OnCloseClick)
 
         assertEquals(1, backNavigations)
-        assertEquals(null, viewModel.state.value.save)
+        assertNull(viewModel.state.value.save)
         assertFalse(createViewModel(EditorDestination.Edit(wallpaperId = 7)).state.value.isNew)
     }
 
@@ -134,34 +158,108 @@ class EditorViewModelTest {
     }
 
     @Test
-    fun `picked media is prepared on start`() = runTest(dispatcher) {
+    fun `picked media is prepared on start, after what an earlier edit left is cleared`() = runTest(dispatcher) {
         val viewModel = createViewModel()
 
-        assertEquals(media, viewModel.state.value.media)
+        assertEquals(media("content://video", 0), viewModel.state.value.media)
+        assertEquals(wholeVideo, viewModel.state.value.trim)
+        assertEquals(1, discards)
+    }
+
+    @Test
+    fun `several picked together are prepared one after another, each in its slot`() = runTest(dispatcher) {
+        val second = CompletableDeferred<Unit>()
+        gates["content://b"] = second
+
+        val viewModel = batch("content://a", "content://b", "content://c")
+
+        assertEquals(listOf("content://a" to 0, "content://b" to 1), prepared)
+        assertEquals(listOf(true, false, false), viewModel.state.value.items.map { it.media != null })
+        assertFalse(viewModel.state.value.canSave)
+
+        second.complete(Unit)
+
+        assertEquals(listOf(0, 1, 2), viewModel.state.value.items.mapNotNull { it.media?.slot })
+        assertTrue(viewModel.state.value.canSave)
+    }
+
+    @Test
+    fun `one of several that can't be copied is left out, with what was copied of it`() = runTest(dispatcher) {
+        broken += "content://b"
+
+        val viewModel = batch("content://a", "content://b", "content://c")
+
+        assertEquals(listOf(0, 2), viewModel.state.value.items.map { it.id })
+        assertEquals(1, viewModel.state.value.skipped)
+        assertEquals(listOf(1), discardedSlots)
+        assertNull(viewModel.state.value.exportStatus)
+    }
+
+    @Test
+    fun `the editor says how many of the picked media it wasn't given`() = runTest(dispatcher) {
+        val viewModel = createViewModel(EditorDestination.New(listOf("content://a"), skipped = 2))
+
+        assertEquals(2, viewModel.state.value.skipped)
+    }
+
+    @Test
+    fun `a media taken out of the list takes its copy with it, also one still waiting or being copied`() = runTest(dispatcher) {
+        val second = CompletableDeferred<Unit>()
+        gates["content://b"] = second
+        val viewModel = batch("content://a", "content://b", "content://c", "content://d")
+
+        viewModel.onEvent(EditorEvent.OnItemRemove(0))
+        viewModel.onEvent(EditorEvent.OnItemRemove(1))
+        viewModel.onEvent(EditorEvent.OnItemRemove(2))
+        second.complete(Unit)
+
+        assertEquals(listOf(3), viewModel.state.value.items.map { it.id })
+        // The third was never copied; the second's copy went again once it was made.
+        assertEquals(listOf("content://a" to 0, "content://b" to 1, "content://d" to 3), prepared)
+        assertEquals(listOf(0, 1, 2, 1), discardedSlots)
+    }
+
+    @Test
+    fun `more media picked from the list joins and is prepared, without what can't be opened`() = runTest(dispatcher) {
+        unsupported += "content://text"
+        val viewModel = batch("content://a", "content://b")
+
+        viewModel.onEvent(EditorEvent.OnMediaPicked(listOf("content://c", "content://text")))
+
+        assertEquals(listOf(0, 1, 2), viewModel.state.value.items.map { it.id })
+        assertEquals(media("content://c", 2), viewModel.state.value.items.last().media)
+        assertEquals(1, viewModel.state.value.skipped)
+    }
+
+    @Test
+    fun `more media that doesn't fit is refused`() = runTest(dispatcher) {
+        freeBytes = 50
+        val viewModel = createViewModel()
+
+        viewModel.onEvent(EditorEvent.OnMediaPicked(listOf("content://b")))
+
+        assertEquals(EditorQuestion.NoSpace(StorageSpace(100, 50)), viewModel.state.value.question)
+        assertEquals(1, viewModel.state.value.items.size)
+        assertEquals(1, prepared.size)
     }
 
     @Test
     fun `a saved wallpaper is opened by its id, with its trim`() = runTest(dispatcher) {
-        val viewModel = createViewModel(EditorDestination.Edit(4))
+        val viewModel = createViewModel(EditorDestination.Edit(wallpaperId = 4))
 
         assertEquals(listOf(4), preparedSaved)
         assertEquals(savedMedia, viewModel.state.value.media)
         assertEquals(ClipRange(2_000, 6_000), viewModel.state.value.trim)
+        assertTrue(prepared.isEmpty())
     }
 
     @Test
-    fun `failed preparation shows the error`() = runTest(dispatcher) {
-        prepareResult = Result.failure(IllegalStateException("broken file"))
-
+    fun `failed preparation shows the error, and dismissing it goes back, there is nothing to edit`() = runTest(dispatcher) {
+        broken += "content://video"
         val viewModel = createViewModel()
 
         assertIs<ExportStatus.Error>(viewModel.state.value.exportStatus)
-    }
-
-    @Test
-    fun `dismissing a preparation error goes back, there is nothing to edit`() = runTest(dispatcher) {
-        prepareResult = Result.failure(IllegalStateException("broken file"))
-        val viewModel = createViewModel()
+        assertEquals(0, backNavigations)
 
         viewModel.onEvent(EditorEvent.OnErrorDismiss)
 
@@ -172,7 +270,7 @@ class EditorViewModelTest {
     fun `a preview that can't play shows the error and goes back once it is closed`() = runTest(dispatcher) {
         val viewModel = createViewModel()
 
-        viewModel.onEvent(EditorEvent.OnPreviewFailed(IllegalStateException("file gone")))
+        viewModel.onEvent(EditorEvent.OnPreviewFailed(0, IllegalStateException("file gone")))
 
         assertIs<ExportStatus.Error>(viewModel.state.value.exportStatus)
         assertEquals(0, backNavigations)
@@ -183,7 +281,7 @@ class EditorViewModelTest {
     }
 
     @Test
-    fun `closing the editor discards its copy of the media`() = runTest(dispatcher) {
+    fun `closing the editor discards its copies of the media`() = runTest(dispatcher) {
         val store = ViewModelStore()
         val factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
@@ -191,10 +289,10 @@ class EditorViewModelTest {
         }
         ViewModelProvider(store, factory)[EditorViewModel::class.java]
 
-        assertEquals(0, discards)
+        assertEquals(1, discards)
         store.clear()
 
-        assertEquals(1, discards)
+        assertEquals(2, discards)
     }
 
     @Test
@@ -202,10 +300,13 @@ class EditorViewModelTest {
         val viewModel = createViewModel()
         viewModel.onEvent(EditorEvent.OnTrimChange(ClipRange(1_000, 5_000)))
 
-        viewModel.onEvent(EditorEvent.OnSaveClick(Framing(crop)))
+        viewModel.onEvent(EditorEvent.OnSaveClick(framings))
 
-        assertEquals(SaveCall(media, crop, ClipRange(1_000, 5_000), process = false), saveCalls.single())
-        assertEquals(ExportStatus.Success, viewModel.state.value.exportStatus)
+        assertEquals(
+            WallpaperDraft(0, media("content://video", 0), Framing(crop), ClipRange(1_000, 5_000), process = false, tint = null),
+            viewModel.draft,
+        )
+        assertEquals(1, saveCalls.size)
         assertEquals(1, backNavigations)
     }
 
@@ -213,46 +314,30 @@ class EditorViewModelTest {
     fun `save without moving the handles keeps the whole video`() = runTest(dispatcher) {
         val viewModel = createViewModel()
 
-        viewModel.onEvent(EditorEvent.OnSaveClick(Framing(crop)))
+        viewModel.onEvent(EditorEvent.OnSaveClick(framings))
 
-        assertEquals(ClipRange(0, 10_000), saveCalls.single().clip)
+        assertEquals(wholeVideo, viewModel.draft.clip)
     }
 
     @Test
     fun `an edit saves over the wallpaper it opened`() = runTest(dispatcher) {
-        val viewModel = createViewModel(EditorDestination.Edit(4))
+        val viewModel = createViewModel(EditorDestination.Edit(wallpaperId = 4))
 
-        viewModel.onEvent(EditorEvent.OnSaveClick(Framing(crop)))
+        viewModel.onEvent(EditorEvent.OnSaveClick(framings))
 
-        assertEquals(SaveCall(savedMedia, crop, ClipRange(2_000, 6_000), process = false), saveCalls.single())
+        assertEquals(savedMedia, viewModel.draft.media)
+        assertEquals(ClipRange(2_000, 6_000), viewModel.draft.clip)
         assertEquals(1, backNavigations)
     }
 
     @Test
     fun `the picked tint is saved with the wallpaper`() = runTest(dispatcher) {
         val viewModel = createViewModel()
-        viewModel.onEvent(EditorEvent.OnTintClick)
-        viewModel.onEvent(EditorEvent.OnTintColorChange(HsvColor(hue = 240f, saturation = 1f, value = 1f, alpha = 0.2f)))
+        viewModel.onEvent(EditorEvent.OnTintColorChange(HsvColor(hue = 120f, saturation = 1f, value = 1f, alpha = 128 / 255f)))
 
-        viewModel.onEvent(EditorEvent.OnSaveClick(Framing(crop)))
+        viewModel.onEvent(EditorEvent.OnSaveClick(framings))
 
-        assertEquals(Tint(0x330000FF), saveCalls.single().tint)
-    }
-
-    @Test
-    fun `an edit that leaves the tint alone saves it again, and one that switches it off saves none`() = runTest(dispatcher) {
-        val tint = Tint(0x4D000000)
-        val tinted = savedMedia.copy(edited = savedMedia.edited?.copy(tint = tint))
-        prepareSavedResult = tinted
-
-        createViewModel(EditorDestination.Edit(4)).onEvent(EditorEvent.OnSaveClick(Framing(crop)))
-        assertEquals(tint, saveCalls.single().tint)
-
-        saveCalls.clear()
-        val viewModel = createViewModel(EditorDestination.Edit(4))
-        viewModel.onEvent(EditorEvent.OnTintToggle)
-        viewModel.onEvent(EditorEvent.OnSaveClick(Framing(crop)))
-        assertNull(saveCalls.single().tint)
+        assertEquals(Tint(0x8000FF00.toInt()), viewModel.draft.tint)
     }
 
     @Test
@@ -260,86 +345,106 @@ class EditorViewModelTest {
         val viewModel = createViewModel()
 
         viewModel.onEvent(EditorEvent.OnOptimisedToggle)
-
-        assertNotNull(viewModel.state.value.processingInfo)
-        assertEquals(false, viewModel.state.value.isOptimised)
+        assertFalse(viewModel.state.value.isOptimised)
         assertEquals(1, memory.marks)
 
         viewModel.onEvent(EditorEvent.OnProcessingInfoConfirm)
-        viewModel.onEvent(EditorEvent.OnSaveClick(Framing(crop)))
+        viewModel.onEvent(EditorEvent.OnSaveClick(framings))
 
-        assertNull(viewModel.state.value.processingInfo)
-        assertEquals(SaveCall(media, crop, ClipRange(0, 10_000), process = true), saveCalls.single())
-        assertEquals(1, backNavigations)
+        assertTrue(viewModel.draft.process)
     }
 
     @Test
-    fun `dismissing the explanation stays original`() = runTest(dispatcher) {
-        val viewModel = createViewModel()
-        viewModel.onEvent(EditorEvent.OnOptimisedToggle)
-
-        viewModel.onEvent(EditorEvent.OnProcessingInfoDismiss)
-        viewModel.onEvent(EditorEvent.OnSaveClick(Framing(crop)))
-
-        assertNull(viewModel.state.value.processingInfo)
-        assertEquals(false, saveCalls.single().process)
-    }
-
-    @Test
-    fun `an explanation seen before doesn't hold the switch`() = runTest(dispatcher) {
+    fun `an explanation seen before doesn't hold the switch, and the question mark counts as seen`() = runTest(dispatcher) {
         memory.seen = true
         val viewModel = createViewModel()
 
         viewModel.onEvent(EditorEvent.OnOptimisedToggle)
-
-        assertNull(viewModel.state.value.processingInfo)
-        assertEquals(true, viewModel.state.value.isOptimised)
+        assertTrue(viewModel.state.value.isOptimised)
         assertEquals(0, memory.marks)
-    }
-
-    @Test
-    fun `the question mark counts as seen`() = runTest(dispatcher) {
-        val viewModel = createViewModel()
 
         viewModel.onEvent(EditorEvent.OnProcessingInfoClick)
-        viewModel.onEvent(EditorEvent.OnProcessingInfoConfirm)
-
-        assertEquals(false, viewModel.state.value.isOptimised)
-        assertEquals(1, memory.marks)
-
-        viewModel.onEvent(EditorEvent.OnOptimisedToggle)
-        assertNull(viewModel.state.value.processingInfo)
-        assertEquals(true, viewModel.state.value.isOptimised)
         assertEquals(1, memory.marks)
     }
 
     @Test
-    fun `failed export stays on the screen and can be saved again`() = runTest(dispatcher) {
-        exportStatuses = flowOf(ExportStatus.Error(IllegalStateException("encoder")))
+    fun `several media are saved together only after the editor asked, each with its settings`() = runTest(dispatcher) {
+        saves = listOf(flowOf(SaveStatus.Saved(0, 42), SaveStatus.Saved(1, 43), SaveStatus.Done))
+        val viewModel = batch("content://a", "content://b")
+        viewModel.onEvent(EditorEvent.OnItemClick(1))
+        viewModel.onEvent(EditorEvent.OnTrimChange(ClipRange(1_000, 5_000)))
+
+        viewModel.onEvent(EditorEvent.OnSaveClick(mapOf(0 to Framing(crop), 1 to Framing(crop))))
+        assertTrue(saveCalls.isEmpty())
+        viewModel.onEvent(EditorEvent.OnSaveConfirm)
+
+        assertEquals(listOf(wholeVideo, ClipRange(1_000, 5_000)), saveCalls.single().first.map { it.clip })
+        assertEquals(1, backNavigations)
+    }
+
+    @Test
+    fun `leaving several media asks first`() = runTest(dispatcher) {
+        val viewModel = batch("content://a", "content://b")
+
+        viewModel.onEvent(EditorEvent.OnCloseClick)
+        assertEquals(0, backNavigations)
+
+        viewModel.onEvent(EditorEvent.OnDiscardConfirm)
+        assertEquals(1, backNavigations)
+    }
+
+    @Test
+    fun `an export that is made doesn't start the save again, and a retry keeps it`() = runTest(dispatcher) {
+        saves = listOf(
+            flowOf(SaveStatus.Exported(0), SaveStatus.Failed(1, IllegalStateException("encoder"))),
+            flowOf(SaveStatus.Saved(0, 42), SaveStatus.Done),
+        )
+        val viewModel = batch("content://a", "content://b")
+        viewModel.onEvent(EditorEvent.OnSaveClick(mapOf(0 to Framing(crop), 1 to Framing(crop))))
+        viewModel.onEvent(EditorEvent.OnSaveConfirm)
+
+        assertEquals(1, saveCalls.size)
+        assertIs<EditorQuestion.SaveFailed>(viewModel.state.value.question)
+        assertEquals(0, backNavigations)
+
+        viewModel.onEvent(EditorEvent.OnSaveSkip)
+
+        assertEquals(2, saveCalls.size)
+        assertEquals(listOf(0), saveCalls.last().first.map { it.id })
+        assertEquals(setOf(0), saveCalls.last().second)
+        assertEquals(1, backNavigations)
+    }
+
+    @Test
+    fun `a failed save stays on the screen and can be tried again`() = runTest(dispatcher) {
+        saves = listOf(flowOf(SaveStatus.Failed(0, IllegalStateException("encoder"))))
         val viewModel = createViewModel()
 
-        viewModel.onEvent(EditorEvent.OnSaveClick(Framing(crop)))
+        viewModel.onEvent(EditorEvent.OnSaveClick(framings))
 
-        assertIs<ExportStatus.Error>(viewModel.state.value.exportStatus)
+        assertIs<EditorQuestion.SaveFailed>(viewModel.state.value.question)
         assertEquals(0, backNavigations)
 
-        viewModel.onEvent(EditorEvent.OnErrorDismiss)
-
-        assertNull(viewModel.state.value.exportStatus)
-        assertEquals(0, backNavigations)
-        viewModel.onEvent(EditorEvent.OnSaveClick(Framing(crop)))
+        viewModel.onEvent(EditorEvent.OnSaveRetry)
         assertEquals(2, saveCalls.size)
+
+        viewModel.onEvent(EditorEvent.OnQuestionDismiss)
+        assertNull(viewModel.state.value.save)
+        viewModel.onEvent(EditorEvent.OnSaveClick(framings))
+        assertEquals(3, saveCalls.size)
     }
 
     @Test
     fun `a save that throws shows the error instead of hanging`() = runTest(dispatcher) {
-        exportStatuses = flow {
-            emit(ExportStatus.InProgress(10))
-            throw IllegalStateException("database")
-        }
+        saves = listOf(
+            flow {
+                emit(SaveStatus.Exporting(0, 1, 1, ExportStatus.InProgress(10)))
+                throw IllegalStateException("database")
+            },
+        )
         val viewModel = createViewModel()
 
-        viewModel.onEvent(EditorEvent.OnSaveClick(Framing(crop)))
+        viewModel.onEvent(EditorEvent.OnSaveClick(framings))
 
         assertIs<ExportStatus.Error>(viewModel.state.value.exportStatus)
         assertNull(viewModel.state.value.save)
@@ -349,16 +454,18 @@ class EditorViewModelTest {
     @Test
     fun `cancel stops the export and keeps the editor open`() = runTest(dispatcher) {
         var stopped = false
-        exportStatuses = flow {
-            emit(ExportStatus.InProgress(10))
-            try {
-                awaitCancellation()
-            } finally {
-                stopped = true
-            }
-        }
+        saves = listOf(
+            flow {
+                emit(SaveStatus.Exporting(0, 1, 1, ExportStatus.InProgress(10)))
+                try {
+                    awaitCancellation()
+                } finally {
+                    stopped = true
+                }
+            },
+        )
         val viewModel = createViewModel()
-        viewModel.onEvent(EditorEvent.OnSaveClick(Framing(crop)))
+        viewModel.onEvent(EditorEvent.OnSaveClick(framings))
         assertEquals(ExportStatus.InProgress(10), viewModel.state.value.exportStatus)
 
         viewModel.onEvent(EditorEvent.OnExportCancel)

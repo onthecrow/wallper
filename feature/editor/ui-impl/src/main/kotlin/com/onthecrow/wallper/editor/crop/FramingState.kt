@@ -34,6 +34,9 @@ internal class FramingState(
     start: Framing?,
     restored: Restored? = null,
 ) {
+    /** For [FramingStates], which saves a state without the media it belongs to. */
+    val mediaSizeForSave: IntSize get() = mediaSize
+
     /** Whether [Framing.crop] is the base one; a new wallpaper's is. */
     private val baseIsFirst = start == null || start.crop.isPortrait == (screenAspectRatio < 1f)
 

@@ -3,14 +3,24 @@ package com.onthecrow.wallper.editor
 import com.onthecrow.wallper.core.navigation.Destination
 import kotlinx.serialization.Serializable
 
-/** The editor: crops and trims picked media into a new wallpaper, or a saved one again. */
+/** The editor: crops and trims picked media into new wallpapers, or a saved one again. */
 sealed interface EditorDestination : Destination {
 
-    /** Freshly picked media [uri]. */
+    /**
+     * Freshly picked media at [uris], one or several: each becomes a wallpaper. [skipped] more were picked
+     * with them that the editor can't open, which it says.
+     */
     @Serializable
-    data class New(val uri: String) : EditorDestination
+    data class New(val uris: List<String>, val skipped: Int = 0) : EditorDestination {
+        constructor(uri: String) : this(listOf(uri))
+    }
 
     /** Saved wallpaper [wallpaperId]. Only one that keeps its original can be edited. */
     @Serializable
     data class Edit(val wallpaperId: Int) : EditorDestination
+
+    companion object {
+        /** The most media the editor opens at once: each is copied before it shows. */
+        const val MAX_MEDIA = 100
+    }
 }
