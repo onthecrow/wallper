@@ -4,8 +4,8 @@ import com.onthecrow.wallper.core.model.SlideDuration
 import com.onthecrow.wallper.core.model.SlideTransition
 
 /**
- * Saves a group of [memberIds], in their order, each shown for [slideDuration] and coming in through
- * [transition]: a new one at the end of the
+ * Saves a group of [memberIds], in their order (shown in a random one with [shuffle]), each shown for
+ * [slideDuration] and coming in through [transition]: a new one at the end of the
  * list with no [id], which becomes the active wallpaper if the user wants new ones to; otherwise group [id]
  * in place of what it had. Returns the group's id.
  */
@@ -15,5 +15,6 @@ interface SaveWallpaperGroupUseCase {
         memberIds: List<Int>,
         slideDuration: SlideDuration,
         transition: SlideTransition = SlideTransition.NONE,
+        shuffle: Boolean = false,
     ): Int
 }

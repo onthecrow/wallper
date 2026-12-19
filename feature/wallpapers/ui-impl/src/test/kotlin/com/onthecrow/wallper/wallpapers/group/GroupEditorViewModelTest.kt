@@ -56,6 +56,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -66,6 +67,7 @@ class GroupEditorViewModelTest {
         val memberIds: List<Int>,
         val slideDuration: SlideDuration,
         val transition: SlideTransition = SlideTransition.NONE,
+        val shuffle: Boolean = false,
     )
 
     private val dispatcher = UnconfinedTestDispatcher()
@@ -110,9 +112,10 @@ class GroupEditorViewModelTest {
                 memberIds: List<Int>,
                 slideDuration: SlideDuration,
                 transition: SlideTransition,
+                shuffle: Boolean,
             ): Int {
                 saveError?.let { throw it }
-                saves += SaveCall(id, memberIds, slideDuration, transition)
+                saves += SaveCall(id, memberIds, slideDuration, transition, shuffle)
                 return id ?: 10
             }
         },
@@ -396,6 +399,21 @@ class GroupEditorViewModelTest {
 
         assertTrue(deleted.isEmpty())
         assertEquals(1, backNavigations)
+    }
+
+    @Test
+    fun `a series is saved shuffled or not, and an edited one opens as it was saved`() = runTest(dispatcher) {
+        wallpapers.value = listOf(blackHole, first, second, group.copy(shuffle = true))
+        val viewModel = createViewModel(groupId = 4)
+        assertTrue(viewModel.state.value.shuffle)
+
+        viewModel.onEvent(GroupEditorEvent.OnSaveClick)
+        assertTrue(saves.single().shuffle)
+
+        val other = createViewModel(groupId = 4)
+        other.onEvent(GroupEditorEvent.OnShuffleClick)
+        other.onEvent(GroupEditorEvent.OnSaveClick)
+        assertFalse(saves.last().shuffle)
     }
 
     @Test

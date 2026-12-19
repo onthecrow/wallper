@@ -11,7 +11,6 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Size
 import androidx.media3.effect.GlMatrixTransformation
-import androidx.media3.effect.RgbMatrix
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.Effects
@@ -23,7 +22,6 @@ import androidx.media3.transformer.Transformer
 import com.onthecrow.wallper.core.coroutines.DispatchersProvider
 import com.onthecrow.wallper.core.model.ClipRange
 import com.onthecrow.wallper.core.model.CropRect
-import com.onthecrow.wallper.core.model.Tint
 import com.onthecrow.wallper.editor.domain.model.ExportOutput
 import com.onthecrow.wallper.editor.domain.model.ExportStatus
 import com.onthecrow.wallper.editor.domain.model.VideoExportException
@@ -53,7 +51,6 @@ internal class TransformerVideoExporter @Inject constructor(
         outputPath: String,
         crop: CropRect,
         clip: ClipRange,
-        tint: Tint?,
     ): Flow<ExportStatus> = callbackFlow {
         // Disk work: off the main thread, which only drives the Transformer.
         val metadata = withContext(dispatchersProvider.io) {
@@ -61,7 +58,7 @@ internal class TransformerVideoExporter @Inject constructor(
             File(outputPath).parentFile?.mkdirs()
             getVideoMetadata(inputPath)
         }
-        val item = getEditedMediaItemForVideo(inputPath, crop, clip, tint, metadata)
+        val item = getEditedMediaItemForVideo(inputPath, crop, clip, metadata)
         // What it makes: the crop as it is shown, until an encoder that can't take it says otherwise.
         var output = ExportOutput(
             width = crop.width,
@@ -169,24 +166,11 @@ internal class TransformerVideoExporter @Inject constructor(
         override fun getGlMatrixArray(presentationTimeUs: Long): FloatArray = matrix
     }
 
-    /**
-     * Puts [tint] into every frame. An SDR video is processed in its own gamma values, so the frames come
-     * out as the wallpaper's renderers and the editor's preview show the tint. Media3 folds it into the
-     * crop's shader: no pass of its own.
-     */
-    @OptIn(UnstableApi::class)
-    private class TintEffect(tint: Tint) : RgbMatrix {
-        private val matrix = TintMatrix(tint).toGlArray()
-
-        override fun getMatrix(presentationTimeUs: Long, useHdr: Boolean): FloatArray = matrix
-    }
-
     @OptIn(UnstableApi::class)
     private fun getEditedMediaItemForVideo(
         inputPath: String,
         crop: CropRect,
         clip: ClipRange,
-        tint: Tint?,
         videoMetadata: VideoMetadata,
     ): EditedMediaItem {
         return EditedMediaItem.Builder(
@@ -205,10 +189,7 @@ internal class TransformerVideoExporter @Inject constructor(
             .setEffects(
                 Effects(
                     listOf(),
-                    listOfNotNull(
-                        CropTransformation(crop, videoMetadata.displayWidth, videoMetadata.displayHeight),
-                        tint?.let(::TintEffect),
-                    ),
+                    listOf(CropTransformation(crop, videoMetadata.displayWidth, videoMetadata.displayHeight)),
                 )
             )
             .build()

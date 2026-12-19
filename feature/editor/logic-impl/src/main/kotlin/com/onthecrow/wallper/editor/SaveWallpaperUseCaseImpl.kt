@@ -71,7 +71,7 @@ internal class SaveWallpaperUseCaseImpl @Inject constructor(
         var done = false
         try {
             mediaStorage.delete(output.path)
-            videoExporter.export(draft.media.path, output.path, area.rect, draft.clip, draft.tint).collect { status ->
+            videoExporter.export(draft.media.path, output.path, area.rect, draft.clip).collect { status ->
                 when (status) {
                     is ExportStatus.InProgress -> emit(SaveStatus.Exporting(draft.id, index, total, status))
                     is ExportStatus.Error -> error = status.error
@@ -125,8 +125,8 @@ internal class SaveWallpaperUseCaseImpl @Inject constructor(
                 ?: persistThumbnail(media.type, media.slot)?.also(persisted::add).orEmpty()
             val wallpaper = if (export != null) {
                 // The export is all a processed video needs: it can't be edited again, so the original goes.
-                // The tint is in its frames; the thumbnail, made before, is shown under it. Its windows are in
-                // pixels of the export as asked for: an encoder that made it smaller kept its proportions.
+                // Its tint is kept beside it and drawn each time, as an original's. Its windows are in pixels of
+                // the export as asked for: an encoder that made it smaller kept its proportions.
                 NewWallpaper.ProcessedVideo(
                     path = mediaStorage.persistTempProcessed(media.slot).also(persisted::add),
                     thumbnailPath = thumbnailPath,

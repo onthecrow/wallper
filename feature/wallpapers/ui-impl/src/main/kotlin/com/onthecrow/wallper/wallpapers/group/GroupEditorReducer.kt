@@ -20,6 +20,7 @@ internal class GroupEditorReducer @Inject constructor() : Reducer<GroupEditorSta
                 members = event.memberIds,
                 slideDuration = event.slideDuration,
                 transition = event.transition,
+                shuffle = event.shuffle,
                 isLoaded = true,
             )
             is GroupEditorEvent.OnTransitionsOffered -> if (!event.offered && state.step == GroupEditorStep.TRANSITION) {
@@ -78,8 +79,9 @@ internal class GroupEditorReducer @Inject constructor() : Reducer<GroupEditorSta
             is GroupEditorEvent.OnMemberRemove -> state.copy(members = state.members - event.id)
             is GroupEditorEvent.OnMembersReorder -> state.copy(members = event.memberIds)
             is GroupEditorEvent.OnDurationPick -> state.copy(slideDuration = event.duration)
+            GroupEditorEvent.OnShuffleClick -> state.copy(shuffle = !state.shuffle)
             GroupEditorEvent.OnSaveClick -> if (state.canSave) {
-                state.copy(save = GroupSaveRequest(state.memberItems.map { it.id }, state.slideDuration, state.transition))
+                state.copy(save = GroupSaveRequest(state.memberItems.map { it.id }, state.slideDuration, state.transition, state.shuffle))
             } else {
                 state
             }

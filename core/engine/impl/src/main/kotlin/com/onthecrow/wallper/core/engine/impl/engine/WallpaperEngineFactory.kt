@@ -66,6 +66,7 @@ internal class WallpaperEngineFactory @Inject constructor(
                         scope = scope,
                         timeSource = TimeSource.Monotonic,
                         host = host,
+                        order = SlideOrder(slides.size, wallpaper.shuffle),
                         newStage = { hostOf ->
                             stage(seriesSwitch, baseContext, surfaceHolder, wallpaper.copy(slides = slides), isPreview, host, hostOf, scope)
                         },

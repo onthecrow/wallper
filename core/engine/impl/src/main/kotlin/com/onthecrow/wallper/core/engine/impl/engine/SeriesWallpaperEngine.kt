@@ -19,8 +19,8 @@ import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
 /**
- * A series: one of its [slideCount] slides at a time, the next one after [slideDuration] of the time the
- * wallpaper is visible. With [SlideDuration.ON_WAKE] the next one comes at each screen-off, so that it is
+ * A series: one of its [slideCount] slides at a time, in their order or a random one ([order]), the next one
+ * after [slideDuration] of the time the wallpaper is visible. With [SlideDuration.ON_WAKE] the next one comes at each screen-off, so that it is
  * there when the screen turns on: no switch on screen. Not at the broadcast itself: it comes as the screen
  * starts to go off, and the wallpaper shows through the animation that follows. The switch waits until the
  * service hides the wallpaper, or [HIDE_WAIT] at most for a device that doesn't (one keeping it «visible»
@@ -45,6 +45,7 @@ internal class SeriesWallpaperEngine(
     scope: CoroutineScope,
     private val timeSource: TimeSource,
     private val host: EngineHost,
+    private val order: SlideOrder = SlideOrder(slideCount, shuffle = false),
     newStage: (hostOf: (slide: Int) -> EngineHost) -> SlideStage,
 ) : WallpaperEngine() {
 
@@ -53,7 +54,7 @@ internal class SeriesWallpaperEngine(
     private val stage = newStage(::SlideHost)
 
     /** The slide on screen. */
-    private var index = 0
+    private var index = order.first()
 
     private val failed = mutableSetOf<Int>()
     private var visible = true
@@ -173,11 +174,11 @@ internal class SeriesWallpaperEngine(
         if (next != index) show(next)
     }
 
-    /** The first slide after [after] that hasn't given up, round the end; [after] itself if it is the only one. */
-    private fun nextPlayable(after: Int): Int? =
-        (1..slideCount).map { (after + it) % slideCount }.firstOrNull { it !in failed }
+    /** The slide the [order] has after [after] among those that haven't given up; [after] itself if it is the only one. */
+    private fun nextPlayable(after: Int): Int? = order.next(after, failed)
 
     private fun show(slide: Int) {
+        order.onShown(slide)
         index = slide
         shownBefore = Duration.ZERO
         visibleSince = if (visible) timeSource.markNow() else null

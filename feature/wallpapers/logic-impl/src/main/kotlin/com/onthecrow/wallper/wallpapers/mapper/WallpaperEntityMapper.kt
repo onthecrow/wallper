@@ -45,6 +45,7 @@ internal fun WallpaperEntity.toGroup(members: List<Wallpaper>) = Wallpaper.Group
         effect = TransitionEffect.fromKey(transition),
         durationMs = transitionMs?.let(SlideTransition::duration) ?: SlideTransition.DEFAULT_DURATION_MS,
     ),
+    shuffle = shuffle,
 )
 
 /**
@@ -63,6 +64,7 @@ internal fun WallpaperEntity.toDomain(): Wallpaper? = when {
         thumbnailPath = thumbnailPath,
         isActive = isActive,
         tint = tint?.let(::Tint),
+        isTintInFrames = tintInFrames,
         // Zeros before v9: all of the export.
         frameWidth = mediaWidth,
         frameHeight = mediaHeight,
@@ -158,6 +160,7 @@ internal fun Wallpaper.toSpec(): WallpaperSpec = when (this) {
         path = path,
         thumbnailPath = thumbnailPath,
         tint = tint,
+        isTintInFrames = isTintInFrames,
         frameWidth = frameWidth,
         frameHeight = frameHeight,
         crop = crop,
@@ -168,6 +171,7 @@ internal fun Wallpaper.toSpec(): WallpaperSpec = when (this) {
         slides = members.filterNot { it is Wallpaper.Group }.map { it.toSpec() },
         slideDuration = slideDuration,
         transition = transition,
+        shuffle = shuffle,
     )
 }
 
@@ -180,6 +184,7 @@ internal fun groupEntity(
     slideDuration: SlideDuration,
     transition: SlideTransition = SlideTransition.NONE,
     isActive: Boolean = false,
+    shuffle: Boolean = false,
 ) = WallpaperEntity(
     id = id,
     type = MediaType.VIDEO,
@@ -200,4 +205,5 @@ internal fun groupEntity(
     slideDurationMs = slideDuration.ms,
     transition = transition.effect.takeUnless { transition.isNone }?.key,
     transitionMs = transition.durationMs.takeUnless { transition.isNone },
+    shuffle = shuffle,
 )

@@ -44,8 +44,15 @@ internal class WallpapersRepository @Inject constructor(
     suspend fun activate(id: Int) = wallpaperDao.activate(id)
 
     /** Returns the new group's id. */
-    suspend fun insertGroup(memberIds: List<Int>, slideDuration: SlideDuration, transition: SlideTransition): Int =
-        wallpaperDao.insertGroup(groupEntity(slideDuration = slideDuration, transition = transition), memberIds).toInt()
+    suspend fun insertGroup(
+        memberIds: List<Int>,
+        slideDuration: SlideDuration,
+        transition: SlideTransition,
+        shuffle: Boolean = false,
+    ): Int = wallpaperDao.insertGroup(
+        groupEntity(slideDuration = slideDuration, transition = transition, shuffle = shuffle),
+        memberIds,
+    ).toInt()
 
     /** Group [id], [isActive] as it was. */
     suspend fun updateGroup(
@@ -54,7 +61,8 @@ internal class WallpapersRepository @Inject constructor(
         slideDuration: SlideDuration,
         transition: SlideTransition,
         isActive: Boolean,
-    ) = wallpaperDao.updateGroup(groupEntity(id, slideDuration, transition, isActive), memberIds)
+        shuffle: Boolean = false,
+    ) = wallpaperDao.updateGroup(groupEntity(id, slideDuration, transition, isActive, shuffle), memberIds)
 
     /** Groups that deleted members left too small to be a series ([Wallpaper.Group.MIN_MEMBERS]). */
     suspend fun deleteTooSmallGroups() = wallpaperDao.deleteGroupsUnder(Wallpaper.Group.MIN_MEMBERS)

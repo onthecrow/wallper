@@ -41,6 +41,8 @@ internal sealed interface GroupEditorEvent : Event {
     /** A member dragged to another place: the members in their new order. */
     data class OnMembersReorder(val memberIds: List<Int>) : GroupEditorEvent
     data class OnDurationPick(val duration: SlideDuration) : GroupEditorEvent
+    /** The bar's shuffle button: a random order, or the members' own again. */
+    data object OnShuffleClick : GroupEditorEvent
     /** Opens the transition's step, where the members play through it. */
     data object OnTransitionClick : GroupEditorEvent
     /** Back from the transition's step to the members, with the transition chosen there. */
@@ -58,6 +60,7 @@ internal sealed interface GroupEditorEvent : Event {
         val memberIds: List<Int>,
         val slideDuration: SlideDuration,
         val transition: SlideTransition,
+        val shuffle: Boolean = false,
     ) : GroupEditorEvent
     data class OnTransitionsOffered(val offered: Boolean) : GroupEditorEvent
     data class OnPreviewSlidesLoaded(val slides: List<WallpaperSpec>) : GroupEditorEvent

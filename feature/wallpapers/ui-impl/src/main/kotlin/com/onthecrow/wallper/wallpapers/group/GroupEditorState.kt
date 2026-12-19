@@ -38,6 +38,8 @@ internal data class GroupEditorState(
     /** The group as it will be saved, in order. */
     val members: List<Int> = emptyList(),
     val slideDuration: SlideDuration = SlideDuration.DEFAULT,
+    /** The members show in a random order, each once before any shows again, not in theirs. */
+    val shuffle: Boolean = false,
     /** How one member comes in after another; kept as it was read where it isn't offered. */
     val transition: SlideTransition = SlideTransition.NONE,
     /** Series blend their slides here: they change on one GL thread they share (`SeriesSwitch.SHARED_GL`). */
@@ -103,4 +105,5 @@ internal data class GroupSaveRequest(
     val memberIds: List<Int>,
     val slideDuration: SlideDuration,
     val transition: SlideTransition,
+    val shuffle: Boolean = false,
 )

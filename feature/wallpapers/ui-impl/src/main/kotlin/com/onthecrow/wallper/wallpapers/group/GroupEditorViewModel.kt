@@ -192,7 +192,7 @@ internal class GroupEditorViewModel @AssistedInject constructor(
             if (group == null) {
                 navigator.navigateBack()
             } else {
-                onEvent(GroupEditorEvent.OnGroupLoaded(group.members.map { it.id }, group.slideDuration, group.transition))
+                onEvent(GroupEditorEvent.OnGroupLoaded(group.members.map { it.id }, group.slideDuration, group.transition, group.shuffle))
             }
         }
     }
@@ -200,7 +200,9 @@ internal class GroupEditorViewModel @AssistedInject constructor(
     private fun save(request: GroupSaveRequest) {
         viewModelScope.launch(dispatchersProvider.io) {
             try {
-                saveWallpaperGroupUseCase(destination.groupId, request.memberIds, request.slideDuration, request.transition)
+                saveWallpaperGroupUseCase(
+                    destination.groupId, request.memberIds, request.slideDuration, request.transition, request.shuffle,
+                )
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
