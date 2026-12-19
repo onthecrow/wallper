@@ -1,6 +1,5 @@
 package com.onthecrow.wallper.wallpapers.group
 
-import com.onthecrow.wallper.core.designsystem.component.colorpicker.HsvColor
 import com.onthecrow.wallper.core.model.SlideTransition
 import com.onthecrow.wallper.core.mvi.Reducer
 import com.onthecrow.wallper.wallpapers.model.withPreviews
@@ -88,29 +87,27 @@ internal class GroupEditorReducer @Inject constructor() : Reducer<GroupEditorSta
                 state
             }
             GroupEditorEvent.OnTintClose -> if (state.step == GroupEditorStep.TINT) {
-                state.copy(step = GroupEditorStep.ARRANGE, stepGoesBack = true, tintNotice = null)
+                state.copy(step = GroupEditorStep.ARRANGE, stepGoesBack = true, tintNotice = false)
             } else {
                 state
             }
             GroupEditorEvent.OnTintToggle -> if (state.tint.isOn) {
                 state.copy(tint = state.tint.copy(isOn = false))
             } else {
-                state.switchTintOn(color = null)
+                state.switchTintOn()
             }
-            is GroupEditorEvent.OnTintColorChange -> when {
-                state.tint.isOn -> state.copy(tint = state.tint.copy(color = event.color))
-                // The finger is still on the picker while the notice is read: only the first touch asks.
-                state.tintNotice != null -> state
-                else -> state.switchTintOn(event.color)
-            }
-            is GroupEditorEvent.OnTintNoticeConfirm -> state.tintNotice?.let { notice ->
+            // Only the colour: the switch says whether the series has the tint.
+            is GroupEditorEvent.OnTintColorChange -> state.copy(tint = state.tint.copy(color = event.color))
+            is GroupEditorEvent.OnTintNoticeConfirm -> if (state.tintNotice) {
                 state.copy(
-                    tint = GroupTint(isOn = true, color = notice.color ?: state.tint.color),
-                    tintNotice = null,
+                    tint = state.tint.copy(isOn = true),
+                    tintNotice = false,
                     isTintNoticeDue = state.isTintNoticeDue && !event.dontShowAgain,
                 )
-            } ?: state
-            GroupEditorEvent.OnTintNoticeDismiss -> state.copy(tintNotice = null)
+            } else {
+                state
+            }
+            GroupEditorEvent.OnTintNoticeDismiss -> state.copy(tintNotice = false)
             is GroupEditorEvent.OnTintNoticeLoaded -> state.copy(isTintNoticeDue = event.isDue)
             GroupEditorEvent.OnSaveClick -> if (state.canSave) {
                 state.copy(save = GroupSaveRequest(state.memberItems.map { it.id }, state.slideDuration, state.transition, state.shuffle, state.tint.tint))
@@ -124,12 +121,9 @@ internal class GroupEditorReducer @Inject constructor() : Reducer<GroupEditorSta
             is GroupEditorEvent.OnMemberSettingsClick -> state
         }
 
-    /** The series' tint on, with [color] if the picker gave one; first the notice of what it does, while that is due. */
-    private fun GroupEditorState.switchTintOn(color: HsvColor?): GroupEditorState = if (isTintNoticeDue) {
-        copy(tintNotice = TintNotice(color))
-    } else {
-        copy(tint = GroupTint(isOn = true, color = color ?: tint.color))
-    }
+    /** The series' tint on; first the notice of what it does, while that is due. */
+    private fun GroupEditorState.switchTintOn(): GroupEditorState =
+        if (isTintNoticeDue) copy(tintNotice = true) else copy(tint = tint.copy(isOn = true))
 
     /** Members keep their order; the newly picked ones follow, in the list's order. Then back to the members. */
     private fun GroupEditorState.confirmPick(): GroupEditorState {

@@ -69,7 +69,7 @@ internal fun TintStep(state: GroupEditorState, onEvent: (GroupEditorEvent) -> Un
             modifier = Modifier.padding(start = PanelMargin, end = PanelMargin, bottom = PanelMargin),
         )
     }
-    if (state.tintNotice != null) {
+    if (state.tintNotice) {
         SeriesTintNoticeDialog(
             onConfirm = { dontShowAgain -> onEvent(GroupEditorEvent.OnTintNoticeConfirm(dontShowAgain)) },
             onDismiss = { onEvent(GroupEditorEvent.OnTintNoticeDismiss) },

@@ -434,7 +434,7 @@ class GroupEditorViewModelTest {
 
         viewModel.onEvent(GroupEditorEvent.OnTintToggle)
         assertFalse(viewModel.state.value.tint.isOn)
-        assertEquals(TintNotice(), viewModel.state.value.tintNotice)
+        assertTrue(viewModel.state.value.tintNotice)
 
         viewModel.onEvent(GroupEditorEvent.OnTintNoticeConfirm(dontShowAgain = true))
         assertTrue(viewModel.state.value.tint.isOn)

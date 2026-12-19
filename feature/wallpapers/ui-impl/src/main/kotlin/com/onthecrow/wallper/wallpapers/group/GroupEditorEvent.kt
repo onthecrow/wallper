@@ -51,7 +51,7 @@ internal sealed interface GroupEditorEvent : Event {
     data object OnTintClose : GroupEditorEvent
     /** The tint's switch; switching it on may say first what it does. */
     data object OnTintToggle : GroupEditorEvent
-    /** A touch on the picker: it also switches the tint on, or the colour would change unseen. */
+    /** A touch on the picker: the tint's colour, whether it is on or off; only the switch switches it. */
     data class OnTintColorChange(val color: HsvColor) : GroupEditorEvent
     /** OK on the notice: the tint is on. With [dontShowAgain] it isn't shown before the next one. */
     data class OnTintNoticeConfirm(val dontShowAgain: Boolean) : GroupEditorEvent

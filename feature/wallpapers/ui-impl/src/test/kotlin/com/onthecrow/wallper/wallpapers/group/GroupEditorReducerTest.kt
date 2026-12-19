@@ -265,7 +265,7 @@ class GroupEditorReducerTest {
     }
 
     @Test
-    fun `the tint switches on and off, keeping its colour, and a touch on the picker switches it on`() = runTest {
+    fun `the tint switches on and off, keeping its colour, and the picker only colours it`() = runTest {
         val green = HsvColor(hue = 120f, saturation = 1f, value = 1f, alpha = 0.5f)
 
         val on = reducer.reduce(listed, GroupEditorEvent.OnTintToggle)
@@ -277,23 +277,26 @@ class GroupEditorReducerTest {
         assertNull(off.tint.tint)
         assertEquals(green, reducer.reduce(off, GroupEditorEvent.OnTintToggle).tint.color)
 
-        assertEquals(GroupTint(isOn = true, color = green), reducer.reduce(listed, GroupEditorEvent.OnTintColorChange(green)).tint)
+        // A colour picked while it is off is kept for when it is switched on.
+        assertEquals(GroupTint(isOn = false, color = green), reducer.reduce(listed, GroupEditorEvent.OnTintColorChange(green)).tint)
     }
 
     @Test
-    fun `while the notice is due the tint waits for its OK, with the colour that was touched`() = runTest {
+    fun `while the notice is due the tint waits for its OK, and the picker never asks`() = runTest {
         val green = HsvColor(hue = 120f, saturation = 1f, value = 1f, alpha = 0.5f)
         val due = reducer.reduce(listed, GroupEditorEvent.OnTintNoticeLoaded(isDue = true))
 
-        val asked = reducer.reduce(due, GroupEditorEvent.OnTintColorChange(green))
-        assertEquals(TintNotice(green), asked.tintNotice)
+        val coloured = reducer.reduce(due, GroupEditorEvent.OnTintColorChange(green))
+        assertFalse(coloured.tintNotice)
+        assertFalse(coloured.tint.isOn)
+
+        val asked = reducer.reduce(coloured, GroupEditorEvent.OnTintToggle)
+        assertTrue(asked.tintNotice)
         assertFalse(asked.tint.isOn)
-        // The finger moves on while the notice is read.
-        assertSame(asked, reducer.reduce(asked, GroupEditorEvent.OnTintColorChange(green.copy(hue = 10f))))
 
         val dismissed = reducer.reduce(asked, GroupEditorEvent.OnTintNoticeDismiss)
         assertFalse(dismissed.tint.isOn)
-        assertNull(dismissed.tintNotice)
+        assertFalse(dismissed.tintNotice)
 
         val confirmed = reducer.reduce(asked, GroupEditorEvent.OnTintNoticeConfirm(dontShowAgain = false))
         assertEquals(GroupTint(isOn = true, color = green), confirmed.tint)
@@ -302,7 +305,7 @@ class GroupEditorReducerTest {
         assertFalse(reducer.reduce(asked, GroupEditorEvent.OnTintNoticeConfirm(dontShowAgain = true)).isTintNoticeDue)
 
         // Switching off never asks.
-        assertNull(reducer.reduce(confirmed, GroupEditorEvent.OnTintToggle).tintNotice)
+        assertFalse(reducer.reduce(confirmed, GroupEditorEvent.OnTintToggle).tintNotice)
     }
 
     @Test

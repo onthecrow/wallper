@@ -46,8 +46,8 @@ internal data class GroupEditorState(
     val tint: GroupTint = GroupTint(),
     /** Switching the tint on still says what it does first ([tintNotice]); false until that is read. */
     val isTintNoticeDue: Boolean = false,
-    /** The notice on screen, with the tint that waits for its OK; null when it isn't. */
-    val tintNotice: TintNotice? = null,
+    /** The notice is on screen: the tint waits for its OK. */
+    val tintNotice: Boolean = false,
     /** How one member comes in after another; kept as it was read where it isn't offered. */
     val transition: SlideTransition = SlideTransition.NONE,
     /** Series blend their slides here: they change on one GL thread they share (`SeriesSwitch.SHARED_GL`). */
@@ -124,9 +124,6 @@ internal data class GroupTint(
         fun of(tint: Tint?): GroupTint = tint?.let { GroupTint(isOn = true, color = HsvColor.fromArgb(it.argb)) } ?: GroupTint()
     }
 }
-
-/** The tint waits to be switched on until the notice is read; with [color] it was the picker that was touched. */
-internal data class TintNotice(val color: HsvColor? = null)
 
 /** Leaving without saving; [deleteIds] are the wallpapers made for the group that go with it. */
 internal data class GroupLeave(val deleteIds: List<Int> = emptyList())
