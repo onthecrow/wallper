@@ -1,7 +1,8 @@
-@file:OptIn(ExperimentalLayoutApi::class)
+@file:OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 
 package com.onthecrow.wallper.blackhole
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,9 +16,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -46,18 +52,40 @@ import com.onthecrow.wallper.blackhole.view.SHEET_HEIGHT_FRACTION
 import com.onthecrow.wallper.blackhole.view.SectionTitle
 import com.onthecrow.wallper.blackhole.view.SliderRow
 import com.onthecrow.wallper.blackhole.view.SwitchRow
+import com.onthecrow.wallper.core.designsystem.component.EditorListButton
+import com.onthecrow.wallper.core.designsystem.component.LeaveWithoutSavingDialog
+import com.onthecrow.wallper.core.designsystem.component.SaveBar
+import com.onthecrow.wallper.editor.EditorHost
+import com.onthecrow.wallper.core.designsystem.R as DesignR
 import kotlin.math.roundToInt
 
 /**
- * The live preview on the whole screen (a drag turns the camera) with the user settings in a bottom sheet
- * over it, stored as they change. What most people change comes first; the rest waits under Advanced.
+ * The live preview on the whole screen (a drag turns the camera) under a clear bar, with the user settings in a
+ * bottom sheet over it and Save under them. The settings are a draft until they are saved. What most people
+ * change comes first; the rest waits under Advanced.
+ *
+ * In the editor ([host]) the bar has its list and Save is its save of everything; with several wallpapers open
+ * there, leaving is the editor's too.
  */
 @Composable
 internal fun BlackHoleSettingsScreen(
     state: BlackHoleSettingsState,
     onEvent: (BlackHoleSettingsEvent) -> Unit,
     modifier: Modifier = Modifier,
+    host: EditorHost? = null,
 ) {
+    val leavesWithEditor = host?.isBatch == true
+    val onCloseClick = { if (leavesWithEditor) host?.onCloseClick() ?: Unit else onEvent(BlackHoleSettingsEvent.OnCloseClick) }
+    // Alone, back with changes asks first; without any it just leaves.
+    BackHandler(enabled = !leavesWithEditor && state.hasChanges) { onEvent(BlackHoleSettingsEvent.OnCloseClick) }
+    if (state.asksLeave) {
+        LeaveWithoutSavingDialog(
+            text = stringResource(DesignR.string.leave_without_saving_text),
+            onConfirm = { onEvent(BlackHoleSettingsEvent.OnLeaveConfirm) },
+            onDismiss = { onEvent(BlackHoleSettingsEvent.OnLeaveDismiss) },
+        )
+    }
+
     BoxWithConstraints(modifier = modifier.background(Color.Black)) {
         BlackHolePreview(
             config = state.toPreviewConfig(),
@@ -67,32 +95,48 @@ internal fun BlackHoleSettingsScreen(
             onFailure = { onEvent(BlackHoleSettingsEvent.OnRenderFailure(it)) },
             modifier = Modifier.fillMaxSize(),
         )
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .statusBarsPadding()
-                .padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            if (state.isDebugAvailable) {
-                PreviewStats(
-                    fps = state.fps,
-                    gpuMs = state.gpuMs,
-                    quality = state.quality,
-                    renderScale = state.quality.effectiveRenderScale(state.params.frames),
-                    isTablesLoading = state.isTablesLoading,
-                    tablesError = state.tablesError,
-                    renderFailure = state.renderFailure,
+        Column(modifier = Modifier.align(Alignment.TopStart)) {
+            // Clear, over the preview, which is dark whatever the theme.
+            CenterAlignedTopAppBar(
+                title = { Text(stringResource(R.string.black_hole_settings_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onCloseClick) {
+                        Icon(painter = painterResource(DesignR.drawable.ic_arrow_back), contentDescription = stringResource(DesignR.string.back))
+                    }
+                },
+                actions = {
+                    if (host?.hasList == true) EditorListButton(onClick = host::onListClick)
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color.Transparent,
+                    titleContentColor = Color.White,
+                    navigationIconContentColor = Color.White,
+                ),
+            )
+            Column(
+                modifier = Modifier.padding(horizontal = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (state.isDebugAvailable) {
+                    PreviewStats(
+                        fps = state.fps,
+                        gpuMs = state.gpuMs,
+                        quality = state.quality,
+                        renderScale = state.quality.effectiveRenderScale(state.params.frames),
+                        isTablesLoading = state.isTablesLoading,
+                        tablesError = state.tablesError,
+                        renderFailure = state.renderFailure,
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.black_hole_preview_drag_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White,
+                    modifier = Modifier
+                        .background(HintBackground, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
-            Text(
-                text = stringResource(R.string.black_hole_preview_drag_hint),
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White,
-                modifier = Modifier
-                    .background(HintBackground, RoundedCornerShape(8.dp))
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-            )
         }
         // Only what the list shows goes in: the frame stats change every second and must not recompose it.
         val settings = state.settings
@@ -100,11 +144,18 @@ internal fun BlackHoleSettingsScreen(
         val isTimeFrozen = state.isTimeFrozen
         val isDebugAvailable = state.isDebugAvailable
         ControlsSheet(
-            title = stringResource(R.string.black_hole_settings_title),
+            title = stringResource(R.string.black_hole_settings_sheet),
             isExpanded = state.isPanelExpanded,
             onToggle = { onEvent(BlackHoleSettingsEvent.OnPanelToggle) },
             maxContentHeight = maxHeight * SHEET_HEIGHT_FRACTION,
             modifier = Modifier.align(Alignment.BottomCenter),
+            footer = {
+                SaveBar(
+                    // The editor saves all it has open; alone, the draft is stored and the screen closes.
+                    onSaveClick = { host?.onSaveClick() ?: onEvent(BlackHoleSettingsEvent.OnSaveClick(settings)) },
+                    canSave = host?.canSave ?: true,
+                )
+            },
         ) {
             SettingsList(settings, isAdvancedExpanded, isTimeFrozen, isDebugAvailable, onEvent)
         }

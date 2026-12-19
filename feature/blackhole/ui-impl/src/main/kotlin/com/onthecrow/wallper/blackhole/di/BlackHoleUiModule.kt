@@ -7,6 +7,8 @@ import androidx.compose.runtime.getValue
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.onthecrow.wallper.blackhole.BlackHoleDebugDestination
+import com.onthecrow.wallper.blackhole.BlackHolePageProvider
+import com.onthecrow.wallper.editor.EditorPageProvider
 import com.onthecrow.wallper.blackhole.BlackHoleDebugScreen
 import com.onthecrow.wallper.blackhole.BlackHoleDebugViewModel
 import com.onthecrow.wallper.blackhole.BlackHoleSettingsDestination
@@ -42,6 +44,10 @@ internal object BlackHoleUiModule {
                 )
             }
         }
+
+    @Provides
+    @IntoSet
+    fun provideBlackHolePages(provider: BlackHolePageProvider): EditorPageProvider = provider
 
     @Provides
     @IntoSet

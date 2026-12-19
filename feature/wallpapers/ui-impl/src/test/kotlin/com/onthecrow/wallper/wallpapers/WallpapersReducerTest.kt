@@ -156,17 +156,22 @@ class WallpapersReducerTest {
         val builtIn = WallpaperItem(5, "", false, builtIn = BuiltInWallpaper.BLACK_HOLE)
         val state = WallpapersState(entries = listOf(media, picture, optimised, series, builtIn).asEntries())
 
-        assertEquals(SelectionEdit.Media(listOf(1)), state.copy(selection = setOf(1)).selectionEdit)
+        assertEquals(SelectionEdit.Editor(listOf(1)), state.copy(selection = setOf(1)).selectionEdit)
         assertEquals(null, state.copy(selection = setOf(3)).selectionEdit)
         assertEquals(SelectionEdit.Group(4), state.copy(selection = setOf(4)).selectionEdit)
         assertEquals(SelectionEdit.BuiltInSettings(BuiltInWallpaper.BLACK_HOLE), state.copy(selection = setOf(5)).selectionEdit)
         // In the list's order, whatever order they were selected in.
-        assertEquals(SelectionEdit.Media(listOf(1, 2)), state.copy(selection = setOf(5, 4, 3, 2, 1)).selectionEdit)
-        assertEquals(null, state.copy(selection = setOf(3, 4, 5)).selectionEdit)
+        assertEquals(
+            SelectionEdit.Editor(listOf(1, 2, 4, 5), seriesIds = setOf(4), builtIns = mapOf(5 to BuiltInWallpaper.BLACK_HOLE.key)),
+            state.copy(selection = setOf(5, 4, 3, 2, 1)).selectionEdit,
+        )
+        // An optimised video has nothing to edit: what is left alone opens what is its own.
+        assertEquals(SelectionEdit.Group(4), state.copy(selection = setOf(3, 4)).selectionEdit)
+        assertEquals(SelectionEdit.Editor(listOf(1, 2)), state.copy(selection = setOf(1, 2)).selectionEdit)
         // The built-ins stay.
         assertEquals(listOf(1, 2, 3, 4), state.copy(selection = setOf(1, 2, 3, 4, 5)).deletable)
 
-        assertEquals(emptySet(), reducer.reduce(state.copy(selection = setOf(1)), WallpapersEvent.OnSelectionEditClick(SelectionEdit.Media(listOf(1)))).selection)
+        assertEquals(emptySet(), reducer.reduce(state.copy(selection = setOf(1)), WallpapersEvent.OnSelectionEditClick(SelectionEdit.Editor(listOf(1)))).selection)
     }
 
     @Test

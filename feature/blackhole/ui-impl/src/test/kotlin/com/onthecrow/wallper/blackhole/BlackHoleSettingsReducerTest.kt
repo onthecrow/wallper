@@ -71,26 +71,73 @@ class BlackHoleSettingsReducerTest {
     }
 
     @Test
-    fun `the store replaces what is shown`() = runTest {
+    fun `the store replaces what is shown until something is changed here`() = runTest {
         val stored = BlackHoleSettings(starSeed = 42, cameraDistance = 50.0)
-        val state = reducer.reduce(
-            BlackHoleSettingsState(settings = BlackHoleSettings(cameraDistance = 25.0), isDebugAvailable = true),
-            BlackHoleSettingsEvent.OnSettingsChanged(stored),
+        val untouched = BlackHoleSettingsState(settings = BlackHoleSettings(cameraDistance = 25.0), isDebugAvailable = true)
+
+        assertEquals(
+            BlackHoleSettingsState(settings = stored, isDebugAvailable = true),
+            reducer.reduce(untouched, BlackHoleSettingsEvent.OnSettingsChanged(stored)),
         )
 
-        assertEquals(BlackHoleSettingsState(settings = stored, isDebugAvailable = true), state)
+        // A draft stays, and is still a change against what is stored now.
+        val draft = reducer.reduce(untouched, BlackHoleSettingsEvent.OnGyroToggle(false))
+        val later = reducer.reduce(draft, BlackHoleSettingsEvent.OnSettingsChanged(stored))
+        assertEquals(draft.settings, later.settings)
+        assertEquals(stored, later.saved)
+        assertTrue(later.hasChanges)
     }
 
     @Test
-    fun `buttons and the end of a drag are side effects only`() = runTest {
+    fun `the buttons that only the ViewModel acts on change nothing`() = runTest {
         val initial = BlackHoleSettingsState()
 
         listOf(
-            BlackHoleSettingsEvent.OnSliderChangeFinished(SettingsSlider.DISTANCE),
             BlackHoleSettingsEvent.OnShuffleStarsClick,
-            BlackHoleSettingsEvent.OnResetClick,
             BlackHoleSettingsEvent.OnDebugClick,
         ).forEach { event -> assertSame(initial, reducer.reduce(initial, event)) }
+    }
+
+    @Test
+    fun `a drag is known until it ends`() = runTest {
+        val dragged = reducer.reduce(BlackHoleSettingsState(), BlackHoleSettingsEvent.OnSliderChange(SettingsSlider.DISTANCE, 40.0))
+
+        assertTrue(dragged.isSliderDragged)
+        assertFalse(reducer.reduce(dragged, BlackHoleSettingsEvent.OnSliderChangeFinished(SettingsSlider.DISTANCE)).isSliderDragged)
+    }
+
+    @Test
+    fun `reset and a new sky change the draft only`() = runTest {
+        val stored = BlackHoleSettings(cameraDistance = 30.0, starSeed = 7)
+        val initial = BlackHoleSettingsState(settings = stored)
+
+        val reset = reducer.reduce(initial, BlackHoleSettingsEvent.OnResetClick)
+        assertEquals(BlackHoleSettings(), reset.settings)
+        assertEquals(stored, reset.saved)
+
+        assertEquals(9, reducer.reduce(initial, BlackHoleSettingsEvent.OnStarSeedPicked(9)).settings.starSeed)
+        // The same seed again would be the same sky.
+        assertEquals(8, reducer.reduce(initial, BlackHoleSettingsEvent.OnStarSeedPicked(7)).settings.starSeed)
+    }
+
+    @Test
+    fun `saved, the draft is what is stored, and leaving with a draft asks first`() = runTest {
+        val draft = reducer.reduce(BlackHoleSettingsState(), BlackHoleSettingsEvent.OnGyroToggle(false))
+        assertTrue(draft.hasChanges)
+
+        val saved = reducer.reduce(draft, BlackHoleSettingsEvent.OnSaveClick(draft.settings))
+        assertFalse(saved.hasChanges)
+        assertTrue(saved.isClosed)
+        val stored = reducer.reduce(draft, BlackHoleSettingsEvent.OnStore(draft.settings))
+        assertFalse(stored.hasChanges)
+        assertFalse(stored.isClosed)
+
+        assertTrue(reducer.reduce(BlackHoleSettingsState(), BlackHoleSettingsEvent.OnCloseClick).isClosed)
+        val asked = reducer.reduce(draft, BlackHoleSettingsEvent.OnCloseClick)
+        assertTrue(asked.asksLeave)
+        assertFalse(asked.isClosed)
+        assertFalse(reducer.reduce(asked, BlackHoleSettingsEvent.OnLeaveDismiss).asksLeave)
+        assertTrue(reducer.reduce(asked, BlackHoleSettingsEvent.OnLeaveConfirm).isClosed)
     }
 
     @Test
@@ -152,8 +199,8 @@ class BlackHoleSettingsReducerTest {
         assertEquals(40.0, moved.params.camera.distance)
         assertEquals(40.0, moved.wantedTablesKey.cameraDistance)
         assertEquals(moved.settings.previewTablesKey(), moved.wantedTablesKey)
-        // The store echoing what is shown changes nothing.
-        assertSame(moved, reducer.reduce(moved, BlackHoleSettingsEvent.OnSettingsChanged(moved.settings)))
+        // The store echoing what is shown changes what is shown in nothing.
+        assertEquals(moved.settings, reducer.reduce(moved, BlackHoleSettingsEvent.OnSettingsChanged(moved.settings)).settings)
     }
 
     @Test

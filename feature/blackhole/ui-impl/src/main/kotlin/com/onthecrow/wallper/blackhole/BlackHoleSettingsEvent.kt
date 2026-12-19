@@ -9,7 +9,7 @@ import com.onthecrow.wallper.blackhole.physics.QualitySetting
 import com.onthecrow.wallper.core.mvi.Event
 
 internal sealed interface BlackHoleSettingsEvent : Event {
-    // User actions, stored right away
+    // User actions on the draft
     data class OnQualityChange(val quality: QualitySetting) : BlackHoleSettingsEvent
     data class OnGyroToggle(val enabled: Boolean) : BlackHoleSettingsEvent
     data class OnLauncherToggle(val enabled: Boolean) : BlackHoleSettingsEvent
@@ -22,11 +22,20 @@ internal sealed interface BlackHoleSettingsEvent : Event {
     data class OnLayerToggle(val layer: PictureLayer, val enabled: Boolean) : BlackHoleSettingsEvent
     data class OnIdleFpsChange(val fps: Int) : BlackHoleSettingsEvent
     data object OnShuffleStarsClick : BlackHoleSettingsEvent
+    /** Back to the defaults; stored like any other change, with Save. */
     data object OnResetClick : BlackHoleSettingsEvent
     data object OnDebugClick : BlackHoleSettingsEvent
 
-    // User actions, stored when the drag ends: a new distance regenerates the lens tables. The ViewModel
-    // stores the last value it got with OnSliderChange.
+    /** Save on the screen alone: [settings] are stored and the screen closes. */
+    data class OnSaveClick(val settings: BlackHoleSettings) : BlackHoleSettingsEvent
+    /** The editor saves all it has open: [settings] are stored, and the screen stays the editor's. */
+    data class OnStore(val settings: BlackHoleSettings) : BlackHoleSettingsEvent
+    /** Back or the bar's arrow: out, after it asked if anything was changed. */
+    data object OnCloseClick : BlackHoleSettingsEvent
+    data object OnLeaveConfirm : BlackHoleSettingsEvent
+    data object OnLeaveDismiss : BlackHoleSettingsEvent
+
+    // A slider's drag: the preview follows it, the lens tables (a new distance needs other ones) wait for its end.
     data class OnSliderChange(val slider: SettingsSlider, val value: Double) : BlackHoleSettingsEvent
     data class OnSliderChangeFinished(val slider: SettingsSlider) : BlackHoleSettingsEvent
 
@@ -36,6 +45,8 @@ internal sealed interface BlackHoleSettingsEvent : Event {
     data object OnAdvancedToggle : BlackHoleSettingsEvent
 
     // Internal events
+    /** The sky's new seed, picked by the ViewModel. */
+    data class OnStarSeedPicked(val seed: Int) : BlackHoleSettingsEvent
     data class OnSettingsChanged(val settings: BlackHoleSettings) : BlackHoleSettingsEvent
     data class OnTablesLoaded(val key: LensTableKey, val tables: LensTables) : BlackHoleSettingsEvent
     data class OnTablesLoadFailed(val key: LensTableKey, val message: String) : BlackHoleSettingsEvent

@@ -11,6 +11,8 @@ import com.onthecrow.wallper.series.GroupEditorScreen
 import com.onthecrow.wallper.series.GroupEditorViewModel
 import com.onthecrow.wallper.series.WallpaperGroupDestination
 import com.onthecrow.wallper.series.preview.LocalSeriesPreviews
+import com.onthecrow.wallper.editor.EditorPageProvider
+import com.onthecrow.wallper.series.SeriesPageProvider
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -38,4 +40,8 @@ internal object SeriesUiModule {
                 )
             }
         }
+
+    @Provides
+    @IntoSet
+    fun provideSeriesPages(provider: SeriesPageProvider): EditorPageProvider = provider
 }

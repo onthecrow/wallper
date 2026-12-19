@@ -92,7 +92,7 @@ internal class WallpapersViewModel @Inject constructor(
                     when (val edit = event.edit) {
                         is SelectionEdit.BuiltInSettings -> edit.wallpaper.settingsDestination()
                         is SelectionEdit.Group -> WallpaperGroupDestination(edit.id)
-                        is SelectionEdit.Media -> EditorDestination.Edit(edit.ids)
+                        is SelectionEdit.Editor -> EditorDestination.Edit(edit.ids, edit.seriesIds, edit.builtIns)
                     }
                 )
                 WallpapersEvent.OnAddSeriesClick -> navigator.navigate(WallpaperGroupDestination())

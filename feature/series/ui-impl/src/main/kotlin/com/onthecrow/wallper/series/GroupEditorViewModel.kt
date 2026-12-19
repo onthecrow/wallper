@@ -220,7 +220,7 @@ internal class GroupEditorViewModel @AssistedInject constructor(
                 onEvent(GroupEditorEvent.OnSaveFailed)
                 return@launch
             }
-            navigator.navigateBack()
+            if (request.closes) navigator.navigateBack() else onEvent(GroupEditorEvent.OnHostSaved)
         }
     }
 

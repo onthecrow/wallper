@@ -3,7 +3,10 @@ package com.onthecrow.wallper.editor
 import com.onthecrow.wallper.core.navigation.Destination
 import kotlinx.serialization.Serializable
 
-/** The editor: crops and trims picked media into new wallpapers, or a saved one again. */
+/**
+ * The editor: picked media made into new wallpapers, or saved wallpapers edited again, one or several together,
+ * each on the page of the feature it is of ([EditorPage]).
+ */
 sealed interface EditorDestination : Destination {
 
     /**
@@ -19,12 +22,20 @@ sealed interface EditorDestination : Destination {
     }
 
     /**
-     * Saved wallpapers [wallpaperIds], one or several edited together, each saved over itself. Only one that
-     * keeps its original can be edited.
+     * Saved wallpapers [wallpaperIds], one or several edited together, in the order the editor lists them, each
+     * saved over itself. Those of them that are series are [seriesIds], the built-in ones [builtIns], by their
+     * keys; the rest are the user's media, of which only one that keeps its original can be edited.
      */
     @Serializable
-    data class Edit(val wallpaperIds: List<Int>) : EditorDestination {
+    data class Edit(
+        val wallpaperIds: List<Int>,
+        val seriesIds: Set<Int> = emptySet(),
+        val builtIns: Map<Int, String> = emptyMap(),
+    ) : EditorDestination {
         constructor(wallpaperId: Int) : this(listOf(wallpaperId))
+
+        /** The user's media among them. */
+        val mediaIds: List<Int> get() = wallpaperIds.filter { it !in seriesIds && it !in builtIns }
     }
 
     companion object {

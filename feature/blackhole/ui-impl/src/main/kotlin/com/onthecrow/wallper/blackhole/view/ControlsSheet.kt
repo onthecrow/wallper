@@ -23,7 +23,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.onthecrow.wallper.blackhole.ui.R
 
-/** A translucent bottom sheet over a full-screen preview; the header shows or hides the scrolling [content]. */
+/**
+ * A translucent bottom sheet over a full-screen preview; the header shows or hides the scrolling [content].
+ * What is in [footer] stays under it either way.
+ */
 @Composable
 internal fun ControlsSheet(
     title: String,
@@ -31,6 +34,7 @@ internal fun ControlsSheet(
     onToggle: () -> Unit,
     maxContentHeight: Dp,
     modifier: Modifier = Modifier,
+    footer: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
@@ -68,6 +72,7 @@ internal fun ControlsSheet(
                     content = content,
                 )
             }
+            footer()
         }
     }
 }

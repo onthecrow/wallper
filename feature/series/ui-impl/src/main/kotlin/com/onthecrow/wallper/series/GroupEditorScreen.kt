@@ -55,6 +55,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
+import com.onthecrow.wallper.core.designsystem.component.EditorListButton
+import com.onthecrow.wallper.core.designsystem.component.SaveBar
+import com.onthecrow.wallper.editor.EditorHost
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -97,6 +100,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -129,7 +133,11 @@ internal fun GroupEditorScreen(
     eventFlow: Flow<GroupEditorEvent>,
     onEvent: (GroupEditorEvent) -> Unit,
     modifier: Modifier = Modifier,
+    host: EditorHost? = null,
 ) {
+    // In the editor with several wallpapers open, leaving and saving are the editor's.
+    val leavesWithEditor = host?.isBatch == true
+    val onCloseClick = { if (leavesWithEditor) host?.onCloseClick() ?: Unit else onEvent(GroupEditorEvent.OnCloseClick) }
     val saveFailedMessage = stringResource(R.string.group_save_failed)
     val unsupportedFileMessage = stringResource(R.string.unsupported_file)
     val snackbarHostState = remember { SnackbarHostState() }
@@ -163,8 +171,8 @@ internal fun GroupEditorScreen(
         GroupEditorStep.ARRANGE -> null
     }
     // With wallpapers made for the series, leaving asks about them first: the system's back too.
-    BackHandler(enabled = backEvent != null || state.added.isNotEmpty()) {
-        onEvent(backEvent ?: GroupEditorEvent.OnCloseClick)
+    BackHandler(enabled = backEvent != null || (!leavesWithEditor && state.added.isNotEmpty())) {
+        backEvent?.let(onEvent) ?: onCloseClick()
     }
 
     if (state.isAddDialogShown) {
@@ -214,7 +222,7 @@ internal fun GroupEditorScreen(
                 },
                 navigationIcon = {
                     IconButton(
-                        onClick = { onEvent(backEvent ?: GroupEditorEvent.OnCloseClick) },
+                        onClick = { backEvent?.let(onEvent) ?: onCloseClick() },
                     ) {
                         Icon(painter = painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.back))
                     }
@@ -224,6 +232,7 @@ internal fun GroupEditorScreen(
                     if (state.step == GroupEditorStep.ARRANGE) {
                         TintButton(isOn = state.tint.isOn, onClick = { onEvent(GroupEditorEvent.OnTintClick) })
                         ShuffleButton(isOn = state.shuffle, onClick = { onEvent(GroupEditorEvent.OnShuffleClick) })
+                        if (host?.hasList == true) EditorListButton(onClick = host::onListClick)
                     }
                 },
             )
@@ -253,18 +262,30 @@ internal fun GroupEditorScreen(
                     slideInHorizontally(initialOffsetX = { it }) togetherWith slideOutHorizontally(targetOffsetX = { -it })
                 }
             },
-            modifier = Modifier.padding(padding),
+            modifier = Modifier.padding(top = padding.calculateTopPadding()),
             label = "group step",
         ) { step ->
+            // The members' panel goes down to the screen's edge, under the system's navigation; the other steps
+            // end above it.
+            val aboveNavigation = Modifier.padding(bottom = padding.calculateBottomPadding())
             when (step) {
-                GroupEditorStep.PICK -> PickGrid(
-                    wallpapers = state.pickable,
-                    picked = state.picked,
-                    onClick = { onEvent(GroupEditorEvent.OnWallpaperClick(it)) },
+                GroupEditorStep.PICK -> Box(aboveNavigation) {
+                    PickGrid(
+                        wallpapers = state.pickable,
+                        picked = state.picked,
+                        onClick = { onEvent(GroupEditorEvent.OnWallpaperClick(it)) },
+                    )
+                }
+                GroupEditorStep.ARRANGE -> ArrangeStep(
+                    state = state,
+                    listState = memberListState,
+                    canSave = host?.canSave ?: state.canSave,
+                    bottomInset = padding.calculateBottomPadding(),
+                    onSave = { host?.onSaveClick() ?: onEvent(GroupEditorEvent.OnSaveClick) },
+                    onEvent = onEvent,
                 )
-                GroupEditorStep.ARRANGE -> ArrangeStep(state = state, listState = memberListState, onEvent = onEvent)
-                GroupEditorStep.TRANSITION -> TransitionStep(state = state, onEvent = onEvent)
-                GroupEditorStep.TINT -> TintStep(state = state, onEvent = onEvent)
+                GroupEditorStep.TRANSITION -> Box(aboveNavigation) { TransitionStep(state = state, onEvent = onEvent) }
+                GroupEditorStep.TINT -> Box(aboveNavigation) { TintStep(state = state, onEvent = onEvent) }
             }
         }
     }
@@ -353,13 +374,20 @@ private fun PickGrid(wallpapers: List<WallpaperItem>, picked: Set<Int>, onClick:
  * button, so that the button never comes apart from the list.
  */
 @Composable
-private fun ArrangeStep(state: GroupEditorState, listState: LazyListState, onEvent: (GroupEditorEvent) -> Unit) {
+private fun ArrangeStep(
+    state: GroupEditorState,
+    listState: LazyListState,
+    canSave: Boolean,
+    bottomInset: Dp,
+    onSave: () -> Unit,
+    onEvent: (GroupEditorEvent) -> Unit,
+) {
     val density = LocalDensity.current
     val overscrollEffect = rememberOverscrollEffect()
     var bodyHeight by remember { mutableIntStateOf(0) }
     var panelAreaHeight by remember { mutableIntStateOf(0) }
     var emptyContentHeight by remember { mutableIntStateOf(0) }
-    val panelTop = bodyHeight - panelAreaHeight + with(density) { PanelMargin.toPx() }
+    val panelTop = (bodyHeight - panelAreaHeight).toFloat()
     val isEmpty = state.isArrangeReady && state.memberItems.isEmpty()
     val addText = stringResource(R.string.add_wallpaper)
     val addPillWidth = rememberAddWallpaperPillWidth(addText)
@@ -402,7 +430,7 @@ private fun ArrangeStep(state: GroupEditorState, listState: LazyListState, onEve
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(
-                        bottom = (with(density) { panelAreaHeight.toDp() } - PanelMargin - ListReachIntoPanel).coerceAtLeast(0.dp),
+                        bottom = (with(density) { panelAreaHeight.toDp() } - ListReachIntoPanel).coerceAtLeast(0.dp),
                     ),
             )
         }
@@ -427,7 +455,8 @@ private fun ArrangeStep(state: GroupEditorState, listState: LazyListState, onEve
             slideDuration = state.slideDuration,
             transition = state.transition.effect.takeIf { state.offersTransitions },
             memberCount = state.memberItems.size,
-            canSave = state.canSave,
+            canSave = canSave,
+            bottomInset = bottomInset,
             // An edited group's time is known once it is read.
             centresChoice = state.isLoaded,
             cradle = {
@@ -445,11 +474,10 @@ private fun ArrangeStep(state: GroupEditorState, listState: LazyListState, onEve
             },
             onDurationPick = { onEvent(GroupEditorEvent.OnDurationPick(it)) },
             onTransitionClick = { onEvent(GroupEditorEvent.OnTransitionClick) },
-            onSave = { onEvent(GroupEditorEvent.OnSaveClick) },
+            onSave = onSave,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .onSizeChanged { panelAreaHeight = it.height }
-                .padding(PanelMargin),
+                .onSizeChanged { panelAreaHeight = it.height },
         )
         if (addButton != null) {
             AddWallpaperButton(
@@ -488,7 +516,7 @@ private fun MemberList(
         state = listState,
         overscrollEffect = overscrollEffect,
         // At the end the list stops above the panel, though it runs on behind it.
-        contentPadding = PaddingValues(top = ListTopPadding, bottom = ListReachIntoPanel + PanelMargin),
+        contentPadding = PaddingValues(top = ListTopPadding, bottom = ListReachIntoPanel),
         verticalArrangement = Arrangement.spacedBy(MemberSpacing),
         modifier = modifier,
     ) {
@@ -638,6 +666,7 @@ private fun ArrangePanel(
     transition: TransitionEffect?,
     memberCount: Int,
     canSave: Boolean,
+    bottomInset: Dp,
     centresChoice: Boolean,
     cradle: () -> CradleGeometry?,
     onDurationPick: (SlideDuration) -> Unit,
@@ -652,13 +681,13 @@ private fun ArrangePanel(
             // The clip also lets touches in the cradle through to the list behind it.
             .graphicsLayer {
                 // A cradle that cuts nothing leaves the shape as it was, so the outline isn't made again.
-                shape = CradleShape(PanelCornerRadius.toPx(), cradle()?.takeIf { it.cuts })
+                shape = CradleShape(PanelCornerRadius.toPx(), cradle()?.takeIf { it.cuts }, squareBottom = true)
                 clip = true
                 shadowElevation = PanelElevation.toPx()
             },
         color = panelColor,
     ) {
-        Column(modifier = Modifier.padding(top = PanelContentTop, bottom = 16.dp)) {
+        Column(modifier = Modifier.padding(top = PanelContentTop, bottom = bottomInset)) {
             // The times beside their title, not under it: the members keep the height.
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -691,16 +720,7 @@ private fun ArrangePanel(
                         .padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             }
-            Button(
-                onClick = onSave,
-                enabled = canSave,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 8.dp),
-            ) {
-                Text(text = stringResource(R.string.group_save))
-            }
+            SaveBar(onSaveClick = onSave, canSave = canSave)
         }
     }
 }

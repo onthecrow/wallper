@@ -121,6 +121,7 @@ dependencies {
     implementation(projects.feature.series.uiImpl)
     implementation(projects.feature.editor.logicImpl)
     implementation(projects.feature.editor.uiImpl)
+    implementation(projects.feature.media.uiImpl)
     implementation(projects.feature.blackhole.logicImpl)
     implementation(projects.feature.blackhole.uiImpl)
     implementation(projects.feature.settings.logicImpl)
