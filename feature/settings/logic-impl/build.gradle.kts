@@ -1,5 +1,5 @@
 // The app's settings in device-protected SharedPreferences, read by the wallpaper too (as the engine's
-// VideoWallpaperSettingsSource), and the report the settings screen shares.
+// VideoWallpaperSettingsSource), the report the settings screen shares and the feedback form's request.
 // UI-free on purpose (checked by build-logic): the wallpaper reads the settings in direct boot.
 plugins {
     id("wallper.android.library")
@@ -15,6 +15,8 @@ dependencies {
     implementation(projects.core.engine.api)
     implementation(projects.core.coroutines)
     implementation(libs.androidx.core.ktx)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.okhttp)
     implementation(libs.timber)
     testImplementation(libs.kotlinx.coroutines.test)
 }

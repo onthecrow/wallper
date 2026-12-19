@@ -78,7 +78,7 @@
 <body>
 <main>
   <h1>Wallper privacy policy</h1>
-  <p class="meta">Effective December 13, 2026</p>
+  <p class="meta">Effective December 19, 2026</p>
 
   <p>
     Wallper is a live wallpaper app: you pick a video or a picture, crop it, and Wallper plays it on your home and
@@ -102,6 +102,10 @@
         comes from Firebase Remote Config.
       </li>
       <li>A report with the app's log is sent only when you tap «Send a report», and only to where you choose.</li>
+      <li>
+        A message you write in «Send feedback» goes to Wallper's developer when you tap Send, with the app's version
+        and your phone's model; a contact and the app's log go with it only if you add them.
+      </li>
     </ul>
   </section>
 
@@ -185,7 +189,7 @@
   <h3>Firebase Remote Config</h3>
   <p>
     It tells Wallper which wallpapers its collection has and where to download them, so the collection can change
-    without an app update. To ask for it, the app sends the app's version, your phone's language, time zone and
+    without an app update, and where the feedback form sends. To ask for it, the app sends the app's version, your phone's language, time zone and
     Android version, and a Firebase installation identifier, a random number that is reset when you reinstall the app.
     It doesn't collect usage data, and the collection needs it, so «Share usage and crash data» doesn't turn it off.
   </p>
@@ -197,6 +201,17 @@
     other data is sent. Cloudflare processes this to deliver the files, as described in the
     <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare Privacy Policy</a>. A download that goes on while
     Wallper isn't on the screen shows its progress in a notification.
+  </p>
+
+  <h3>Feedback you send</h3>
+  <p>
+    «Send feedback» in the app's settings sends what you write to Wallper's developer when you tap Send, and not
+    before. With your message go the app's version, your phone's manufacturer and model and its Android version. If
+    you fill in the contact field, an email address or a Telegram name, it goes too, and is used only to answer
+    you. If you switch on «Attach the app's log», the end of the report described below goes with it. The message
+    is sent over an encrypted connection to Wallper's server on Cloudflare, which sees your IP address, as with any
+    website, and passes the message on to the developer through Telegram; the server itself keeps no copy. The
+    developer keeps messages for as long as they are needed to answer and to fix what they describe.
   </p>
 
   <h3>Turning it off</h3>
@@ -230,7 +245,10 @@
 
   <h2>What Wallper doesn't do</h2>
   <ul>
-    <li>It doesn't ask for your name, email or phone number, and it has no account.</li>
+    <li>
+      It has no account and doesn't need your name, email or phone number. The feedback form's contact field is
+      optional.
+    </li>
     <li>It doesn't read your location, contacts, camera, microphone or the rest of your gallery.</li>
     <li>It doesn't show ads and doesn't sell or rent data.</li>
   </ul>

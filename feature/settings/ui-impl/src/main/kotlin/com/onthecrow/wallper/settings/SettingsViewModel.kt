@@ -71,6 +71,7 @@ internal class SettingsViewModel @Inject constructor(
                 }
                 SettingsEvent.OnBackClick -> navigator.navigateBack()
                 SettingsEvent.OnStorageClick -> navigator.navigate(StorageDestination)
+                SettingsEvent.OnFeedbackClick -> navigator.navigate(FeedbackDestination)
                 SettingsEvent.OnSendReportClick -> sendReport()
                 is SettingsEvent.OnPlaybackSelect -> update { it.copy(videoPlayback = event.playback) }
                 is SettingsEvent.OnSaveBatteryChange -> update { it.copy(pauseVideoToSaveBattery = event.enabled) }
