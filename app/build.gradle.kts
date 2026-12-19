@@ -45,7 +45,7 @@ android {
 
     defaultConfig {
         applicationId = "com.onthecrow.wallper"
-        versionCode = 9
+        versionCode = 10
         versionName = "3.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
