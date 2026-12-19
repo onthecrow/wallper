@@ -1,9 +1,11 @@
 package com.onthecrow.wallper.wallpapers.group
 
+import com.onthecrow.wallper.core.designsystem.component.colorpicker.HsvColor
 import com.onthecrow.wallper.core.engine.WallpaperSpec
 import com.onthecrow.wallper.core.model.BuiltInWallpaper
 import com.onthecrow.wallper.core.model.SlideDuration
 import com.onthecrow.wallper.core.model.SlideTransition
+import com.onthecrow.wallper.core.model.Tint
 import com.onthecrow.wallper.core.mvi.State
 import com.onthecrow.wallper.editor.domain.model.StorageSpace
 import com.onthecrow.wallper.wallpapers.domain.SwipeHintMemory
@@ -40,6 +42,12 @@ internal data class GroupEditorState(
     val slideDuration: SlideDuration = SlideDuration.DEFAULT,
     /** The members show in a random order, each once before any shows again, not in theirs. */
     val shuffle: Boolean = false,
+    /** The series' own tint, which every member shows through in place of its own. */
+    val tint: GroupTint = GroupTint(),
+    /** Switching the tint on still says what it does first ([tintNotice]); false until that is read. */
+    val isTintNoticeDue: Boolean = false,
+    /** The notice on screen, with the tint that waits for its OK; null when it isn't. */
+    val tintNotice: TintNotice? = null,
     /** How one member comes in after another; kept as it was read where it isn't offered. */
     val transition: SlideTransition = SlideTransition.NONE,
     /** Series blend their slides here: they change on one GL thread they share (`SeriesSwitch.SHARED_GL`). */
@@ -96,7 +104,29 @@ internal data class GroupEditorState(
     }
 }
 
-internal enum class GroupEditorStep { PICK, ARRANGE, TRANSITION }
+internal enum class GroupEditorStep { PICK, ARRANGE, TRANSITION, TINT }
+
+/**
+ * A series' tint as its screen holds it: the picker keeps its [color] while the tint [isOn] or off, so
+ * switching it off and on again brings the same colour back. As the editor's tint of one wallpaper.
+ */
+internal data class GroupTint(
+    val isOn: Boolean = false,
+    val color: HsvColor = DEFAULT_COLOR,
+) {
+    /** What the series gets: nothing while it is off, or as good as off, fully transparent. */
+    val tint: Tint? get() = if (isOn) Tint(color.toArgb()).orNull() else null
+
+    companion object {
+        /** What the first switch gives: black at 30 %, as the editor's. */
+        val DEFAULT_COLOR = HsvColor(hue = 210f, saturation = 0f, value = 0f, alpha = 0.3f)
+
+        fun of(tint: Tint?): GroupTint = tint?.let { GroupTint(isOn = true, color = HsvColor.fromArgb(it.argb)) } ?: GroupTint()
+    }
+}
+
+/** The tint waits to be switched on until the notice is read; with [color] it was the picker that was touched. */
+internal data class TintNotice(val color: HsvColor? = null)
 
 /** Leaving without saving; [deleteIds] are the wallpapers made for the group that go with it. */
 internal data class GroupLeave(val deleteIds: List<Int> = emptyList())
@@ -106,4 +136,5 @@ internal data class GroupSaveRequest(
     val slideDuration: SlideDuration,
     val transition: SlideTransition,
     val shuffle: Boolean = false,
+    val tint: Tint? = null,
 )

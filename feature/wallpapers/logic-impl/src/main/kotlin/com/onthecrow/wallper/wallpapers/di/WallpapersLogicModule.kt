@@ -2,6 +2,8 @@ package com.onthecrow.wallper.wallpapers.di
 
 import com.onthecrow.wallper.wallpapers.CancelCatalogDownloadUseCaseImpl
 import com.onthecrow.wallper.wallpapers.ResumeCatalogDownloadsUseCaseImpl
+import com.onthecrow.wallper.wallpapers.SeriesTintNoticeMemoryImpl
+import com.onthecrow.wallper.wallpapers.domain.SeriesTintNoticeMemory
 import com.onthecrow.wallper.wallpapers.CatalogNoticeMemoryImpl
 import com.onthecrow.wallper.wallpapers.DownloadCatalogWallpaperUseCaseImpl
 import com.onthecrow.wallper.wallpapers.ObserveCatalogUseCaseImpl
@@ -108,6 +110,9 @@ internal abstract class WallpapersLogicModule {
 
     @Binds
     abstract fun bindResumeCatalogDownloads(impl: ResumeCatalogDownloadsUseCaseImpl): ResumeCatalogDownloadsUseCase
+
+    @Binds
+    abstract fun bindSeriesTintNoticeMemory(impl: SeriesTintNoticeMemoryImpl): SeriesTintNoticeMemory
 
     @Binds
     abstract fun bindCatalogNoticeMemory(impl: CatalogNoticeMemoryImpl): CatalogNoticeMemory

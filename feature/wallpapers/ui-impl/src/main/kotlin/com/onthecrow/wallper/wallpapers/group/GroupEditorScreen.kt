@@ -161,6 +161,7 @@ internal fun GroupEditorScreen(
     val backEvent = when (state.step) {
         GroupEditorStep.PICK -> GroupEditorEvent.OnPickCancel
         GroupEditorStep.TRANSITION -> GroupEditorEvent.OnTransitionClose
+        GroupEditorStep.TINT -> GroupEditorEvent.OnTintClose
         GroupEditorStep.ARRANGE -> null
     }
     // With wallpapers made for the series, leaving asks about them first: the system's back too.
@@ -206,6 +207,7 @@ internal fun GroupEditorScreen(
                             when {
                                 state.step == GroupEditorStep.PICK -> R.string.group_pick_title
                                 state.step == GroupEditorStep.TRANSITION -> R.string.group_transition_title
+                                state.step == GroupEditorStep.TINT -> R.string.group_tint
                                 state.isNew -> R.string.group_new_title
                                 else -> R.string.group_edit_title
                             }
@@ -222,6 +224,7 @@ internal fun GroupEditorScreen(
                 actions = {
                     // The series' own settings, over its members only.
                     if (state.step == GroupEditorStep.ARRANGE) {
+                        TintButton(isOn = state.tint.isOn, onClick = { onEvent(GroupEditorEvent.OnTintClick) })
                         ShuffleButton(isOn = state.shuffle, onClick = { onEvent(GroupEditorEvent.OnShuffleClick) })
                     }
                 },
@@ -263,8 +266,30 @@ internal fun GroupEditorScreen(
                 )
                 GroupEditorStep.ARRANGE -> ArrangeStep(state = state, listState = memberListState, onEvent = onEvent)
                 GroupEditorStep.TRANSITION -> TransitionStep(state = state, onEvent = onEvent)
+                GroupEditorStep.TINT -> TintStep(state = state, onEvent = onEvent)
             }
         }
+    }
+}
+
+/**
+ * Opens the series' tint. As the editor's tint button: with a tint ([isOn]) the icon is filled and in the
+ * accent.
+ */
+@Composable
+private fun TintButton(isOn: Boolean, onClick: () -> Unit) {
+    val iconColor by animateColorAsState(
+        targetValue = if (isOn) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+        label = "tint button",
+    )
+    val enabled = stringResource(R.string.group_tint_enabled)
+    val disabled = stringResource(R.string.group_tint_disabled)
+    IconButton(onClick = onClick, modifier = Modifier.semantics { stateDescription = if (isOn) enabled else disabled }) {
+        Icon(
+            painter = painterResource(if (isOn) R.drawable.ic_tint_filled else R.drawable.ic_tint),
+            contentDescription = stringResource(R.string.group_tint),
+            tint = iconColor,
+        )
     }
 }
 

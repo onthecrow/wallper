@@ -6,6 +6,7 @@ import com.onthecrow.wallper.core.engine.BuiltInPreviews
 import com.onthecrow.wallper.core.engine.LiveWallpaperController
 import com.onthecrow.wallper.core.engine.WallpaperSettingsSource
 import com.onthecrow.wallper.core.engine.WallpaperSpecSource
+import com.onthecrow.wallper.core.engine.withSeriesTint
 import com.onthecrow.wallper.core.model.BuiltInWallpaper
 import com.onthecrow.wallper.core.model.SeriesSwitch
 import com.onthecrow.wallper.core.mvi.BaseViewModel
@@ -21,6 +22,7 @@ import com.onthecrow.wallper.wallpapers.settingsDestination
 import com.onthecrow.wallper.wallpapers.domain.GetWallpaperUseCase
 import com.onthecrow.wallper.wallpapers.domain.ObserveWallpapersUseCase
 import com.onthecrow.wallper.wallpapers.domain.SaveWallpaperGroupUseCase
+import com.onthecrow.wallper.wallpapers.domain.SeriesTintNoticeMemory
 import com.onthecrow.wallper.wallpapers.domain.SwipeHintMemory
 import com.onthecrow.wallper.wallpapers.domain.model.Wallpaper
 import com.onthecrow.wallper.wallpapers.mapper.toItem
@@ -57,6 +59,7 @@ internal class GroupEditorViewModel @AssistedInject constructor(
     private val liveWallpaperController: LiveWallpaperController,
     private val builtInPreviews: BuiltInPreviews,
     private val swipeHintMemory: SwipeHintMemory,
+    private val seriesTintNoticeMemory: SeriesTintNoticeMemory,
     appSettings: AppSettingsSource,
     wallpaperSettings: WallpaperSettingsSource,
     private val wallpaperSpecs: WallpaperSpecSource,
@@ -79,6 +82,7 @@ internal class GroupEditorViewModel @AssistedInject constructor(
         eventFlow.onEach { event ->
             when (event) {
                 is GroupEditorEvent.OnMediaPicked -> openEditor(event.uris)
+                is GroupEditorEvent.OnTintNoticeConfirm -> if (event.dontShowAgain) seriesTintNoticeMemory.dismiss()
                 // The series waits under the editor as it is, saved or not; what the editor saves shows in it.
                 is GroupEditorEvent.OnMemberEditClick -> navigator.navigate(EditorDestination.Edit(event.id))
                 is GroupEditorEvent.OnMemberSettingsClick -> navigator.navigate(event.wallpaper.settingsDestination())
@@ -116,6 +120,9 @@ internal class GroupEditorViewModel @AssistedInject constructor(
         viewModelScope.launch(dispatchersProvider.io) {
             onEvent(GroupEditorEvent.OnSwipeHintLoaded(swipeHintMemory.isDue()))
         }
+        viewModelScope.launch {
+            onEvent(GroupEditorEvent.OnTintNoticeLoaded(seriesTintNoticeMemory.isDue()))
+        }
         // A visit counts once the members show with the hint, not a new group's empty list: there is nothing to
         // swipe yet. Adding more and coming back is the same visit.
         state.map { it.step == GroupEditorStep.ARRANGE && it.showsSwipeHint == true && it.memberItems.isNotEmpty() }
@@ -133,14 +140,17 @@ internal class GroupEditorViewModel @AssistedInject constructor(
             .catch { Timber.e(it, "Can't read the wallpaper's settings") }
             .launchIn(viewModelScope)
 
-        // The transition's step plays the first members as they are when it opens.
+        // The transition's step plays the first members as they are when it opens, through the series' tint
+        // if it has one, as the wallpaper will.
         state.map { editor ->
-            editor.memberItems.take(GroupEditorState.PREVIEW_MEMBERS).map { it.id }
+            (editor.memberItems.take(GroupEditorState.PREVIEW_MEMBERS).map { it.id } to editor.tint.tint)
                 .takeIf { editor.step == GroupEditorStep.TRANSITION && editor.previewSlides == null }
         }
             .distinctUntilChanged()
             .filterNotNull()
-            .onEach { ids -> onEvent(GroupEditorEvent.OnPreviewSlidesLoaded(wallpaperSpecs.slides(ids))) }
+            .onEach { (ids, tint) ->
+                onEvent(GroupEditorEvent.OnPreviewSlidesLoaded(wallpaperSpecs.slides(ids).map { it.withSeriesTint(tint) }))
+            }
             .catch { Timber.e(it, "Can't read the series' wallpapers for its preview") }
             .flowOn(dispatchersProvider.io)
             .launchIn(viewModelScope)
@@ -192,7 +202,7 @@ internal class GroupEditorViewModel @AssistedInject constructor(
             if (group == null) {
                 navigator.navigateBack()
             } else {
-                onEvent(GroupEditorEvent.OnGroupLoaded(group.members.map { it.id }, group.slideDuration, group.transition, group.shuffle))
+                onEvent(GroupEditorEvent.OnGroupLoaded(group.members.map { it.id }, group.slideDuration, group.transition, group.shuffle, group.tint))
             }
         }
     }
@@ -202,6 +212,7 @@ internal class GroupEditorViewModel @AssistedInject constructor(
             try {
                 saveWallpaperGroupUseCase(
                     destination.groupId, request.memberIds, request.slideDuration, request.transition, request.shuffle,
+                    request.tint,
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled

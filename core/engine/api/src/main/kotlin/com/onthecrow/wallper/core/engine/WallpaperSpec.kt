@@ -61,7 +61,8 @@ sealed interface WallpaperSpec {
     /**
      * The user's group: [slides] in turn, each for [slideDuration], the next one coming in through
      * [transition] where the slides share a GL thread (it cuts elsewhere); with [shuffle] in a random order,
-     * each once before any shows again. A slide is never a series itself.
+     * each once before any shows again. A slide is never a series itself. A series' own tint is in its slides
+     * already ([withSeriesTint]).
      * The system's colours follow the first slide only: on Android 12+ each change re-themes the launcher and
      * apps.
      */
@@ -71,4 +72,16 @@ sealed interface WallpaperSpec {
         val transition: SlideTransition = SlideTransition.NONE,
         val shuffle: Boolean = false,
     ) : WallpaperSpec
+}
+
+/**
+ * The slide as a series with a tint of its own shows it: seen through the series' [tint] in place of its own,
+ * which it keeps everywhere else. Without one the slide is as it is. A built-in isn't tinted. An old export
+ * with its tint in the frames can't give that up: the series' comes over it.
+ */
+fun WallpaperSpec.withSeriesTint(tint: Tint?): WallpaperSpec = when {
+    tint == null -> this
+    this is WallpaperSpec.Media -> copy(tint = tint)
+    this is WallpaperSpec.ProcessedVideo -> copy(tint = tint, isTintInFrames = false)
+    else -> this
 }

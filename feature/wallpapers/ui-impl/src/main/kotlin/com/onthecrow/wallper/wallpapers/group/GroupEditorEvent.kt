@@ -1,9 +1,11 @@
 package com.onthecrow.wallper.wallpapers.group
 
+import com.onthecrow.wallper.core.designsystem.component.colorpicker.HsvColor
 import com.onthecrow.wallper.core.engine.WallpaperSpec
 import com.onthecrow.wallper.core.model.BuiltInWallpaper
 import com.onthecrow.wallper.core.model.SlideDuration
 import com.onthecrow.wallper.core.model.SlideTransition
+import com.onthecrow.wallper.core.model.Tint
 import com.onthecrow.wallper.core.model.TransitionEffect
 import com.onthecrow.wallper.core.mvi.Event
 import com.onthecrow.wallper.editor.domain.model.StorageSpace
@@ -43,6 +45,18 @@ internal sealed interface GroupEditorEvent : Event {
     data class OnDurationPick(val duration: SlideDuration) : GroupEditorEvent
     /** The bar's shuffle button: a random order, or the members' own again. */
     data object OnShuffleClick : GroupEditorEvent
+    /** The bar's tint button: the tint's step, where the series' tint is switched and coloured. */
+    data object OnTintClick : GroupEditorEvent
+    /** Back from the tint's step to the members, with the tint chosen there. */
+    data object OnTintClose : GroupEditorEvent
+    /** The tint's switch; switching it on may say first what it does. */
+    data object OnTintToggle : GroupEditorEvent
+    /** A touch on the picker: it also switches the tint on, or the colour would change unseen. */
+    data class OnTintColorChange(val color: HsvColor) : GroupEditorEvent
+    /** OK on the notice: the tint is on. With [dontShowAgain] it isn't shown before the next one. */
+    data class OnTintNoticeConfirm(val dontShowAgain: Boolean) : GroupEditorEvent
+    /** Back or Cancel on the notice: the tint stays off. */
+    data object OnTintNoticeDismiss : GroupEditorEvent
     /** Opens the transition's step, where the members play through it. */
     data object OnTransitionClick : GroupEditorEvent
     /** Back from the transition's step to the members, with the transition chosen there. */
@@ -61,7 +75,9 @@ internal sealed interface GroupEditorEvent : Event {
         val slideDuration: SlideDuration,
         val transition: SlideTransition,
         val shuffle: Boolean = false,
+        val tint: Tint? = null,
     ) : GroupEditorEvent
+    data class OnTintNoticeLoaded(val isDue: Boolean) : GroupEditorEvent
     data class OnTransitionsOffered(val offered: Boolean) : GroupEditorEvent
     data class OnPreviewSlidesLoaded(val slides: List<WallpaperSpec>) : GroupEditorEvent
     data class OnSwipeHintLoaded(val shows: Boolean) : GroupEditorEvent
