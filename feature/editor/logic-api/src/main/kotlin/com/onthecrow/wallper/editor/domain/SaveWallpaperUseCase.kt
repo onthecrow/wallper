@@ -13,8 +13,8 @@ import kotlinx.coroutines.flow.Flow
  * Without [WallpaperDraft.process] the original is kept and the wallpaper crops and trims it while it plays.
  * With it a video is exported cropped and trimmed, and only the export is kept: the wallpaper can't be edited
  * again. The framing has a crop for each way the screen can be turned; an export holds both, or, where no
- * encoder takes that size, the crop alone. A tint is drawn over the original each time it is shown, and goes
- * into the frames of an export.
+ * encoder takes that size, the crop alone. A tint is saved beside either and drawn each time the wallpaper is
+ * shown: an export's frames are left without it.
  *
  * It goes in two steps, so that a save that is stopped leaves nothing. First every export is made, one at a
  * time, into scratch storage: until the last is done, cancelling the flow saves no wallpaper at all. Then the

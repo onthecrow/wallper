@@ -2,6 +2,11 @@
 
 package com.onthecrow.wallper.wallpapers.group
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -214,6 +219,12 @@ internal fun GroupEditorScreen(
                         Icon(painter = painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.back))
                     }
                 },
+                actions = {
+                    // The series' own settings, over its members only.
+                    if (state.step == GroupEditorStep.ARRANGE) {
+                        ShuffleButton(isOn = state.shuffle, onClick = { onEvent(GroupEditorEvent.OnShuffleClick) })
+                    }
+                },
             )
         },
         floatingActionButton = {
@@ -254,6 +265,31 @@ internal fun GroupEditorScreen(
                 GroupEditorStep.TRANSITION -> TransitionStep(state = state, onEvent = onEvent)
             }
         }
+    }
+}
+
+/**
+ * The members in a random order, or in theirs: on, the icon is the boxed one and in the accent. A plain icon
+ * button in the bar, toggled like a switch.
+ */
+@Composable
+private fun ShuffleButton(isOn: Boolean, onClick: () -> Unit) {
+    val iconColor by animateColorAsState(
+        targetValue = if (isOn) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+        label = "shuffle button",
+    )
+    val on = stringResource(R.string.group_shuffle_on)
+    val off = stringResource(R.string.group_shuffle_off)
+    IconToggleButton(
+        checked = isOn,
+        onCheckedChange = { onClick() },
+        modifier = Modifier.semantics { stateDescription = if (isOn) on else off },
+    ) {
+        Icon(
+            painter = painterResource(if (isOn) R.drawable.ic_shuffle_on else R.drawable.ic_shuffle),
+            contentDescription = stringResource(R.string.group_shuffle),
+            tint = iconColor,
+        )
     }
 }
 

@@ -33,6 +33,9 @@
     </plurals>
     <string name="group_leave_delete">Delete</string>
     <string name="group_leave_keep">Keep</string>
+    <string name="group_shuffle">Random order</string>
+    <string name="group_shuffle_on">On</string>
+    <string name="group_shuffle_off">Off</string>
     <string name="group_swipe_hint">Swipe a wallpaper aside to take it out, or hold it to move it</string>
     <string name="group_empty_title">No wallpapers yet</string>
     <string name="group_empty_text">Add the ones this series will show in turn</string>

@@ -19,17 +19,18 @@ internal class SaveWallpaperGroupUseCaseImpl @Inject constructor(
         memberIds: List<Int>,
         slideDuration: SlideDuration,
         transition: SlideTransition,
+        shuffle: Boolean,
     ): Int {
         require(memberIds.isNotEmpty()) { "A group needs members" }
         if (id == null) {
-            val newId = wallpapersRepository.insertGroup(memberIds, slideDuration, transition)
+            val newId = wallpapersRepository.insertGroup(memberIds, slideDuration, transition, shuffle)
             // Like a new wallpaper from the editor.
             if (appSettings.settings.value.activateNewWallpapers) activateWallpaperUseCase(newId)
             return newId
         }
         val old = checkNotNull(wallpapersRepository.get(id)) { "No wallpaper $id" }
         check(old.isGroup) { "Wallpaper $id isn't a group" }
-        wallpapersRepository.updateGroup(id, memberIds, slideDuration, transition, isActive = old.isActive)
+        wallpapersRepository.updateGroup(id, memberIds, slideDuration, transition, isActive = old.isActive, shuffle = shuffle)
         return id
     }
 }

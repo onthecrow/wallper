@@ -1,5 +1,8 @@
 package com.onthecrow.wallper.wallpapers.data.database
 
+import kotlin.test.assertTrue
+import kotlin.test.assertFalse
+import com.onthecrow.wallper.core.model.Tint
 import android.content.ContextWrapper
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
@@ -394,6 +397,58 @@ class WallpapersMigrationTest {
         // The user's first, the built-ins after them, the downloads last.
         assertEquals(listOf(null, BuiltInWallpaper.BLACK_HOLE.key, null), rows.map { it.builtIn })
         assertEquals("1757428490", rows.last().remoteId)
+        assertBuiltInsSeeded(rows)
+    }
+
+    @Test
+    fun `migration 10 to 11 keeps the tints of processed videos in their frames, and the groups in their order`() = runTest {
+        createDatabase(version = 10) { connection ->
+            val columns = """
+                (id, type, original_path, processed_path, thumbnail_path,
+                    crop_left, crop_top, crop_right, crop_bottom, crop_rotation, clip_start_ms, clip_end_ms,
+                    media_width, media_height, media_rotation, media_duration_ms, is_active, built_in,
+                    slide_duration_ms, tint, transition, transition_ms, turned_crop_left, turned_crop_top,
+                    turned_crop_right, turned_crop_bottom, turned_crop_rotation, remote_id)
+            """.trimIndent()
+            // An original with a tint, a processed video with one, a processed video without, a group.
+            connection.execSQL(
+                """
+                INSERT INTO wallpapers $columns VALUES
+                (1, 'VIDEO', 'originals/a', NULL, 'thumbnails/a', 10, 20, 110, 220, 0, 500, 1500, 1920, 1080, 0, 3000,
+                    1, NULL, NULL, 1291845632, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL),
+                (2, 'VIDEO', NULL, 'originals/b.mp4', 'thumbnails/b', 0, 0, 100, 200, 0, 0, 0, 200, 200, 0, 0,
+                    0, NULL, NULL, 1291845632, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL),
+                (3, 'VIDEO', NULL, 'originals/c.mp4', 'thumbnails/c', 0, 0, 100, 200, 0, 0, 0, 200, 200, 0, 0,
+                    0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL),
+                (4, 'VIDEO', NULL, NULL, '', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, NULL, 60000, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)
+                """.trimIndent()
+            )
+            connection.execSQL("INSERT INTO wallpaper_group_items (group_id, wallpaper_id, position) VALUES (4, 1, 0), (4, 2, 1)")
+        }
+
+        val rows = withDatabase { database ->
+            val dao = database.wallpaperDao()
+            // What the editor saves from now on: the tint beside the export, not in it.
+            dao.insert(NewWallpaper.ProcessedVideo("originals/d.mp4", "thumbnails/d", tint = Tint(0x4D000000)).toEntity())
+            dao.insertGroup(groupEntity(slideDuration = SlideDuration(60_000), shuffle = true), listOf(1, 2))
+            dao.observeAll().first()
+        }
+        fun row(id: Int) = rows.single { it.id == id }
+
+        val original = assertIs<Wallpaper.Media>(row(1).toDomain())
+        assertEquals(Tint(0x4D000000), original.tint)
+        assertFalse(row(1).tintInFrames)
+        val baked = assertIs<Wallpaper.ProcessedVideo>(row(2).toDomain())
+        assertEquals(Tint(0x4D000000), baked.tint)
+        assertTrue(baked.isTintInFrames)
+        assertFalse(assertIs<Wallpaper.ProcessedVideo>(row(3).toDomain()).isTintInFrames)
+        val drawn = assertIs<Wallpaper.ProcessedVideo>(rows.single { it.processedPath == "originals/d.mp4" }.toDomain())
+        assertEquals(Tint(0x4D000000), drawn.tint)
+        assertFalse(drawn.isTintInFrames)
+
+        assertFalse(row(4).toGroup(emptyList()).shuffle)
+        assertTrue(rows.last { it.slideDurationMs != null }.toGroup(emptyList()).shuffle)
         assertBuiltInsSeeded(rows)
     }
 
