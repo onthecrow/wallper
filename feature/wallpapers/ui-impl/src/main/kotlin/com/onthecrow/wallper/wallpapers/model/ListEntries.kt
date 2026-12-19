@@ -128,9 +128,3 @@ private fun MutableList<ListEntry>.addSection(section: ListSection, items: List<
     add(ListEntry.Header(section, isCollapsed))
     items.filter { !isCollapsed || it.isActive }.mapTo(this) { ListEntry.Card(it) }
 }
-
-/** Wallpapers in [sort]: by when each was added, its id, which a row keeps through its edits. */
-internal fun List<WallpaperItem>.inOrder(sort: MainListSort): List<WallpaperItem> = when (sort) {
-    MainListSort.NEWEST -> sortedByDescending { it.id }
-    MainListSort.OLDEST -> sortedBy { it.id }
-}

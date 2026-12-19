@@ -5,11 +5,14 @@ import org.gradle.api.Project
 import org.gradle.api.artifacts.ExternalModuleDependency
 import org.gradle.api.artifacts.ProjectDependency
 
-/** Allowed layer names of a feature module: `:feature:<name>:<layer>`. */
-private val FEATURE_LAYERS = setOf("logic-api", "logic-impl", "ui-api", "ui-impl")
+/**
+ * Allowed layer names of a feature module: `:feature:<name>:<layer>`. `ui-kit` is the Compose components a
+ * feature gives other features' screens (the wallpapers' card): public, and without screens of its own.
+ */
+private val FEATURE_LAYERS = setOf("logic-api", "logic-impl", "ui-api", "ui-impl", "ui-kit")
 
 /** The only layers one feature may see of another one. */
-private val CROSS_FEATURE_LAYERS = setOf("logic-api", "ui-api")
+private val CROSS_FEATURE_LAYERS = setOf("logic-api", "ui-api", "ui-kit")
 
 /**
  * Core modules the wallpaper service is built from; every feature `logic-*` module is UI-free too (the

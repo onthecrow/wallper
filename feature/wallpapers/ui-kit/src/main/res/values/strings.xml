@@ -1,0 +1,12 @@
+<resources>
+    <string name="settings">Settings</string>
+    <string name="original">Original</string>
+    <string name="optimised">Optimised</string>
+    <string name="animation_3d">3D animation</string>
+    <string name="active_wallpaper">Active wallpaper</string>
+    <string name="series">Series</string>
+    <string name="group_picked">Chosen</string>
+    <string name="collection">Collection</string>
+    <string name="catalog_download">Download</string>
+    <string name="catalog_downloading">Downloading</string>
+</resources>
