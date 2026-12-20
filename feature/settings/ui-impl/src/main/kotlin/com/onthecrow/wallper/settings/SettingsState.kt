@@ -19,8 +19,6 @@ internal data class SettingsState(
     val dialog: SettingsDialog? = null,
     /** The system screen about to open, whose notice the user reads first; null when none is shown. */
     val pickerNotice: WallpaperPicker? = null,
-    /** A report is being written: its row waits for it. */
-    val isReportInProgress: Boolean = false,
     /** A debuggable build: it shows what is only tried out. */
     val isDebugBuild: Boolean = false,
 ) : State

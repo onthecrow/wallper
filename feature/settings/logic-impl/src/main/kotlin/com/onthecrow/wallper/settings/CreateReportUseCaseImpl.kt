@@ -14,8 +14,7 @@ import java.util.Date
 import javax.inject.Inject
 
 /**
- * The report goes to the cache, where the share sheet's FileProvider finds it; it's made only from the
- * settings screen, after the first unlock. The log is the app's own: since Android 7 an app reads only
+ * The report goes to the cache; it's made only from the feedback form, after the first unlock. The log is the app's own: since Android 7 an app reads only
  * its own lines, the wallpaper service's included, as long as they are still in the log buffer.
  */
 internal class CreateReportUseCaseImpl @Inject constructor(

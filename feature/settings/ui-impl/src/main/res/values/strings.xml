@@ -49,11 +49,6 @@
     <string name="feedback_error_too_many">Too many messages just now. Try again in a minute.</string>
     <string name="feedback_error_no_connection">No connection. Check the internet and try again.</string>
     <string name="feedback_error_failed">The message couldn\'t be sent. Try again later.</string>
-    <string name="settings_send_report">Send a report</string>
-    <string name="settings_send_report_summary">Share the app\'s log to help fix a problem</string>
-    <string name="settings_report_subject">Wallper report</string>
-    <string name="settings_report_chooser">Send the report</string>
-    <string name="settings_report_failed">The report couldn\'t be created</string>
     <!-- A toast: Android 12+ shows two lines of it at most. -->
     <string name="settings_no_wallpaper_picker">Couldn\'t open the picker. Set Wallper in the phone\'s settings</string>
     <string name="settings_picker_notice_title">Set Wallper</string>

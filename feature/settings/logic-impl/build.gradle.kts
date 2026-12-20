@@ -1,5 +1,5 @@
 // The app's settings in device-protected SharedPreferences, read by the wallpaper too (as the engine's
-// VideoWallpaperSettingsSource), the report the settings screen shares and the feedback form's request.
+// VideoWallpaperSettingsSource), the report whose end the feedback form attaches, and the form's request.
 // UI-free on purpose (checked by build-logic): the wallpaper reads the settings in direct boot.
 plugins {
     id("wallper.android.library")

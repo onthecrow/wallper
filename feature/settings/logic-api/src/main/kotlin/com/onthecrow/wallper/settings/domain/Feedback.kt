@@ -3,7 +3,7 @@ package com.onthecrow.wallper.settings.domain
 /**
  * What the user writes to the author from the feedback form: the [message], maybe how to answer them
  * ([contact], an email or a Telegram name, empty for none) and whether the app's log goes with it ([attachLog]:
- * what «Send a report» shares).
+ * the end of `CreateReportUseCase`'s report).
  */
 data class Feedback(
     val message: String,

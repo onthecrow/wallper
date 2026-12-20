@@ -8,12 +8,10 @@ import com.onthecrow.wallper.core.mvi.BaseViewModel
 import com.onthecrow.wallper.core.navigation.Navigator
 import com.onthecrow.wallper.settings.domain.AppSettings
 import com.onthecrow.wallper.settings.domain.AppSettingsSource
-import com.onthecrow.wallper.settings.domain.CreateReportUseCase
 import com.onthecrow.wallper.settings.domain.DebugBuild
 import com.onthecrow.wallper.settings.domain.WallpaperPickerNoticeMemory
 import com.onthecrow.wallper.wallpapers.domain.ObserveWallpaperStorageUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -42,7 +40,6 @@ internal class SettingsViewModel @Inject constructor(
     private val liveWallpaperController: LiveWallpaperController,
     private val appSettings: AppSettingsSource,
     observeWallpaperStorageUseCase: ObserveWallpaperStorageUseCase,
-    private val createReportUseCase: CreateReportUseCase,
     private val pickerNoticeMemory: WallpaperPickerNoticeMemory,
     private val navigator: Navigator,
     private val dispatchersProvider: DispatchersProvider,
@@ -53,9 +50,6 @@ internal class SettingsViewModel @Inject constructor(
 ) {
 
     private val checkRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
-
-    /** One report at a time; touched only on the main thread. */
-    private var reportJob: Job? = null
 
     /** One look for the wallpaper screens at a time, against a double tap; main thread only. */
     private var pickerJob: Job? = null
@@ -72,7 +66,6 @@ internal class SettingsViewModel @Inject constructor(
                 SettingsEvent.OnBackClick -> navigator.navigateBack()
                 SettingsEvent.OnStorageClick -> navigator.navigate(StorageDestination)
                 SettingsEvent.OnFeedbackClick -> navigator.navigate(FeedbackDestination)
-                SettingsEvent.OnSendReportClick -> sendReport()
                 is SettingsEvent.OnPlaybackSelect -> update { it.copy(videoPlayback = event.playback) }
                 is SettingsEvent.OnSaveBatteryChange -> update { it.copy(pauseVideoToSaveBattery = event.enabled) }
                 is SettingsEvent.OnScrollWithPagesChange -> update { it.copy(scrollVideoWithPages = event.enabled) }
@@ -134,18 +127,4 @@ internal class SettingsViewModel @Inject constructor(
 
     private fun open(picker: WallpaperPicker) =
         onEvent(SettingsEvent.OpenWallpaperPicker(picker) { liveWallpaperController.createPickerIntent(picker) })
-
-    private fun sendReport() {
-        if (reportJob?.isActive == true) return
-        reportJob = viewModelScope.launch {
-            try {
-                onEvent(SettingsEvent.ShareReport(createReportUseCase()))
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                Timber.e(error, "Can't create a report")
-                onEvent(SettingsEvent.OnReportFailed)
-            }
-        }
-    }
 }

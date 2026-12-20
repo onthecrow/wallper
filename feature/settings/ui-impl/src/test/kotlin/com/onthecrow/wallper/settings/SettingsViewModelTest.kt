@@ -11,7 +11,6 @@ import com.onthecrow.wallper.core.model.WallpaperPicker
 import com.onthecrow.wallper.core.navigation.Navigator
 import com.onthecrow.wallper.settings.domain.AppSettings
 import com.onthecrow.wallper.settings.domain.AppSettingsSource
-import com.onthecrow.wallper.settings.domain.CreateReportUseCase
 import com.onthecrow.wallper.settings.domain.ThemeMode
 import com.onthecrow.wallper.settings.domain.WallpaperPickerNoticeMemory
 import com.onthecrow.wallper.wallpapers.domain.ObserveWallpaperStorageUseCase
@@ -36,7 +35,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
-import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModelTest {
@@ -47,8 +45,6 @@ class SettingsViewModelTest {
     private val navigator = FakeNavigator()
     private val appSettings = MutableStateFlow(AppSettings())
     private val storage = MutableStateFlow<List<WallpaperStorage>>(emptyList())
-    private var reportResult = Result.success("cache/reports/wallper-report.txt")
-    private var reports = 0
     private var isDebuggable = false
 
     @BeforeTest
@@ -66,9 +62,6 @@ class SettingsViewModelTest {
         },
         observeWallpaperStorageUseCase = object : ObserveWallpaperStorageUseCase {
             override fun invoke(): Flow<List<WallpaperStorage>> = storage
-        },
-        createReportUseCase = object : CreateReportUseCase {
-            override suspend fun invoke(): String = reportResult.getOrThrow().also { reports++ }
         },
         pickerNoticeMemory = pickerNotices,
         navigator = navigator,
@@ -124,32 +117,6 @@ class SettingsViewModelTest {
 
         viewModel.onEvent(SettingsEvent.OnFeedbackClick)
         assertEquals(listOf(StorageDestination, FeedbackDestination), navigator.destinations)
-    }
-
-    @Test
-    fun `a report is shared once it is written`() = runTest(dispatcher) {
-        val viewModel = createViewModel()
-        val events = mutableListOf<SettingsEvent>()
-        backgroundScope.launch { viewModel.eventFlow.toList(events) }
-
-        viewModel.onEvent(SettingsEvent.OnSendReportClick)
-
-        assertTrue(SettingsEvent.ShareReport("cache/reports/wallper-report.txt") in events)
-        assertEquals(false, viewModel.state.value.isReportInProgress)
-        assertEquals(1, reports)
-    }
-
-    @Test
-    fun `a report that can't be written is reported to the screen`() = runTest(dispatcher) {
-        reportResult = Result.failure(IOException("disk full"))
-        val viewModel = createViewModel()
-        val events = mutableListOf<SettingsEvent>()
-        backgroundScope.launch { viewModel.eventFlow.toList(events) }
-
-        viewModel.onEvent(SettingsEvent.OnSendReportClick)
-
-        assertTrue(SettingsEvent.OnReportFailed in events)
-        assertEquals(false, viewModel.state.value.isReportInProgress)
     }
 
     @Test
