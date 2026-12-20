@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DropdownMenuGroup
@@ -44,6 +43,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.onthecrow.wallper.settings.domain.CollectionFilter
+import com.onthecrow.wallper.settings.domain.MainListGrouping
 import com.onthecrow.wallper.settings.domain.MainListSort
 import com.onthecrow.wallper.wallpapers.model.ListView
 import com.onthecrow.wallper.wallpapers.ui.R
@@ -64,7 +64,7 @@ import com.onthecrow.wallper.wallpapers.ui.R
 @Composable
 internal fun ListViewMenu(
     view: ListView,
-    onGroupedChange: (Boolean) -> Unit,
+    onGroupingPick: (MainListGrouping) -> Unit,
     onSortPick: (MainListSort) -> Unit,
     onFilterPick: (CollectionFilter) -> Unit,
     modifier: Modifier = Modifier,
@@ -87,15 +87,12 @@ internal fun ListViewMenu(
         }
         DropdownMenuPopup(expanded = expanded, onDismissRequest = { expanded = false }) {
             MenuGroup(index = 0) {
-                MenuOption(
-                    text = stringResource(R.string.list_grouped),
-                    selected = view.grouped,
-                    shape = MenuDefaults.itemShape(index = 0, count = 1).selectedShape,
-                    modifier = Modifier.toggleable(
-                        value = view.grouped,
-                        role = Role.Checkbox,
-                        onValueChange = onGroupedChange,
-                    ),
+                ChoiceSection(
+                    title = R.string.list_group,
+                    choices = MainListGrouping.entries,
+                    selected = view.grouping,
+                    text = { it.labelRes },
+                    onPick = onGroupingPick,
                 )
             }
             Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
@@ -170,7 +167,7 @@ private fun <T> ChoiceSection(
 
 /**
  * An option of the menu: its tick's room, then its [text]; picked, both in the accent on a highlight of it, which
- * fade in and out together. [modifier] makes it a checkbox or one of a choice: it goes
+ * fade in and out together. [modifier] makes it one of a choice: it goes
  * inside the option's [shape], so that the ripple stays in it.
  */
 @Composable
@@ -226,6 +223,13 @@ private val TickGap = 12.dp
 
 /** Where an option's text starts, past its tick's room: the titles start there too. */
 private val TextStart = OptionInset + OptionPadding + TickSize + TickGap
+
+private val MainListGrouping.labelRes: Int
+    @StringRes get() = when (this) {
+        MainListGrouping.SOURCE -> R.string.list_group_source
+        MainListGrouping.TYPE -> R.string.list_group_type
+        MainListGrouping.NONE -> R.string.list_group_none
+    }
 
 private val MainListSort.labelRes: Int
     @StringRes get() = when (this) {

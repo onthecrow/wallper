@@ -171,7 +171,8 @@ class WallpapersReducerTest {
         // The built-ins stay.
         assertEquals(listOf(1, 2, 3, 4), state.copy(selection = setOf(1, 2, 3, 4, 5)).deletable)
 
-        assertEquals(emptySet(), reducer.reduce(state.copy(selection = setOf(1)), WallpapersEvent.OnSelectionEditClick(SelectionEdit.Editor(listOf(1)))).selection)
+        // An edit keeps it: back from the editor the list is as it was left.
+        assertEquals(setOf(1), reducer.reduce(state.copy(selection = setOf(1)), WallpapersEvent.OnSelectionEditClick(SelectionEdit.Editor(listOf(1)))).selection)
     }
 
     @Test

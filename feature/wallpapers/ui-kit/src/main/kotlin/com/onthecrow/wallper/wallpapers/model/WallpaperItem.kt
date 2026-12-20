@@ -21,6 +21,8 @@ data class WallpaperItem(
     val isActive: Boolean,
     /** Set for the wallpapers that ship with the app: they have settings instead of media, and stay. */
     val builtIn: BuiltInWallpaper? = null,
+    /** The user's picture: neither a video, a series nor a built-in. */
+    val isPicture: Boolean = false,
     /** The user's video kept only as an optimised export: it can't be edited, only deleted. */
     val isOptimised: Boolean = false,
     /** A group (a series): its picture is made of its [cover]'s. */

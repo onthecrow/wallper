@@ -37,6 +37,7 @@ import com.onthecrow.wallper.wallpapers.domain.MakeSeriesPictureUseCase
 import com.onthecrow.wallper.wallpapers.domain.ObserveWallpapersUseCase
 import com.onthecrow.wallper.wallpapers.domain.model.Wallpaper
 import com.onthecrow.wallper.settings.domain.CollectionFilter
+import com.onthecrow.wallper.settings.domain.MainListGrouping
 import com.onthecrow.wallper.settings.domain.MainListSort
 import com.onthecrow.wallper.wallpapers.model.ListEntry
 import com.onthecrow.wallper.wallpapers.model.ListSection
@@ -240,7 +241,7 @@ class WallpapersViewModelTest {
         assertEquals(listOf(WallpaperItem(1, "thumbnail-1", false)), viewModel.state.value.items)
 
         wallpapers.value = listOf(wallpaper(id = 2, type = MediaType.IMAGE))
-        assertEquals(listOf(WallpaperItem(2, "original-2", false)), viewModel.state.value.items)
+        assertEquals(listOf(WallpaperItem(2, "original-2", false, isPicture = true)), viewModel.state.value.items)
     }
 
     @Test
@@ -264,7 +265,8 @@ class WallpapersViewModelTest {
 
         // Newest first, as the list has them.
         assertEquals(listOf<Destination>(EditorDestination.Edit(1), EditorDestination.Edit(listOf(2, 1))), navigator.destinations)
-        assertEquals(emptySet(), viewModel.state.value.selection)
+        // Still selected, for when the editor closes.
+        assertEquals(setOf(1, 2), viewModel.state.value.selection)
     }
 
     @Test
@@ -406,10 +408,10 @@ class WallpapersViewModelTest {
         val viewModel = createViewModel()
         assertEquals(0, catalog.subscriptionCount.value)
 
-        viewModel.onEvent(WallpapersEvent.OnGroupedChange(grouped = false))
+        viewModel.onEvent(WallpapersEvent.OnGroupingPick(MainListGrouping.NONE))
 
-        assertFalse(appSettings.value.mainListGrouped)
-        assertFalse(viewModel.state.value.view.grouped)
+        assertEquals(MainListGrouping.NONE, appSettings.value.mainListGrouping)
+        assertEquals(MainListGrouping.NONE, viewModel.state.value.view.grouping)
         assertTrue(viewModel.state.value.entries.none { it is ListEntry.Header })
         assertEquals(listOf("5", "1", "catalog:a"), viewModel.state.value.items.map { it.key.toString() })
         assertEquals(1, catalog.subscriptionCount.value)

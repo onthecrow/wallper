@@ -2,6 +2,7 @@ package com.onthecrow.wallper.wallpapers.model
 
 import com.onthecrow.wallper.core.model.BuiltInWallpaper
 import com.onthecrow.wallper.settings.domain.CollectionFilter
+import com.onthecrow.wallper.settings.domain.MainListGrouping
 import com.onthecrow.wallper.settings.domain.MainListSort
 import com.onthecrow.wallper.wallpapers.domain.model.CatalogDownload
 import com.onthecrow.wallper.wallpapers.domain.model.CatalogEntry
@@ -84,7 +85,7 @@ class ListEntriesTest {
     fun `ungrouped, everything on the phone is one list by when it was added, then the offers, nothing folded`() {
         val rows = listOf(mine, blackHole, download)
         val catalog = listOf(entry("a"), entry("b"))
-        val flat = ListView(grouped = false, collapsed = ListSection.entries.toSet())
+        val flat = ListView(grouping = MainListGrouping.NONE, collapsed = ListSection.entries.toSet())
 
         val newest = listEntries(rows, catalog, flat)
         val oldest = listEntries(rows, catalog, flat.copy(sort = MainListSort.OLDEST))
@@ -100,9 +101,51 @@ class ListEntriesTest {
     fun `ungrouped, on this phone leaves out the offers not downloading, and none of the user's own has no card`() {
         val catalog = listOf(entry("a"), entry("c").copy(download = CatalogDownload.Running(0.5f)))
 
-        val entries = listEntries(listOf(blackHole), catalog, ListView(grouped = false, collectionFilter = CollectionFilter.ON_PHONE))
+        val entries = listEntries(listOf(blackHole), catalog, ListView(grouping = MainListGrouping.NONE, collectionFilter = CollectionFilter.ON_PHONE))
 
         assertEquals(listOf("2", "catalog:c"), entries.map { it.key.toString() })
+    }
+
+    @Test
+    fun `by type what is on the phone is parted by what it is, a download among the videos, then the offers`() {
+        val series = WallpaperItem(6, null, isActive = false, isGroup = true)
+        val picture = WallpaperItem(7, "p", isActive = false, isPicture = true)
+        val video = WallpaperItem(8, "v", isActive = false)
+        val rows = listOf(mine, blackHole, download, series, picture, video)
+        val byType = ListView(grouping = MainListGrouping.TYPE)
+
+        val entries = listEntries(rows, listOf(entry("a"), entry("b")), byType)
+
+        assertEquals(
+            listOf(
+                "header:SERIES", "6",
+                // Newest first: the user's videos and the download together.
+                "header:VIDEOS", "8", "catalog:b", "1",
+                "header:PICTURES", "7",
+                "header:ANIMATIONS", "2",
+                "header:OFFERS", "catalog:a",
+            ),
+            entries.map { it.key.toString() },
+        )
+        // A kind there is none of has no title, nor a card for none of the user's own.
+        assertEquals(
+            listOf("header:ANIMATIONS", "2"),
+            listEntries(listOf(blackHole), catalog = null, byType).map { it.key.toString() },
+        )
+    }
+
+    @Test
+    fun `by type a folded section keeps the active wallpaper, and the offers' folded title stays to unfold it`() {
+        val active = WallpaperItem(8, "v", isActive = true)
+        val folded = ListView(grouping = MainListGrouping.TYPE, collapsed = setOf(ListSection.VIDEOS, ListSection.OFFERS))
+
+        assertEquals(
+            listOf(header(ListSection.VIDEOS, isCollapsed = true), card(active), header(ListSection.OFFERS, isCollapsed = true)),
+            listEntries(listOf(mine, active), catalog = null, folded),
+        )
+        // Folded, the offers don't ask for the catalog; the collection's own fold says nothing here.
+        assertEquals(false, folded.wantsCatalog)
+        assertEquals(true, ListView(grouping = MainListGrouping.TYPE, collapsed = setOf(ListSection.COLLECTION)).wantsCatalog)
     }
 
     private fun header(section: ListSection, isCollapsed: Boolean = false) = ListEntry.Header(section, isCollapsed)

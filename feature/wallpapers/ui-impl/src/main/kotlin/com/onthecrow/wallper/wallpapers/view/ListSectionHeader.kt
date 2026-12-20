@@ -136,6 +136,11 @@ private val ListSection.titleRes: Int
     @StringRes get() = when (this) {
         ListSection.MINE -> R.string.list_section_mine
         ListSection.COLLECTION -> R.string.list_section_collection
+        ListSection.SERIES -> R.string.list_section_series
+        ListSection.VIDEOS -> R.string.list_section_videos
+        ListSection.PICTURES -> R.string.list_section_pictures
+        ListSection.ANIMATIONS -> R.string.list_section_animations
+        ListSection.OFFERS -> R.string.list_section_offers
     }
 
 @Preview

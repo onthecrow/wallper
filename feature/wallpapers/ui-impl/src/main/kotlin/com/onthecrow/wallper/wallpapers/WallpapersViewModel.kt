@@ -114,9 +114,14 @@ internal class WallpapersViewModel @Inject constructor(
                     when (event.section) {
                         ListSection.MINE -> settings.copy(myWallpapersCollapsed = !settings.myWallpapersCollapsed)
                         ListSection.COLLECTION -> settings.copy(collectionCollapsed = !settings.collectionCollapsed)
+                        else -> {
+                            val name = event.section.name
+                            val folded = settings.collapsedTypeSections
+                            settings.copy(collapsedTypeSections = if (name in folded) folded - name else folded + name)
+                        }
                     }
                 }
-                is WallpapersEvent.OnGroupedChange -> appSettings.update { it.copy(mainListGrouped = event.grouped) }
+                is WallpapersEvent.OnGroupingPick -> appSettings.update { it.copy(mainListGrouping = event.grouping) }
                 is WallpapersEvent.OnSortPick -> appSettings.update { it.copy(mainListSort = event.sort) }
                 is WallpapersEvent.OnFilterPick -> appSettings.update { it.copy(collectionFilter = event.filter) }
                 else -> Unit

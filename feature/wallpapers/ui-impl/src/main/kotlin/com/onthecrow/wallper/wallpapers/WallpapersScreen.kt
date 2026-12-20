@@ -43,6 +43,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -61,6 +62,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.onthecrow.wallper.core.designsystem.R as DesignR
 import com.onthecrow.wallper.core.designsystem.component.DeleteWallpaperDialog
 import com.onthecrow.wallper.core.model.BuiltInWallpaper
+import com.onthecrow.wallper.settings.domain.MainListGrouping
 import com.onthecrow.wallper.wallpapers.model.ListEntry
 import com.onthecrow.wallper.wallpapers.model.ListSection
 import com.onthecrow.wallper.wallpapers.model.WallpaperItem
@@ -150,6 +152,9 @@ internal fun WallpapersScreen(
     // Scrolled, what goes under the bar is blurred and dimmed, the most at the top and not at all at its bottom
     // edge, fading in and out.
     val isScrolled by remember { derivedStateOf { gridState.canScrollBackward } }
+    // Once the list's first row is gone: nearer the top a flick brings it back as fast.
+    val showsScrollToTop by remember { derivedStateOf { gridState.firstVisibleItemIndex > 2 } }
+    val scope = rememberCoroutineScope()
     val barHaze = animateFloatAsState(targetValue = if (isScrolled) 1f else 0f, label = "bar haze")
     val background = MaterialTheme.colorScheme.background
     // Read on every frame of the fade by the blur itself, without recomposing.
@@ -243,8 +248,8 @@ internal fun WallpapersScreen(
                     is ListEntry.Card -> WallpaperListCard(
                         wallpaper = entry.item,
                         screenAspectRatio = screenAspectRatio,
-                        // In sections, the collection's title says it.
-                        showsCollection = !state.view.grouped,
+                        // In the sections by source, the collection's title says it.
+                        showsCollection = state.view.grouping != MainListGrouping.SOURCE,
                         isSelecting = state.isSelecting,
                         isSelected = entry.item.id in state.selection,
                         onEvent = onEvent,
@@ -269,9 +274,11 @@ internal fun WallpapersScreen(
             },
             onAddClick = { onEvent(WallpapersEvent.OnAddClick) },
             onSettingsClick = { onEvent(WallpapersEvent.OnSettingsClick) },
-            onGroupedChange = { onEvent(WallpapersEvent.OnGroupedChange(it)) },
+            onGroupingPick = { onEvent(WallpapersEvent.OnGroupingPick(it)) },
             onSortPick = { onEvent(WallpapersEvent.OnSortPick(it)) },
             onFilterPick = { onEvent(WallpapersEvent.OnFilterPick(it)) },
+            showsScrollToTop = showsScrollToTop,
+            onScrollToTop = { scope.launch { gridState.animateScrollToItem(0) } },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 // Over the system's navigation, and no wider than the screen within its margins: what doesn't

@@ -6,15 +6,20 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.Icon
@@ -30,6 +35,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.onthecrow.wallper.core.designsystem.R as DesignR
 import com.onthecrow.wallper.settings.domain.CollectionFilter
+import com.onthecrow.wallper.settings.domain.MainListGrouping
 import com.onthecrow.wallper.settings.domain.MainListSort
 import com.onthecrow.wallper.wallpapers.model.ListView
 import com.onthecrow.wallper.wallpapers.ui.R
@@ -54,6 +60,9 @@ internal class SelectionActions(
  * and reaches past the screen's edges where that doesn't fit; and it animates its own size, which made it taller
  * for a moment as the sets changed, and left it wide after the wider set had gone. Here the «+» always has its
  * room and the toolbar takes what is left: its buttons scroll in it.
+ *
+ * Over the «+», while the list is scrolled away from its top ([showsScrollToTop]), a smaller round button in the
+ * toolbar's colours takes it back there: it grows out of nothing and back, moving nothing else.
  */
 @Composable
 internal fun ListToolbar(
@@ -61,17 +70,43 @@ internal fun ListToolbar(
     selection: SelectionActions?,
     onAddClick: () -> Unit,
     onSettingsClick: () -> Unit,
-    onGroupedChange: (Boolean) -> Unit,
+    onGroupingPick: (MainListGrouping) -> Unit,
     onSortPick: (MainListSort) -> Unit,
     onFilterPick: (CollectionFilter) -> Unit,
+    showsScrollToTop: Boolean,
+    onScrollToTop: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.End) {
+    val colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors()
+    val motion = MaterialTheme.motionScheme
+    AnimatedVisibility(
+        visible = showsScrollToTop,
+        // Centred over the «+», the toolbar's gap above the toolbar's top.
+        modifier = Modifier.padding(end = (FabSize - ScrollToTopSize) / 2, bottom = FabGap),
+        enter = scaleIn(motion.defaultSpatialSpec()) + fadeIn(motion.defaultEffectsSpec()),
+        exit = scaleOut(motion.defaultEffectsSpec()) + fadeOut(motion.defaultEffectsSpec()),
+    ) {
+        Surface(
+            onClick = onScrollToTop,
+            modifier = Modifier.size(ScrollToTopSize),
+            shape = CircleShape,
+            color = colors.toolbarContainerColor,
+            contentColor = colors.toolbarContentColor,
+            shadowElevation = FloatingToolbarDefaults.ContainerExpandedElevationWithFab,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_arrow_upward),
+                    contentDescription = stringResource(R.string.scroll_to_top),
+                )
+            }
+        }
+    }
     Row(
-        modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(FabGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-    val colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors()
     Surface(
         modifier = Modifier.weight(1f, fill = false),
         shape = FloatingToolbarDefaults.ContainerShape,
@@ -100,7 +135,7 @@ internal fun ListToolbar(
             Changing(visible = !isSelecting) {
                 ListViewMenu(
                     view = view,
-                    onGroupedChange = onGroupedChange,
+                    onGroupingPick = onGroupingPick,
                     onSortPick = onSortPick,
                     onFilterPick = onFilterPick,
                 )
@@ -122,6 +157,7 @@ internal fun ListToolbar(
             painter = painterResource(DesignR.drawable.ic_plus),
             contentDescription = stringResource(R.string.add_wallpaper),
         )
+    }
     }
     }
 }
@@ -152,6 +188,9 @@ private val FabGap = 8.dp
 
 /** Material's floating action button. */
 private val FabSize = 56.dp
+
+/** Material's small floating action button. */
+private val ScrollToTopSize = 40.dp
 
 /**
  * A button without an [onClick] is one on its way out, its action gone with what it was for: it does nothing,

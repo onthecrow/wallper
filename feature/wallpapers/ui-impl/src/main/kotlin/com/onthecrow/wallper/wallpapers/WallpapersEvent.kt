@@ -6,6 +6,7 @@ import com.onthecrow.wallper.core.mvi.Event
 import com.onthecrow.wallper.wallpapers.domain.model.CatalogDownloadError
 import com.onthecrow.wallper.wallpapers.domain.model.CatalogWallpaper
 import com.onthecrow.wallper.settings.domain.CollectionFilter
+import com.onthecrow.wallper.settings.domain.MainListGrouping
 import com.onthecrow.wallper.settings.domain.MainListSort
 import com.onthecrow.wallper.wallpapers.model.ListEntry
 import com.onthecrow.wallper.wallpapers.model.ListSection
@@ -61,8 +62,8 @@ internal sealed interface WallpapersEvent : Event {
     data object OnResume : WallpapersEvent
     /** A section's title: folds it away, or brings it back. */
     data class OnSectionClick(val section: ListSection) : WallpapersEvent
-    /** The bar's menu ([com.onthecrow.wallper.wallpapers.view.ListViewMenu]): sections or one list. */
-    data class OnGroupedChange(val grouped: Boolean) : WallpapersEvent
+    /** The bar's menu ([com.onthecrow.wallper.wallpapers.view.ListViewMenu]): which sections, or one list. */
+    data class OnGroupingPick(val grouping: MainListGrouping) : WallpapersEvent
     data class OnSortPick(val sort: MainListSort) : WallpapersEvent
     data class OnFilterPick(val filter: CollectionFilter) : WallpapersEvent
     /** The card that stands for none of the user's own: as the «+». */
