@@ -677,7 +677,7 @@ class WallpapersViewModelTest {
     /** A series of one shows its member's picture, as the real one does; others get `series-<id>`. */
     private class FakeSeriesPictures : MakeSeriesPictureUseCase {
         val requests = mutableListOf<Pair<Int, List<String?>>>()
-        override suspend fun invoke(groupId: Int, pictures: List<String?>): String? {
+        override suspend fun invoke(groupId: Int, pictures: List<String?>, isDraft: Boolean): String? {
             requests += groupId to pictures
             return if (pictures.size == 1) pictures.single() else "series-$groupId"
         }

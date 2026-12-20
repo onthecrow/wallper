@@ -61,7 +61,8 @@ internal fun EditorHostScreen(
     // A save goes through the pages in turn, each on screen meanwhile: what it asks or shows is on its page.
     LaunchedEffect(state.saveRun) {
         if (!state.isSaving) return@LaunchedEffect
-        for (page in host.pages.filter { it.entries.isNotEmpty() }) {
+        // Only what has something to save: an untouched page would save its wallpapers as they are.
+        for (page in host.pages.filter { page -> page.entries.any { it.isUnsaved } }) {
             shownPage = host.pages.indexOf(page)
             // Its screen first, then its save.
             withFrameNanos { }
@@ -74,8 +75,8 @@ internal fun EditorHostScreen(
     }
 
     // The last handler here is the first one asked: the list closes first, then what the page has open, and
-    // only then back leaves; with several wallpapers, after it asked.
-    BackHandler(enabled = host.isBatch) { host.onCloseClick() }
+    // only then back leaves; with several wallpapers and anything changed, after it asked.
+    BackHandler(enabled = host.asksBeforeLeaving) { host.onCloseClick() }
     EntryListHost(
         isOpen = state.isListOpen,
         onClose = { onEvent(EditorHostEvent.OnListClose) },
@@ -148,13 +149,19 @@ private class Host(
     override val isListOpen: Boolean get() = state.isListOpen
 
     override fun onListClick() = onEvent(EditorHostEvent.OnListClick)
-    override fun onSaveClick() = onEvent(EditorHostEvent.OnSaveClick(count = entries.size))
-    override fun onCloseClick() = onEvent(EditorHostEvent.OnCloseClick(isBatch))
+    /** Leaving several wallpapers loses what was changed in them; with one, its page asks what it would alone. */
+    val asksBeforeLeaving: Boolean get() = isBatch && entries.any { it.second.isUnsaved }
+
+    override fun onSaveClick() = onEvent(EditorHostEvent.OnSaveClick(count = entries.count { it.second.isUnsaved }))
+    override fun onCloseClick() = onEvent(EditorHostEvent.OnCloseClick(asks = asksBeforeLeaving))
 }
 
 /** Every wallpaper with its page: the saved ones in the [order] the editor was given, then those being made. */
 private fun entriesInOrder(pages: List<EditorPage>, order: List<Int>): List<Pair<EditorPage, EditorEntry>> =
     pages.flatMap { page -> page.entries.map { page to it } }
         .sortedBy { (_, entry) -> order.indexOf(entry.wallpaperId).takeIf { it >= 0 } ?: Int.MAX_VALUE }
+
+/** Changed, or not a wallpaper yet: leaving would lose it, and a save has something to do. */
+private val EditorEntry.isUnsaved: Boolean get() = isEdited || wallpaperId == null
 
 private const val NO_PAGE = -1

@@ -11,12 +11,14 @@ internal class EditorHostReducer @Inject constructor() : Reducer<EditorHostState
             is EditorHostEvent.OnCloseClick -> when {
                 // A save under way ends first: its page has the way to stop it.
                 state.isSaving -> state
-                event.isBatch -> state.copy(question = HostQuestion.Discard)
+                event.asks -> state.copy(question = HostQuestion.Discard)
                 else -> state.copy(isClosed = true)
             }
             EditorHostEvent.OnDiscardConfirm -> state.copy(question = null, isClosed = true)
             is EditorHostEvent.OnSaveClick -> when {
-                state.isSaving || event.count < 1 -> state
+                state.isSaving -> state
+                // Nothing was changed: as saved as it gets.
+                event.count < 1 -> state.copy(isClosed = true)
                 event.count > 1 -> state.copy(question = HostQuestion.SaveAll(event.count))
                 else -> state.startSave()
             }

@@ -21,10 +21,10 @@ internal data class EditorHostState(
 ) : State
 
 internal sealed interface HostQuestion {
-    /** Leave without saving any of them? */
+    /** Leave without saving what was changed? */
     data object Discard : HostQuestion
 
-    /** Save all [count]? */
+    /** Save all [count] that were changed? */
     data class SaveAll(val count: Int) : HostQuestion
 }
 
@@ -33,10 +33,10 @@ internal sealed interface EditorHostEvent : Event {
     data object OnListClick : EditorHostEvent
     /** Back, a tap beside the list, or a wallpaper picked in it: it goes. */
     data object OnListClose : EditorHostEvent
-    /** Back or a page's arrow: out, without saving. With several wallpapers ([isBatch]) it asks first. */
-    data class OnCloseClick(val isBatch: Boolean) : EditorHostEvent
+    /** Back or a page's arrow: out, without saving. Where that loses something of several wallpapers ([asks]) it asks first. */
+    data class OnCloseClick(val asks: Boolean) : EditorHostEvent
     data object OnDiscardConfirm : EditorHostEvent
-    /** A page's Save: all [count] wallpapers. With several it asks first. */
+    /** A page's Save: the [count] wallpapers that have anything to save. With several it asks first; with none it only leaves. */
     data class OnSaveClick(val count: Int) : EditorHostEvent
     data object OnSaveConfirm : EditorHostEvent
     data object OnQuestionDismiss : EditorHostEvent

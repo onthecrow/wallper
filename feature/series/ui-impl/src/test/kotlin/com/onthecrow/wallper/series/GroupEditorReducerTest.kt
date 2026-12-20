@@ -316,4 +316,25 @@ class GroupEditorReducerTest {
         assertEquals(Tint(0x4D000000), reducer.reduce(tinted, GroupEditorEvent.OnSaveClick).save?.tint)
         assertNull(reducer.reduce(arranged, GroupEditorEvent.OnSaveClick).save?.tint)
     }
+
+    @Test
+    fun `a series read has no changes until something of it differs, and none again once that is undone or saved`() = runTest {
+        val read = reducer.reduce(
+            GroupEditorState(isNew = false, wallpapers = items),
+            GroupEditorEvent.OnGroupLoaded(listOf(1, 2, 3), SlideDuration.DEFAULT, SlideTransition.NONE),
+        )
+        assertFalse(GroupEditorState(isNew = false).hasChanges)
+        assertFalse(read.hasChanges)
+
+        val reordered = reducer.reduce(read, GroupEditorEvent.OnMembersReorder(listOf(2, 1, 3)))
+        assertTrue(reordered.hasChanges)
+        assertFalse(reducer.reduce(reordered, GroupEditorEvent.OnMembersReorder(listOf(1, 2, 3))).hasChanges)
+
+        val shuffled = reducer.reduce(read, GroupEditorEvent.OnShuffleClick)
+        assertTrue(shuffled.hasChanges)
+        assertTrue(reducer.reduce(read, GroupEditorEvent.OnMemberRemove(3)).hasChanges)
+
+        val saved = reducer.reduce(reducer.reduce(shuffled, GroupEditorEvent.OnHostSave), GroupEditorEvent.OnHostSaved)
+        assertFalse(saved.hasChanges)
+    }
 }
