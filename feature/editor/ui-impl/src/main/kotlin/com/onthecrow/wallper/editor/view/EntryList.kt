@@ -139,11 +139,16 @@ internal fun EntryListHost(
  * The editor's wallpapers in a column of cards like the main list's: the one on screen glows, a tap shows
  * another, a card's cross takes its wallpaper out of the editor (not the last one: [canRemove]), and a card at
  * the end adds more (where a page can: [onAddClick]).
+ *
+ * The glow reaches past the list, over the page beside it, and would be cut off at once when the list, closed,
+ * leaves the composition. So it goes out as the list goes ([isOpen] false from the moment it starts to close),
+ * in the time and with the easing the list slides away with, and is gone when the list is.
  */
 @Composable
 internal fun EntryList(
     entries: List<EditorEntry>,
     currentKey: String?,
+    isOpen: Boolean,
     canRemove: Boolean,
     onEntryClick: (String) -> Unit,
     onRemoveClick: (String) -> Unit,
@@ -189,6 +194,7 @@ internal fun EntryList(
                 MediaCard(
                     item = entry,
                     isCurrent = entry.key == currentKey,
+                    glows = isOpen,
                     onClick = { onEntryClick(entry.key) },
                     onRemoveClick = { onRemoveClick(entry.key) }.takeIf { canRemove },
                     modifier = Modifier
@@ -216,6 +222,7 @@ internal fun EntryList(
 private fun MediaCard(
     item: EditorEntry,
     isCurrent: Boolean,
+    glows: Boolean,
     onClick: () -> Unit,
     onRemoveClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -231,7 +238,7 @@ private fun MediaCard(
         modifier = modifier
             // Over its neighbours, which its glow reaches.
             .zIndex(if (isCurrent) 1f else 0f)
-            .currentGlow(isCurrent, accent, contrast)
+            .currentGlow(isCurrent && glows, accent, contrast)
             // The glow draws itself anew every frame; the card is in a layer of its own under it.
             .graphicsLayer()
             .semantics {
@@ -365,7 +372,8 @@ private fun Modifier.currentGlow(isCurrent: Boolean, accent: Color, contrast: Co
         ),
         collar = 2.dp,
         effect = NimbusEffect.GLOW,
-        activationSpec = tween(GlowMillis),
+        // As the list comes and goes: the glow is out when the list is.
+        activationSpec = tween(MediaListDefaults.DURATION_MS, easing = FastOutSlowInEasing),
     )
 }
 
@@ -401,7 +409,6 @@ private val PlaceholderColor = Color(0xFF050507)
 private val ActionColor = Color(0xFFBDBDBD)
 private val LabelColor = Color(0xFFF5F5F5)
 private val LabelOnFilledColor = Color(0xFF212121)
-private const val GlowMillis = 700
 private const val ShadeSpread = 2f
 private val ShadeStops = arrayOf(
     0f to Color.Black.copy(alpha = 0.425f),

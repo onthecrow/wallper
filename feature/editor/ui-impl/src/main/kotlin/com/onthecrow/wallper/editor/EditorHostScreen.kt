@@ -91,6 +91,7 @@ internal fun EditorHostScreen(
             EntryList(
                 entries = host.entries.map { it.second },
                 currentKey = current?.currentKey,
+                isOpen = state.isListOpen,
                 canRemove = host.isBatch && !state.isSaving,
                 onEntryClick = { key ->
                     host.entries.firstOrNull { it.second.key == key }?.first?.let { page ->
