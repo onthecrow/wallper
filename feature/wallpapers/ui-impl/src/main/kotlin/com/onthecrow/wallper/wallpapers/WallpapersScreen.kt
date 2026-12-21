@@ -75,6 +75,10 @@ import com.onthecrow.wallper.wallpapers.view.SelectionActions
 import com.onthecrow.wallper.wallpapers.view.selectionGestures
 import com.onthecrow.wallper.wallpapers.view.NoneOfMineCard
 import com.onthecrow.wallper.wallpapers.view.WallpaperCard
+import com.onthecrow.wallper.wallpapers.view.WallpaperCardShape
+import com.onthecrow.wallper.core.designsystem.component.suggest.SuggestState
+import com.onthecrow.wallper.core.designsystem.component.suggest.SuggestTouch
+import com.onthecrow.wallper.core.designsystem.component.suggest.suggestWhen
 import com.onthecrow.wallper.wallpapers.view.WallperTitle
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeProgressive
@@ -156,6 +160,17 @@ internal fun WallpapersScreen(
     // Once the list's first row is gone: nearer the top a flick brings it back as fast.
     val showsScrollToTop by remember { derivedStateOf { gridState.firstVisibleItemIndex > 2 } }
     val scope = rememberCoroutineScope()
+    // How wallpapers are selected, said once by the first card that can be: the hold it tells of is made on
+    // the card itself, and goes on into the swipe.
+    val selectionSuggest = SuggestState(
+        key = SELECTION_SUGGEST,
+        title = stringResource(R.string.suggest_selection_title),
+        text = stringResource(R.string.suggest_selection_text),
+        touch = SuggestTouch.ELEMENT_HOLD,
+    )
+    val selectionSuggestKey = remember(state.entries) {
+        state.entries.firstOrNull { it is ListEntry.Card && it.item.isDownloaded }?.key
+    }
     val barHaze = animateFloatAsState(targetValue = if (isScrolled) 1f else 0f, label = "bar haze")
     val background = MaterialTheme.colorScheme.background
     // Read on every frame of the fade by the blur itself, without recomposing.
@@ -254,7 +269,10 @@ internal fun WallpapersScreen(
                         isSelecting = state.isSelecting,
                         isSelected = entry.item.id in state.selection,
                         onEvent = onEvent,
-                        modifier = Modifier.animateItem(),
+                        modifier = Modifier.animateItem().suggestWhen(selectionSuggest, WallpaperCardShape) {
+                            // While nothing is selected, which is what it leads to, and nothing asks the user.
+                            entry.key == selectionSuggestKey && !state.isSelecting && !state.isAsking
+                        },
                     )
                 }
             }
@@ -386,6 +404,9 @@ private fun WallpaperListCard(
             .fillMaxWidth(),
     )
 }
+
+/** The suggest of selecting wallpapers: its key in the memory of what was shown, never to be renamed. */
+private const val SELECTION_SUGGEST = "list_selection"
 
 /** Why a catalog video's download gave up, for the user. */
 @StringRes

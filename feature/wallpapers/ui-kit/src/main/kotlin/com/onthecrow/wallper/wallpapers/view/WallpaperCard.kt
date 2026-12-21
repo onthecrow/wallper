@@ -327,6 +327,9 @@ private const val GlowMillis = 700
 /** The card's shape, which the glow follows: Material's default for cards. */
 private val CardShape = RoundedCornerShape(12.dp)
 
+/** The card's shape, for what is drawn around one from outside. */
+val WallpaperCardShape: androidx.compose.ui.graphics.Shape = CardShape
+
 /** The least saturation and value of the glow's colours ([vivid]). */
 private const val VividSaturation = 0.7f
 private const val VividValue = 0.9f

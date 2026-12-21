@@ -8,6 +8,8 @@
     <string name="add_series_description">Wallpapers or photos from your gallery, shown one after another</string>
     <string name="select_all">Select all</string>
     <string name="scroll_to_top">Back to the top</string>
+    <string name="suggest_selection_title">Hold to select</string>
+    <string name="suggest_selection_text">Hold a wallpaper to select it, then edit or delete it from the toolbar below. To select more, slide over them without lifting your finger.</string>
     <string name="clear_selection">Clear selection</string>
     <plurals name="delete_wallpapers_title">
         <item quantity="one">Delete %d wallpaper?</item>

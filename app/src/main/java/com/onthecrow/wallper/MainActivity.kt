@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
 import androidx.profileinstaller.ProfileInstaller
+import com.onthecrow.wallper.core.designsystem.component.suggest.SuggestHost
 import com.onthecrow.wallper.core.designsystem.theme.ThemeRevealHost
 import com.onthecrow.wallper.core.designsystem.theme.WallperTheme
 import com.onthecrow.wallper.core.designsystem.theme.rememberThemeRevealState
@@ -36,6 +37,8 @@ class MainActivity : ComponentActivity(), SplashScreenDelegate by SplashScreenDe
 
     @Inject
     lateinit var appSettings: AppSettingsSource
+
+    private val suggestMemory by lazy { SuggestPrefs(applicationContext) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplash()
@@ -76,7 +79,10 @@ class MainActivity : ComponentActivity(), SplashScreenDelegate by SplashScreenDe
                 ) {
                     // Opaque, so the old theme's snapshot never shows the window's background through.
                     Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-                        navigationProvider.Navigation(Modifier.fillMaxSize())
+                        // Around every screen: a suggest dims the whole app but its element.
+                        SuggestHost(memory = suggestMemory, modifier = Modifier.fillMaxSize()) {
+                            navigationProvider.Navigation(Modifier.fillMaxSize())
+                        }
                     }
                 }
             }

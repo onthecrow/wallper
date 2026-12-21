@@ -53,6 +53,11 @@ internal data class WallpapersState(
 
     val isSelecting: Boolean get() = selection.isNotEmpty()
 
+    /** Something is over the list and asks the user: no time to tell them anything else. */
+    val isAsking: Boolean
+        get() = deleteCandidates.isNotEmpty() || isAddDialogShown || downloadNotice != null || stopCandidate != null ||
+            spaceShort != null
+
     /** What can be selected, in the list's order: every wallpaper here, not the catalog's offers. */
     val selectable: List<Int> get() = items.filter { it.isDownloaded }.map { it.id }
 
