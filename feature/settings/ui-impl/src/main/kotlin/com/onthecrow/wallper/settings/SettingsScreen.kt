@@ -35,6 +35,10 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import com.onthecrow.wallper.core.designsystem.component.suggest.SuggestState
+import com.onthecrow.wallper.core.designsystem.component.suggest.suggest
+import com.onthecrow.wallper.core.designsystem.component.suggest.suggestWhen
+import androidx.annotation.StringRes
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,8 +59,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.core.app.ShareCompat
-import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.onthecrow.wallper.core.designsystem.theme.LocalThemeRevealState
 import com.onthecrow.wallper.core.model.SeriesSwitch
@@ -71,7 +73,6 @@ import com.onthecrow.wallper.settings.view.SectionHeader
 import com.onthecrow.wallper.settings.view.SignatureFooter
 import com.onthecrow.wallper.settings.view.SwitchItem
 import com.onthecrow.wallper.settings.view.WallpaperPickerNoticeDialog
-import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -87,9 +88,6 @@ internal fun SettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val reportSubject = stringResource(R.string.settings_report_subject)
-    val reportChooserTitle = stringResource(R.string.settings_report_chooser)
-    val reportFailed = stringResource(R.string.settings_report_failed)
     val noWallpaperPicker = stringResource(R.string.settings_no_wallpaper_picker)
     val snackbarHostState = remember { SnackbarHostState() }
     // Its own coroutine: a snackbar waits until it is gone, and the screen's other events wouldn't.
@@ -107,13 +105,6 @@ internal fun SettingsScreen(
                     showMessage(noWallpaperPicker)
                 }
                 SettingsEvent.OnNoWallpaperPicker -> showMessage(noWallpaperPicker)
-                is SettingsEvent.ShareReport -> ShareCompat.IntentBuilder(context)
-                    .setType("text/plain")
-                    .setStream(FileProvider.getUriForFile(context, "${context.packageName}$REPORTS_AUTHORITY", File(event.path)))
-                    .setSubject(reportSubject)
-                    .setChooserTitle(reportChooserTitle)
-                    .startChooser()
-                SettingsEvent.OnReportFailed -> showMessage(reportFailed)
                 else -> Unit
             }
         }
@@ -167,7 +158,7 @@ internal fun SettingsScreen(
                 ListSection(state.settings, state.storageBytes, onEvent)
                 AppearanceSection(state.settings, onEvent)
                 PrivacySection(state.settings, onEvent)
-                HelpSection(state.isReportInProgress, onEvent)
+                HelpSection(onEvent)
                 if (state.isDebugBuild) DebugSection(state.settings, onEvent)
                 Spacer(modifier = Modifier.weight(1f))
                 SignatureFooter(
@@ -265,6 +256,9 @@ private fun ListSection(settings: AppSettings, storageBytes: Long?, onEvent: (Se
         summary = storageBytes?.let { stringResource(R.string.settings_storage_summary, Formatter.formatShortFileSize(context, it)) }
             ?: stringResource(R.string.settings_storage_counting),
         onClick = { onEvent(SettingsEvent.OnStorageClick) },
+        modifier = Modifier.suggest(
+            settingsSuggest("settings_storage", R.string.settings_storage, R.string.suggest_storage_text, priority = 1),
+        ),
     )
 }
 
@@ -288,25 +282,30 @@ private fun AppearanceSection(settings: AppSettings, onEvent: (SettingsEvent) ->
 }
 
 @Composable
-private fun HelpSection(isReportInProgress: Boolean, onEvent: (SettingsEvent) -> Unit) {
+private fun HelpSection(onEvent: (SettingsEvent) -> Unit) {
     SectionHeader(text = stringResource(R.string.settings_section_help))
     ClickableItem(
         title = stringResource(R.string.settings_feedback),
         summary = stringResource(R.string.settings_feedback_summary),
         onClick = { onEvent(SettingsEvent.OnFeedbackClick) },
-    )
-    ClickableItem(
-        title = stringResource(R.string.settings_send_report),
-        summary = stringResource(R.string.settings_send_report_summary),
-        onClick = { onEvent(SettingsEvent.OnSendReportClick) },
-        enabled = !isReportInProgress,
-        trailingContent = if (isReportInProgress) {
-            { CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 3.dp) }
-        } else {
-            null
-        },
+        modifier = Modifier.suggest(
+            settingsSuggest("settings_feedback", R.string.settings_feedback, R.string.suggest_feedback_text, priority = 0),
+        ),
     )
 }
+
+/**
+ * A suggest of one of the settings' rows. They come one after another from the top ([priority]) as soon as the
+ * screen opens, each row scrolled to in its turn, not as the user happens on them.
+ */
+@Composable
+private fun settingsSuggest(key: String, @StringRes title: Int, @StringRes text: Int, priority: Int) = SuggestState(
+    key = key,
+    title = stringResource(title),
+    text = stringResource(text),
+    priority = priority,
+    bringsIntoView = true,
+)
 
 /** What is only tried out, in a debuggable build: nothing here is translated. */
 @Composable
@@ -385,7 +384,10 @@ private val ThemeMode.labelRes: Int
 @Composable
 private fun WallpaperItem(isSet: Boolean?, hasPicker: Boolean, onSetClick: () -> Unit) {
     val setElsewhere = isSet == false && !hasPicker
+    val suggest = settingsSuggest("settings_set", R.string.settings_wallpaper, R.string.suggest_set_text, priority = 2)
     ListItem(
+        // Only while there is something to press here.
+        modifier = Modifier.suggestWhen(suggest) { isSet == false && hasPicker },
         headlineContent = { Text(text = stringResource(R.string.settings_wallpaper)) },
         supportingContent = if (setElsewhere) {
             { Text(text = stringResource(R.string.settings_wallpaper_no_picker)) }
@@ -490,7 +492,6 @@ private fun FadeSlot(visible: Boolean, content: @Composable () -> Unit) {
 }
 
 /** Appended to the package name; the FileProvider in this module's manifest has the same authority. */
-private const val REPORTS_AUTHORITY = ".reports"
 private const val LOADER_DELAY_MS = 150L
 private const val FADE_MS = 220
 private const val HIDDEN_SCALE = 0.9f

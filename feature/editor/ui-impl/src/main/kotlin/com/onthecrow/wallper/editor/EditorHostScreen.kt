@@ -1,8 +1,11 @@
 package com.onthecrow.wallper.editor
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -18,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -61,11 +65,14 @@ internal fun EditorHostScreen(
     // A save goes through the pages in turn, each on screen meanwhile: what it asks or shows is on its page.
     LaunchedEffect(state.saveRun) {
         if (!state.isSaving) return@LaunchedEffect
-        for (page in host.pages.filter { it.entries.isNotEmpty() }) {
+        val only = state.saveOnly
+        // Only what has something to save: an untouched page would save its wallpapers as they are.
+        val toSave = host.pages.filter { page -> page.entries.any { it.isUnsaved && (only == null || it.key == only) } }
+        for (page in toSave) {
             shownPage = host.pages.indexOf(page)
             // Its screen first, then its save.
             withFrameNanos { }
-            if (!page.save()) {
+            if (!page.save(only)) {
                 onEvent(EditorHostEvent.OnSaveEnded(saved = false))
                 return@LaunchedEffect
             }
@@ -74,8 +81,8 @@ internal fun EditorHostScreen(
     }
 
     // The last handler here is the first one asked: the list closes first, then what the page has open, and
-    // only then back leaves; with several wallpapers, after it asked.
-    BackHandler(enabled = host.isBatch) { host.onCloseClick() }
+    // only then back leaves; with several wallpapers and anything changed, after it asked.
+    BackHandler(enabled = host.asksBeforeLeaving) { host.onCloseClick() }
     EntryListHost(
         isOpen = state.isListOpen,
         onClose = { onEvent(EditorHostEvent.OnListClose) },
@@ -84,6 +91,7 @@ internal fun EditorHostScreen(
             EntryList(
                 entries = host.entries.map { it.second },
                 currentKey = current?.currentKey,
+                isOpen = state.isListOpen,
                 canRemove = host.isBatch && !state.isSaving,
                 onEntryClick = { key ->
                     host.entries.firstOrNull { it.second.key == key }?.first?.let { page ->
@@ -94,6 +102,7 @@ internal fun EditorHostScreen(
                 },
                 onRemoveClick = { key -> host.entries.firstOrNull { it.second.key == key }?.first?.remove(key) },
                 onAddClick = pages.firstNotNullOfOrNull { it.onAddClick },
+                onOutsideTap = { onEvent(EditorHostEvent.OnListClose) },
             )
         },
     ) {
@@ -111,11 +120,21 @@ internal fun EditorHostScreen(
         )
         is HostQuestion.SaveAll -> AlertDialog(
             onDismissRequest = { onEvent(EditorHostEvent.OnQuestionDismiss) },
+            // One under another: three don't fit in a row. Only «Save all» is filled: what Save means with several open.
             confirmButton = {
-                TextButton(onClick = { onEvent(EditorHostEvent.OnSaveConfirm) }) { Text(stringResource(R.string.editor_save)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { onEvent(EditorHostEvent.OnQuestionDismiss) }) { Text(stringResource(android.R.string.cancel)) }
+                Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Button(onClick = { onEvent(EditorHostEvent.OnSaveConfirm) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.editor_save_all))
+                    }
+                    if (question.current != null) {
+                        TextButton(onClick = { onEvent(EditorHostEvent.OnSaveCurrentConfirm) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.editor_save_current))
+                        }
+                    }
+                    TextButton(onClick = { onEvent(EditorHostEvent.OnQuestionDismiss) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                }
             },
             title = { Text(stringResource(R.string.editor_save_all_title)) },
             text = { Text(pluralStringResource(R.plurals.editor_save_all_text, question.count, question.count)) },
@@ -148,13 +167,24 @@ private class Host(
     override val isListOpen: Boolean get() = state.isListOpen
 
     override fun onListClick() = onEvent(EditorHostEvent.OnListClick)
-    override fun onSaveClick() = onEvent(EditorHostEvent.OnSaveClick(count = entries.size))
-    override fun onCloseClick() = onEvent(EditorHostEvent.OnCloseClick(isBatch))
+    /** Leaving several wallpapers loses what was changed in them; with one, its page asks what it would alone. */
+    val asksBeforeLeaving: Boolean get() = isBatch && entries.any { it.second.isUnsaved }
+
+    override fun onSaveClick() = onEvent(
+        EditorHostEvent.OnSaveClick(
+            count = entries.count { it.second.isUnsaved },
+            current = entries.firstOrNull { it.second.key == current?.currentKey && it.second.isUnsaved }?.second?.key,
+        ),
+    )
+    override fun onCloseClick() = onEvent(EditorHostEvent.OnCloseClick(asks = asksBeforeLeaving))
 }
 
 /** Every wallpaper with its page: the saved ones in the [order] the editor was given, then those being made. */
 private fun entriesInOrder(pages: List<EditorPage>, order: List<Int>): List<Pair<EditorPage, EditorEntry>> =
     pages.flatMap { page -> page.entries.map { page to it } }
         .sortedBy { (_, entry) -> order.indexOf(entry.wallpaperId).takeIf { it >= 0 } ?: Int.MAX_VALUE }
+
+/** Changed, or not a wallpaper yet: leaving would lose it, and a save has something to do. */
+private val EditorEntry.isUnsaved: Boolean get() = isEdited || wallpaperId == null
 
 private const val NO_PAGE = -1

@@ -33,6 +33,13 @@ import com.onthecrow.wallper.wallpapers.model.ListSection
 import com.onthecrow.wallper.wallpapers.ui.R
 
 /**
+ * How far a title's letters are under its top: its padding, and half of what its touch target is taller than
+ * its line. A list that begins with a title begins that much higher, so that the letters are where a card's
+ * top edge would be.
+ */
+internal val SectionTitleLead = 8.dp + (48.dp - 20.dp) / 2
+
+/**
  * A section's title across the main list, as the settings have theirs: in the accent colour, a heading for
  * screen readers. A tap folds the section away or brings it back, its chevron turning to point at the cards or
  * away. How the list is ordered and filtered is the app bar's ([ListViewMenu]).
@@ -136,6 +143,11 @@ private val ListSection.titleRes: Int
     @StringRes get() = when (this) {
         ListSection.MINE -> R.string.list_section_mine
         ListSection.COLLECTION -> R.string.list_section_collection
+        ListSection.SERIES -> R.string.list_section_series
+        ListSection.VIDEOS -> R.string.list_section_videos
+        ListSection.PICTURES -> R.string.list_section_pictures
+        ListSection.ANIMATIONS -> R.string.list_section_animations
+        ListSection.OFFERS -> R.string.list_section_offers
     }
 
 @Preview

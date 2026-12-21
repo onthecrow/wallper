@@ -10,6 +10,7 @@ fun Wallpaper.toItem(): WallpaperItem = when (this) {
         id = id,
         picturePath = if (type == MediaType.VIDEO) thumbnailPath else originalPath,
         isActive = isActive,
+        isPicture = type == MediaType.IMAGE,
         catalogId = catalogId,
     )
     is Wallpaper.ProcessedVideo -> WallpaperItem(

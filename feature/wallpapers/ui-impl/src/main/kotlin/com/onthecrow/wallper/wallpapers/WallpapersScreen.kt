@@ -43,6 +43,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -61,6 +62,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.onthecrow.wallper.core.designsystem.R as DesignR
 import com.onthecrow.wallper.core.designsystem.component.DeleteWallpaperDialog
 import com.onthecrow.wallper.core.model.BuiltInWallpaper
+import com.onthecrow.wallper.settings.domain.MainListGrouping
 import com.onthecrow.wallper.wallpapers.model.ListEntry
 import com.onthecrow.wallper.wallpapers.model.ListSection
 import com.onthecrow.wallper.wallpapers.model.WallpaperItem
@@ -68,11 +70,15 @@ import com.onthecrow.wallper.wallpapers.ui.R
 import com.onthecrow.wallper.wallpapers.view.AddWallpaperDialog
 import com.onthecrow.wallper.wallpapers.view.ListSectionHeader
 import com.onthecrow.wallper.wallpapers.view.ListToolbar
+import com.onthecrow.wallper.wallpapers.view.scrollToTop
 import com.onthecrow.wallper.wallpapers.view.SelectionActions
 import com.onthecrow.wallper.wallpapers.view.selectionGestures
 import com.onthecrow.wallper.wallpapers.view.NoneOfMineCard
 import com.onthecrow.wallper.wallpapers.view.WallpaperCard
+import com.onthecrow.wallper.core.designsystem.component.suggest.SuggestState
+import com.onthecrow.wallper.core.designsystem.component.suggest.suggestWhen
 import com.onthecrow.wallper.wallpapers.view.WallperTitle
+import com.onthecrow.wallper.wallpapers.view.SectionTitleLead
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.blur.HazeBlurStyle
@@ -150,6 +156,20 @@ internal fun WallpapersScreen(
     // Scrolled, what goes under the bar is blurred and dimmed, the most at the top and not at all at its bottom
     // edge, fading in and out.
     val isScrolled by remember { derivedStateOf { gridState.canScrollBackward } }
+    // Once the list's first row is gone: nearer the top a flick brings it back as fast.
+    val showsScrollToTop by remember { derivedStateOf { gridState.firstVisibleItemIndex > 2 } }
+    val scope = rememberCoroutineScope()
+    // How wallpapers are selected, said once by the first card that can be: the hold it tells of is made on
+    // the card itself, and goes on into the swipe.
+    val selectionSuggest = SuggestState(
+        key = SELECTION_SUGGEST,
+        title = stringResource(R.string.suggest_selection_title),
+        text = stringResource(R.string.suggest_selection_text),
+        priority = SELECTION_PRIORITY,
+    )
+    val selectionSuggestKey = remember(state.entries) {
+        state.entries.firstOrNull { it is ListEntry.Card && it.item.isDownloaded }?.key
+    }
     val barHaze = animateFloatAsState(targetValue = if (isScrolled) 1f else 0f, label = "bar haze")
     val background = MaterialTheme.colorScheme.background
     // Read on every frame of the fade by the blur itself, without recomposing.
@@ -215,7 +235,9 @@ internal fun WallpapersScreen(
             // At the end the last row stops above the toolbar, not under it.
             contentPadding = PaddingValues(
                 start = ListPadding,
-                top = it.calculateTopPadding() + 8.dp,
+                // The same room under the bar before a section's title as before a card.
+                top = it.calculateTopPadding() + 8.dp -
+                    if (state.entries.firstOrNull() is ListEntry.Header) SectionTitleLead else 0.dp,
                 end = ListPadding,
                 bottom = it.calculateBottomPadding() + ListEndPadding,
             ),
@@ -243,12 +265,15 @@ internal fun WallpapersScreen(
                     is ListEntry.Card -> WallpaperListCard(
                         wallpaper = entry.item,
                         screenAspectRatio = screenAspectRatio,
-                        // In sections, the collection's title says it.
-                        showsCollection = !state.view.grouped,
+                        // In the sections by source, the collection's title says it.
+                        showsCollection = state.view.grouping != MainListGrouping.SOURCE,
                         isSelecting = state.isSelecting,
                         isSelected = entry.item.id in state.selection,
                         onEvent = onEvent,
-                        modifier = Modifier.animateItem(),
+                        modifier = Modifier.animateItem().suggestWhen(selectionSuggest) {
+                            // While nothing is selected, which is what it leads to, and nothing asks the user.
+                            entry.key == selectionSuggestKey && !state.isSelecting && !state.isAsking
+                        },
                     )
                 }
             }
@@ -269,9 +294,11 @@ internal fun WallpapersScreen(
             },
             onAddClick = { onEvent(WallpapersEvent.OnAddClick) },
             onSettingsClick = { onEvent(WallpapersEvent.OnSettingsClick) },
-            onGroupedChange = { onEvent(WallpapersEvent.OnGroupedChange(it)) },
+            onGroupingPick = { onEvent(WallpapersEvent.OnGroupingPick(it)) },
             onSortPick = { onEvent(WallpapersEvent.OnSortPick(it)) },
             onFilterPick = { onEvent(WallpapersEvent.OnFilterPick(it)) },
+            showsScrollToTop = showsScrollToTop,
+            onScrollToTop = { scope.launch { gridState.scrollToTop() } },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 // Over the system's navigation, and no wider than the screen within its margins: what doesn't
@@ -378,6 +405,12 @@ private fun WallpaperListCard(
             .fillMaxWidth(),
     )
 }
+
+/** The suggest of selecting wallpapers: its key in the memory of what was shown, never to be renamed. */
+private const val SELECTION_SUGGEST = "list_selection"
+
+/** Before the toolbar's own. */
+private const val SELECTION_PRIORITY = 2
 
 /** Why a catalog video's download gave up, for the user. */
 @StringRes

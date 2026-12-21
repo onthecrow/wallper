@@ -94,7 +94,7 @@ internal class EditorReducer @Inject constructor() : Reducer<EditorState, Editor
                 state.copy(question = null)
             }
 
-            is EditorEvent.OnSaveClick -> if (state.canSave) state.startSave(event.framings) else state.stopped()
+            is EditorEvent.OnSaveClick -> if (state.canSave) state.startSave(event.framings, event.only) else state.stopped()
             is EditorEvent.OnSaveStatusChanged -> state.onSaveStatus(event.status)
             EditorEvent.OnSaveSkip -> state.saveAgain(skipFailed = true)
             EditorEvent.OnSaveRetry -> state.saveAgain(skipFailed = false)
@@ -186,15 +186,18 @@ internal class EditorReducer @Inject constructor() : Reducer<EditorState, Editor
         )
     }
 
-    /** A save of every media, one at a time; a media without a crop from the screen isn't there to save. */
-    private fun EditorState.startSave(framings: Map<Int, Framing>): EditorState {
-        val drafts = items.mapNotNull { item ->
+    /**
+     * A save of every media, one at a time, or of [only] that one; a media without a crop from the screen isn't
+     * there to save.
+     */
+    private fun EditorState.startSave(framings: Map<Int, Framing>, only: Int?): EditorState {
+        val drafts = items.filter { only == null || it.id == only }.mapNotNull { item ->
             val media = item.media ?: return@mapNotNull null
             val framing = framings[item.id] ?: return@mapNotNull null
             WallpaperDraft(item.id, media, framing, item.trim, item.isOptimised, item.tint.tint)
         }
         if (drafts.isEmpty() || save != null) return copy(question = null).stopped()
-        return copy(question = null, save = SaveRequest(drafts, attempt = 0))
+        return copy(question = null, save = SaveRequest(drafts, attempt = 0, isPartial = only != null))
     }
 
     /** What a save cancelled or given up still sends on its way out comes too late. */
@@ -213,7 +216,12 @@ internal class EditorReducer @Inject constructor() : Reducer<EditorState, Editor
                 exportStep = null,
                 question = EditorQuestion.SaveFailed(status.id, status.error),
             )
-            SaveStatus.Done -> copy(exportStatus = null, exportStep = null, isClosed = true)
+            // After one media alone the others stay to be edited.
+            SaveStatus.Done -> if (save.isPartial && items.isNotEmpty()) {
+                copy(exportStatus = null, exportStep = null, save = null)
+            } else {
+                copy(exportStatus = null, exportStep = null, isClosed = true)
+            }
         }
     }
 
@@ -229,7 +237,7 @@ internal class EditorReducer @Inject constructor() : Reducer<EditorState, Editor
             val savedAny = save.drafts.any { draft -> items.none { it.id == draft.id } }
             return copy(question = null, save = null, isClosed = savedAny).stopped()
         }
-        return copy(question = null, save = SaveRequest(left, save.exported, save.attempt + 1))
+        return copy(question = null, save = save.copy(drafts = left, attempt = save.attempt + 1))
     }
 
     /** A save ended without saving everything: whoever waits for it goes on. */

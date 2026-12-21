@@ -203,4 +203,6 @@ internal data class SaveRequest(
     val exported: Set<Int> = emptySet(),
     /** Counts the tries, so that the same drafts tried again are a new request. */
     val attempt: Int = 0,
+    /** Only one of the editor's media, asked for alone: the others stay in the editor once it is saved. */
+    val isPartial: Boolean = false,
 )

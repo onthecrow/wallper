@@ -38,7 +38,8 @@ class AppSettingsTest {
     @Test
     fun `the main list's view round-trips`() {
         val settings = AppSettings(
-            mainListGrouped = false,
+            mainListGrouping = MainListGrouping.TYPE,
+            collapsedTypeSections = setOf("VIDEOS"),
             mainListSort = MainListSort.OLDEST,
             collectionFilter = CollectionFilter.ON_PHONE,
             myWallpapersCollapsed = true,
@@ -67,5 +68,17 @@ class AppSettingsTest {
     fun `malformed text gives the defaults`() {
         assertEquals(AppSettings(), AppSettings.decode("{not json"))
         assertEquals(AppSettings(), AppSettings.decode("[1, 2]"))
+    }
+
+    @Test
+    fun `the old switch for the list's sections, off, is no grouping until a grouping is stored`() {
+        assertEquals(MainListGrouping.NONE, AppSettings.decode("""{"mainListGrouped":false}""").mainListGrouping)
+        assertEquals(MainListGrouping.SOURCE, AppSettings.decode("""{"mainListGrouped":true}""").mainListGrouping)
+        assertEquals(
+            MainListGrouping.TYPE,
+            AppSettings.decode("""{"mainListGrouped":false,"mainListGrouping":"TYPE"}""").mainListGrouping,
+        )
+        // Stored again, it is the new key.
+        assertEquals(MainListGrouping.NONE, AppSettings.decode(AppSettings.decode("""{"mainListGrouped":false}""").encode()).mainListGrouping)
     }
 }

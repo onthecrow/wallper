@@ -86,7 +86,7 @@ private class BlackHolePage(
     }
 
     /** The draft becomes the wallpaper's. */
-    override suspend fun save(): Boolean {
+    override suspend fun save(only: String?): Boolean {
         viewModel.onEvent(BlackHoleSettingsEvent.OnStore(viewModel.state.value.settings))
         return true
     }

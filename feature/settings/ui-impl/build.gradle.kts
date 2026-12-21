@@ -1,5 +1,5 @@
 // The app's settings screen, whose first item sets Wallper as the device's wallpaper, and the storage
-// screen. The report the settings share goes out through this module's FileProvider.
+// screen.
 plugins {
     id("wallper.android.library")
     id("wallper.android.compose")

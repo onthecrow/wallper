@@ -72,6 +72,9 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import com.onthecrow.wallper.core.designsystem.component.suggest.SuggestState
+import com.onthecrow.wallper.core.designsystem.component.suggest.suggest
+import com.onthecrow.wallper.core.designsystem.component.suggest.suggestWhen
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -228,11 +231,9 @@ internal fun GroupEditorScreen(
                     }
                 },
                 actions = {
-                    // The series' own settings, over its members only.
-                    if (state.step == GroupEditorStep.ARRANGE) {
-                        TintButton(isOn = state.tint.isOn, onClick = { onEvent(GroupEditorEvent.OnTintClick) })
-                        ShuffleButton(isOn = state.shuffle, onClick = { onEvent(GroupEditorEvent.OnShuffleClick) })
-                        if (host?.hasList == true) EditorListButton(onClick = host::onListClick)
+                    // Over the members only; the series' own settings are beside Save.
+                    if (state.step == GroupEditorStep.ARRANGE && host?.hasList == true) {
+                        EditorListButton(onClick = host::onListClick)
                     }
                 },
             )
@@ -303,7 +304,18 @@ private fun TintButton(isOn: Boolean, onClick: () -> Unit) {
     )
     val enabled = stringResource(R.string.group_tint_enabled)
     val disabled = stringResource(R.string.group_tint_disabled)
-    IconButton(onClick = onClick, modifier = Modifier.semantics { stateDescription = if (isOn) enabled else disabled }) {
+    val suggest = SuggestState(
+        key = "series_tint",
+        title = stringResource(R.string.group_tint),
+        text = stringResource(R.string.suggest_series_tint_text),
+        priority = 1,
+        lifts = false,
+        shape = CircleShape,
+    )
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.suggest(suggest).semantics { stateDescription = if (isOn) enabled else disabled },
+    ) {
         Icon(
             painter = painterResource(if (isOn) R.drawable.ic_tint_filled else R.drawable.ic_tint),
             contentDescription = stringResource(R.string.group_tint),
@@ -314,7 +326,7 @@ private fun TintButton(isOn: Boolean, onClick: () -> Unit) {
 
 /**
  * The members in a random order, or in theirs: on, the icon is the boxed one and in the accent. A plain icon
- * button in the bar, toggled like a switch.
+ * button, toggled like a switch.
  */
 @Composable
 private fun ShuffleButton(isOn: Boolean, onClick: () -> Unit) {
@@ -324,10 +336,17 @@ private fun ShuffleButton(isOn: Boolean, onClick: () -> Unit) {
     )
     val on = stringResource(R.string.group_shuffle_on)
     val off = stringResource(R.string.group_shuffle_off)
+    val suggest = SuggestState(
+        key = "series_shuffle",
+        title = stringResource(R.string.group_shuffle),
+        text = stringResource(R.string.suggest_series_shuffle_text),
+        lifts = false,
+        shape = CircleShape,
+    )
     IconToggleButton(
         checked = isOn,
         onCheckedChange = { onClick() },
-        modifier = Modifier.semantics { stateDescription = if (isOn) on else off },
+        modifier = Modifier.suggest(suggest).semantics { stateDescription = if (isOn) on else off },
     ) {
         Icon(
             painter = painterResource(if (isOn) R.drawable.ic_shuffle_on else R.drawable.ic_shuffle),
@@ -456,6 +475,8 @@ private fun ArrangeStep(
             transition = state.transition.effect.takeIf { state.offersTransitions },
             memberCount = state.memberItems.size,
             canSave = canSave,
+            hasTint = state.tint.isOn,
+            shuffles = state.shuffle,
             bottomInset = bottomInset,
             // An edited group's time is known once it is read.
             centresChoice = state.isLoaded,
@@ -474,6 +495,8 @@ private fun ArrangeStep(
             },
             onDurationPick = { onEvent(GroupEditorEvent.OnDurationPick(it)) },
             onTransitionClick = { onEvent(GroupEditorEvent.OnTransitionClick) },
+            onTintClick = { onEvent(GroupEditorEvent.OnTintClick) },
+            onShuffleClick = { onEvent(GroupEditorEvent.OnShuffleClick) },
             onSave = onSave,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -512,6 +535,14 @@ private fun MemberList(
     val currentMemberIds by rememberUpdatedState(memberIds)
     val currentOnReorder by rememberUpdatedState(onReorder)
     val haptics = LocalHapticFeedback.current
+    // What a row takes, said once by the first one, before the panel's buttons: the touch that closes it is the
+    // row's own, a swipe or a hold.
+    val memberSuggest = SuggestState(
+        key = "series_members",
+        title = stringResource(R.string.suggest_series_members_title),
+        text = stringResource(R.string.suggest_series_members_text),
+        priority = 2,
+    )
     LazyColumn(
         state = listState,
         overscrollEffect = overscrollEffect,
@@ -545,7 +576,7 @@ private fun MemberList(
                         .zIndex(1f)
                         .graphicsLayer { translationY = drag.offsetOf(member.id) }
                 } else {
-                    Modifier.animateItem()
+                    Modifier.animateItem().suggestWhen(memberSuggest) { member.id == shown.firstOrNull()?.id && drag.draggedId == null }
                 },
             ) {
                 MemberRow(
@@ -666,11 +697,15 @@ private fun ArrangePanel(
     transition: TransitionEffect?,
     memberCount: Int,
     canSave: Boolean,
+    hasTint: Boolean,
+    shuffles: Boolean,
     bottomInset: Dp,
     centresChoice: Boolean,
     cradle: () -> CradleGeometry?,
     onDurationPick: (SlideDuration) -> Unit,
     onTransitionClick: () -> Unit,
+    onTintClick: () -> Unit,
+    onShuffleClick: () -> Unit,
     onSave: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -720,10 +755,20 @@ private fun ArrangePanel(
                         .padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             }
-            SaveBar(onSaveClick = onSave, canSave = canSave)
+            SaveBar(onSaveClick = onSave, canSave = canSave) {
+                // The series' own settings, at the row's start: their icons under the titles above them.
+                Row(modifier = Modifier.offset(x = SettingsButtonsShift)) {
+                    TintButton(isOn = hasTint, onClick = onTintClick)
+                    ShuffleButton(isOn = shuffles, onClick = onShuffleClick)
+                }
+                Spacer(modifier = Modifier.weight(1f))
+            }
         }
     }
 }
+
+/** Moves the row's icon buttons so that the first icon starts where the panel's titles do, 20 dp from the edge. */
+private val SettingsButtonsShift = (-8).dp
 
 /** «Transition» and the one chosen, across the panel: a press opens the transition's step. */
 @Composable

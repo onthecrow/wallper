@@ -10,4 +10,7 @@ android {
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.window)
+    // The suggests close on the system's back.
+    implementation(libs.androidx.activity.compose)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

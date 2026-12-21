@@ -27,7 +27,6 @@ internal sealed interface SettingsEvent : Event {
     data object OnSeriesSwitchClick : SettingsEvent
     data class OnSeriesSwitchSelect(val switch: SeriesSwitch) : SettingsEvent
     data object OnDialogDismiss : SettingsEvent
-    data object OnSendReportClick : SettingsEvent
     data object OnFeedbackClick : SettingsEvent
 
     // The screen is shown again, e.g. back from the system wallpaper picker
@@ -45,7 +44,4 @@ internal sealed interface SettingsEvent : Event {
     class OpenWallpaperPicker(val picker: WallpaperPicker, val intent: () -> Intent) : SettingsEvent
     /** This phone has no screen to set a live wallpaper with. */
     data object OnNoWallpaperPicker : SettingsEvent
-    /** The report at [path] is ready to share. */
-    data class ShareReport(val path: String) : SettingsEvent
-    data object OnReportFailed : SettingsEvent
 }

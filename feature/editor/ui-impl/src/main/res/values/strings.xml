@@ -4,11 +4,12 @@
     <string name="editor_list_remove">Remove</string>
     <string name="editor_list_edited">Edited</string>
     <string name="editor_list_current">On screen</string>
-    <string name="editor_save">Save</string>
+    <string name="editor_save_all">Save all</string>
+    <string name="editor_save_current">Only this one</string>
     <string name="editor_discard_text">None of these wallpapers will be saved.</string>
-    <string name="editor_save_all_title">Save all?</string>
+    <string name="editor_save_all_title">Save all wallpapers?</string>
     <plurals name="editor_save_all_text">
         <item quantity="one">%d wallpaper will be saved.</item>
-        <item quantity="other">%d wallpapers will be saved, each with its own settings.</item>
+        <item quantity="other">%d wallpapers have changes. Each is saved with its own settings.</item>
     </plurals>
 </resources>

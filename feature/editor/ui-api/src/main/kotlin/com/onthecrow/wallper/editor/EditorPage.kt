@@ -48,11 +48,11 @@ interface EditorPage {
     fun remove(key: String)
 
     /**
-     * Saves its wallpapers, while it is on screen: what it asks or shows meanwhile is part of [Content]. False
-     * if not all of them were saved (it failed, or the user stopped it): the editor stays, and what was saved
-     * is no longer among [entries].
+     * Saves its wallpapers, or of them [only] the entry with that key, while it is on screen: what it asks or
+     * shows meanwhile is part of [Content]. False if not all of them were saved (it failed, or the user stopped
+     * it): the editor stays, and what was saved is no longer among [entries].
      */
-    suspend fun save(): Boolean
+    suspend fun save(only: String? = null): Boolean
 
     /** The screen itself, with the bar and the save row every page has ([EditorHost]). */
     @Composable

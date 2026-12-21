@@ -337,8 +337,8 @@ private const val SelectionTintAlpha = 0.45f
 /** How far a corner's shade reaches, in sizes of the element there, and how it fades. */
 private const val ShadeSpread = 2f
 private val ShadeStops = arrayOf(
-    0f to Color.Black.copy(alpha = 0.85f),
-    0.6f to Color.Black.copy(alpha = 0.55f),
+    0f to Color.Black.copy(alpha = 0.425f),
+    0.6f to Color.Black.copy(alpha = 0.275f),
     1f to Color.Transparent,
 )
 

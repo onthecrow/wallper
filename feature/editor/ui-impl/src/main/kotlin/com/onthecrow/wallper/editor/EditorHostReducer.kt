@@ -11,23 +11,36 @@ internal class EditorHostReducer @Inject constructor() : Reducer<EditorHostState
             is EditorHostEvent.OnCloseClick -> when {
                 // A save under way ends first: its page has the way to stop it.
                 state.isSaving -> state
-                event.isBatch -> state.copy(question = HostQuestion.Discard)
+                event.asks -> state.copy(question = HostQuestion.Discard)
                 else -> state.copy(isClosed = true)
             }
             EditorHostEvent.OnDiscardConfirm -> state.copy(question = null, isClosed = true)
             is EditorHostEvent.OnSaveClick -> when {
-                state.isSaving || event.count < 1 -> state
-                event.count > 1 -> state.copy(question = HostQuestion.SaveAll(event.count))
-                else -> state.startSave()
+                state.isSaving -> state
+                // Nothing was changed: as saved as it gets.
+                event.count < 1 -> state.copy(isClosed = true)
+                event.count > 1 -> state.copy(question = HostQuestion.SaveAll(event.count, event.current))
+                else -> state.startSave(only = null)
             }
-            EditorHostEvent.OnSaveConfirm ->
-                if (state.question is HostQuestion.SaveAll && !state.isSaving) state.startSave() else state.copy(question = null)
+            EditorHostEvent.OnSaveConfirm -> when (state.question) {
+                is HostQuestion.SaveAll if !state.isSaving -> state.startSave(only = null)
+                else -> state.copy(question = null)
+            }
+            EditorHostEvent.OnSaveCurrentConfirm -> when (val question = state.question) {
+                is HostQuestion.SaveAll if !state.isSaving && question.current != null -> state.startSave(only = question.current)
+                else -> state.copy(question = null)
+            }
             EditorHostEvent.OnQuestionDismiss -> state.copy(question = null)
-            is EditorHostEvent.OnSaveEnded -> state.copy(isSaving = false, isClosed = state.isClosed || event.saved)
+            // After one wallpaper alone the editor stays, with the others.
+            is EditorHostEvent.OnSaveEnded -> state.copy(
+                isSaving = false,
+                saveOnly = null,
+                isClosed = state.isClosed || (event.saved && state.saveOnly == null),
+            )
             // While a save runs its end says how it went: the pages empty as their wallpapers are saved.
             EditorHostEvent.OnEmptied -> if (state.isSaving) state else state.copy(isClosed = true)
         }
 
-    private fun EditorHostState.startSave() =
-        copy(question = null, isListOpen = false, isSaving = true, saveRun = saveRun + 1)
+    private fun EditorHostState.startSave(only: String?) =
+        copy(question = null, isListOpen = false, isSaving = true, saveOnly = only, saveRun = saveRun + 1)
 }

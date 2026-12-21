@@ -54,15 +54,6 @@ class SettingsReducerTest {
     }
 
     @Test
-    fun `a report waits until it is shared or fails`() = runTest {
-        val writing = reducer.reduce(SettingsState(), SettingsEvent.OnSendReportClick)
-        assertTrue(writing.isReportInProgress)
-
-        assertFalse(reducer.reduce(writing, SettingsEvent.ShareReport("report.txt")).isReportInProgress)
-        assertFalse(reducer.reduce(writing, SettingsEvent.OnReportFailed).isReportInProgress)
-    }
-
-    @Test
     fun `user actions change nothing by themselves`() = runTest {
         val state = SettingsState(isWallpaperSet = false)
 

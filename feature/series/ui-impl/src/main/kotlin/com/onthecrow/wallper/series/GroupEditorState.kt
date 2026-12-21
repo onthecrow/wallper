@@ -73,6 +73,8 @@ internal data class GroupEditorState(
     val asksAboutAdded: Boolean = false,
     /** The media picked for the group needs more room than the phone has. */
     val spaceShort: StorageSpace? = null,
+    /** The group as it was read, or as the editor last saved it; null for a new one, which is all changes. */
+    val stored: GroupSaveRequest? = null,
     /** The save under way, until it fails; the screen closes once it succeeds, unless the editor asked for it. */
     val save: GroupSaveRequest? = null,
     /** How many saves the editor asked for have ended well, and how many saves failed: whoever waits sees it end. */
@@ -90,6 +92,10 @@ internal data class GroupEditorState(
         get() = members.mapNotNull { id -> wallpapers.firstOrNull { it.id == id } }
 
     val canSave: Boolean get() = memberItems.size >= MIN_MEMBERS && save == null
+
+    /** Anything differs from the group as it is stored. Its members as the user left them, also one that is gone. */
+    val hasChanges: Boolean
+        get() = isLoaded && GroupSaveRequest(members, slideDuration, transition, shuffle, tint.tint) != stored
 
     /** The pick step goes on with anything ticked; whether there are enough for a series is Save's to say. */
     val canConfirmPick: Boolean get() = picked.isNotEmpty()

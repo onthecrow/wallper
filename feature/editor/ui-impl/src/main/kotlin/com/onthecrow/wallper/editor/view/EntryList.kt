@@ -33,7 +33,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -49,6 +48,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -139,23 +139,51 @@ internal fun EntryListHost(
  * The editor's wallpapers in a column of cards like the main list's: the one on screen glows, a tap shows
  * another, a card's cross takes its wallpaper out of the editor (not the last one: [canRemove]), and a card at
  * the end adds more (where a page can: [onAddClick]).
+ *
+ * The glow reaches past the list, over the page beside it, and would be cut off at once when the list, closed,
+ * leaves the composition. So it goes out as the list goes ([isOpen] false from the moment it starts to close),
+ * in the time and with the easing the list slides away with, and is gone when the list is.
  */
 @Composable
 internal fun EntryList(
     entries: List<EditorEntry>,
     currentKey: String?,
+    isOpen: Boolean,
     canRemove: Boolean,
     onEntryClick: (String) -> Unit,
     onRemoveClick: (String) -> Unit,
     onAddClick: (() -> Unit)?,
+    onOutsideTap: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+    // Not a Surface, which clips to its bounds: the glow of the card on screen reaches past the list's edge, over
+    // the page beside it.
+    BoxWithConstraints(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow)) {
         val bars = WindowInsets.systemBars.asPaddingValues()
+        // A scrolling column clips what it draws to 30 dp beside it, and cut the glow off along a straight line.
+        // So the column is wider than the list by the glow's reach, towards the page, with its cards where they
+        // were: the clip is where the glow has ended.
+        val reach = (maxWidth - MediaListDefaults.Padding * 2) * MediaListDefaults.GLOW_REACH
+        val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxHeight()
+                .layout { measurable, constraints ->
+                    val extra = reach.roundToPx()
+                    val width = constraints.maxWidth + extra
+                    val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+                    layout(constraints.maxWidth, placeable.height) { placeable.placeRelative(-extra, 0) }
+                }
+                // That part of the column is over the page: a tap there is a tap beside the list.
+                .pointerInput(onOutsideTap, reach, isRtl) {
+                    detectTapGestures { tap ->
+                        val extra = reach.toPx()
+                        val isBeside = if (isRtl) tap.x > size.width - extra else tap.x < extra
+                        if (isBeside) onOutsideTap()
+                    }
+                },
             contentPadding = PaddingValues(
-                start = MediaListDefaults.Padding,
+                start = MediaListDefaults.Padding + reach,
                 end = MediaListDefaults.Padding,
                 top = bars.calculateTopPadding() + MediaListDefaults.Padding,
                 bottom = bars.calculateBottomPadding() + MediaListDefaults.Padding,
@@ -166,6 +194,7 @@ internal fun EntryList(
                 MediaCard(
                     item = entry,
                     isCurrent = entry.key == currentKey,
+                    glows = isOpen,
                     onClick = { onEntryClick(entry.key) },
                     onRemoveClick = { onRemoveClick(entry.key) }.takeIf { canRemove },
                     modifier = Modifier
@@ -193,6 +222,7 @@ internal fun EntryList(
 private fun MediaCard(
     item: EditorEntry,
     isCurrent: Boolean,
+    glows: Boolean,
     onClick: () -> Unit,
     onRemoveClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -208,7 +238,7 @@ private fun MediaCard(
         modifier = modifier
             // Over its neighbours, which its glow reaches.
             .zIndex(if (isCurrent) 1f else 0f)
-            .currentGlow(isCurrent, accent, contrast)
+            .currentGlow(isCurrent && glows, accent, contrast)
             // The glow draws itself anew every frame; the card is in a layer of its own under it.
             .graphicsLayer()
             .semantics {
@@ -342,7 +372,8 @@ private fun Modifier.currentGlow(isCurrent: Boolean, accent: Color, contrast: Co
         ),
         collar = 2.dp,
         effect = NimbusEffect.GLOW,
-        activationSpec = tween(GlowMillis),
+        // As the list comes and goes: the glow is out when the list is.
+        activationSpec = tween(MediaListDefaults.DURATION_MS, easing = FastOutSlowInEasing),
     )
 }
 
@@ -362,6 +393,12 @@ internal object MediaListDefaults {
     /** Around the cards and between them, as in the main list. */
     val Padding = 8.dp
 
+    /**
+     * How far the glow reaches from its card, in the card's widths: Nimbus draws to the tallest spike (0.12)
+     * and 1.05 for the glow, of half the card's side, and its collar. A little more than that.
+     */
+    const val GLOW_REACH = 0.62f
+
     /** A card of the main list's two columns on a screen [screenWidth] wide, and the padding on both its sides. */
     fun listWidth(screenWidth: Dp): Dp = (screenWidth - Padding * 3) / 2 + Padding * 2
 }
@@ -372,10 +409,9 @@ private val PlaceholderColor = Color(0xFF050507)
 private val ActionColor = Color(0xFFBDBDBD)
 private val LabelColor = Color(0xFFF5F5F5)
 private val LabelOnFilledColor = Color(0xFF212121)
-private const val GlowMillis = 700
 private const val ShadeSpread = 2f
 private val ShadeStops = arrayOf(
-    0f to Color.Black.copy(alpha = 0.85f),
-    0.6f to Color.Black.copy(alpha = 0.55f),
+    0f to Color.Black.copy(alpha = 0.425f),
+    0.6f to Color.Black.copy(alpha = 0.275f),
     1f to Color.Transparent,
 )

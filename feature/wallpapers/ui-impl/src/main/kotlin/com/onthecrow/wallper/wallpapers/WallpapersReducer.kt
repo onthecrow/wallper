@@ -46,9 +46,9 @@ internal class WallpapersReducer @Inject constructor() : Reducer<WallpapersState
                 else -> state
             }
             WallpapersEvent.OnSelectAllClick -> state.copy(selection = state.selectable.toSet())
-            // What is being edited is no longer selected when the list is back.
-            WallpapersEvent.OnSelectionClear,
-            is WallpapersEvent.OnSelectionEditClick -> state.copy(selection = emptySet(), selectionDrag = null)
+            WallpapersEvent.OnSelectionClear -> state.copy(selection = emptySet(), selectionDrag = null)
+            // The selection waits under the editor as it is: back there, it is what it was.
+            is WallpapersEvent.OnSelectionEditClick -> state.copy(selectionDrag = null)
             is WallpapersEvent.OnSelectionDeleteClick -> state.copy(deleteCandidates = event.ids)
             is WallpapersEvent.OnDeleteConfirm ->
                 state.copy(deleteCandidates = emptyList(), selection = emptySet(), selectionDrag = null)

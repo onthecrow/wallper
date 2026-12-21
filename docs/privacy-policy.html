@@ -78,7 +78,7 @@
 <body>
 <main>
   <h1>Wallper privacy policy</h1>
-  <p class="meta">Effective December 19, 2026</p>
+  <p class="meta">Effective December 20, 2026</p>
 
   <p>
     Wallper is a live wallpaper app: you pick a video or a picture, crop it, and Wallper plays it on your home and
@@ -101,7 +101,6 @@
         when you choose one. Like any website, the server sees your IP address. Which wallpapers the collection has
         comes from Firebase Remote Config.
       </li>
-      <li>A report with the app's log is sent only when you tap «Send a report», and only to where you choose.</li>
       <li>
         A message you write in «Send feedback» goes to Wallper's developer when you tap Send, with the app's version
         and your phone's model; a contact and the app's log go with it only if you add them.
@@ -208,7 +207,7 @@
     «Send feedback» in the app's settings sends what you write to Wallper's developer when you tap Send, and not
     before. With your message go the app's version, your phone's manufacturer and model and its Android version. If
     you fill in the contact field, an email address or a Telegram name, it goes too, and is used only to answer
-    you. If you switch on «Attach the app's log», the end of the report described below goes with it. The message
+    you. If you switch on «Attach the app's log», the app's recent log goes with it: the latest of Wallper's own messages, which may name files in the app's storage. The log is written to a file in the app's cache first, which stays there until the next one or until Android clears the cache. The message
     is sent over an encrypted connection to Wallper's server on Cloudflare, which sees your IP address, as with any
     website, and passes the message on to the developer through Telegram; the server itself keeps no copy. Telegram
     keeps the message as it keeps any message in a chat, as described in the
@@ -234,15 +233,6 @@
     Crashlytics keeps crash reports and their identifiers for 90 days. Analytics keeps event-level data for the
     retention period set in Wallper's Google Analytics property, 2 months by default; summary reports, which describe
     no single person, are kept longer.
-  </p>
-
-  <h2>Reports you send yourself</h2>
-  <p>
-    «Send a report» in the app's settings creates a text file with the app's version, your phone's manufacturer and
-    model, its Android version and build, the time, and the app's recent log: up to 5,000 lines of Wallper's own
-    messages, which may name files in the app's storage. Android's share sheet then opens, and you choose whether to
-    send it and to whom, for example by email or in a messenger. Nothing is sent automatically. The file stays in the
-    app's cache until the next report or until Android clears the cache.
   </p>
 
   <h2>What Wallper doesn't do</h2>

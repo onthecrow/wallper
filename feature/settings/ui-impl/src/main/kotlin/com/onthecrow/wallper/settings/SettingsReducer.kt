@@ -19,9 +19,6 @@ internal class SettingsReducer @Inject constructor() : Reducer<SettingsState, Se
             SettingsEvent.OnDialogDismiss -> state.copy(dialog = null, pickerNotice = null)
             is SettingsEvent.OnPickerNoticeDue -> state.copy(pickerNotice = event.picker)
             is SettingsEvent.OnPickerNoticeContinue -> state.copy(pickerNotice = null)
-            SettingsEvent.OnSendReportClick -> state.copy(isReportInProgress = true)
-            is SettingsEvent.ShareReport,
-            SettingsEvent.OnReportFailed -> state.copy(isReportInProgress = false)
             else -> state
         }
 }

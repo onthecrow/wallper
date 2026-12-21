@@ -58,6 +58,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.onthecrow.wallper.core.designsystem.component.suggest.SuggestState
+import com.onthecrow.wallper.core.designsystem.component.suggest.suggest
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -283,7 +285,16 @@ private fun EditorContent(
                             CropEditor(
                                 state = cropState,
                                 onSnap = { onEvent(EditorEvent.OnCropSnapped) },
-                                modifier = Modifier.fillMaxSize(),
+                                // Not lifted: a video is in it. The touch that closes it is the picture's own.
+                                modifier = Modifier.fillMaxSize().suggest(
+                                    SuggestState(
+                                        key = "media_frame",
+                                        title = stringResource(R.string.suggest_frame_title),
+                                        text = stringResource(R.string.suggest_frame_text),
+                                        priority = 2,
+                                        lifts = false,
+                                    ),
+                                ),
                             ) {
                                 if (player != null) {
                                     VideoSurface(player, Modifier.fillMaxSize())
@@ -317,8 +328,29 @@ private fun EditorContent(
                                         isOn = state.tint.isOn,
                                         isOpen = state.isTintOpen,
                                         onClick = { onEvent(EditorEvent.OnTintClick) },
+                                        modifier = Modifier.suggest(
+                                            SuggestState(
+                                                key = "media_tint",
+                                                title = stringResource(R.string.editor_tint),
+                                                text = stringResource(R.string.suggest_tint_text),
+                                                priority = 1,
+                                                lifts = false,
+                                                shape = CircleShape,
+                                            ),
+                                        ),
                                     )
-                                    TurnButton(state = cropState)
+                                    TurnButton(
+                                        state = cropState,
+                                        modifier = Modifier.suggest(
+                                            SuggestState(
+                                                key = "media_turn",
+                                                title = stringResource(R.string.editor_turn_screen),
+                                                text = stringResource(R.string.suggest_turn_text),
+                                                lifts = false,
+                                                shape = CircleShape,
+                                            ),
+                                        ),
+                                    )
                                 }
                                 if (player != null) {
                                     PlaybackControls(

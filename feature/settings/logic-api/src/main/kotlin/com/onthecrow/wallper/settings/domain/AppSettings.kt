@@ -28,10 +28,10 @@ data class AppSettings(
     /** Make a wallpaper the active one as soon as it is added. */
     val activateNewWallpapers: Boolean = true,
     /**
-     * The main list in two sections, the user's own wallpapers and the collection; off, one list of what is on the
-     * phone, then what can be downloaded.
+     * The main list's sections: the user's own wallpapers and the collection, or by what each is, or none, one
+     * list of what is on the phone, then what can be downloaded.
      */
-    val mainListGrouped: Boolean = true,
+    val mainListGrouping: MainListGrouping = MainListGrouping.SOURCE,
     /**
      * The main list by when each wallpaper was added, newest first unless the user turns it round: the user's own,
      * or everything on the phone while the list isn't grouped.
@@ -41,6 +41,8 @@ data class AppSettings(
     /** The main list's sections folded away: each still shows the active wallpaper if it has it. */
     val myWallpapersCollapsed: Boolean = false,
     val collectionCollapsed: Boolean = false,
+    /** The folded sections of the list grouped by type, by the names the main list gives them: never rename one. */
+    val collapsedTypeSections: Set<String> = emptySet(),
     val theme: ThemeMode = ThemeMode.SYSTEM,
     /** Material You: the phone's system colours, taken from its wallpaper or picked in its settings (Android 12+). */
     val dynamicColor: Boolean = true,
@@ -75,14 +77,20 @@ data class AppSettings(
          * «Show built-in wallpapers» went when the main list got its sections: the collection folds away
          * instead, and shows the active wallpaper as the switch did. Off, it becomes a folded collection, until
          * the user unfolds it or changes anything else (then it is stored as that and the old key goes).
+         * The list's old switch for its sections ([LEGACY_GROUPED]) is read the same way.
          */
         private fun AppSettings.migrated(stored: JsonObject): AppSettings {
             val hidBuiltIns = stored[LEGACY_SHOW_BUILT_INS]?.jsonPrimitive?.booleanOrNull == false
-            return if (hidBuiltIns && COLLECTION_COLLAPSED !in stored) copy(collectionCollapsed = true) else this
+            val folded = if (hidBuiltIns && COLLECTION_COLLAPSED !in stored) copy(collectionCollapsed = true) else this
+            // «Group into sections» was a switch before the list could be grouped by type: off, it is no grouping.
+            val ungrouped = stored[LEGACY_GROUPED]?.jsonPrimitive?.booleanOrNull == false
+            return if (ungrouped && GROUPING !in stored) folded.copy(mainListGrouping = MainListGrouping.NONE) else folded
         }
 
         private const val LEGACY_SHOW_BUILT_INS = "showBuiltInWallpapers"
         private const val COLLECTION_COLLAPSED = "collectionCollapsed"
+        private const val LEGACY_GROUPED = "mainListGrouped"
+        private const val GROUPING = "mainListGrouping"
     }
 }
 

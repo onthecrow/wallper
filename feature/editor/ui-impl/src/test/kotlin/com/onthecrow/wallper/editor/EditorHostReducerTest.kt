@@ -25,10 +25,10 @@ class EditorHostReducerTest {
     }
 
     @Test
-    fun `one wallpaper is left at once, several after the editor asked`() = runTest {
-        assertTrue(EditorHostState().on(EditorHostEvent.OnCloseClick(isBatch = false)).isClosed)
+    fun `the editor is left at once, or after it asked where changes would be lost`() = runTest {
+        assertTrue(EditorHostState().on(EditorHostEvent.OnCloseClick(asks = false)).isClosed)
 
-        val asked = EditorHostState().on(EditorHostEvent.OnCloseClick(isBatch = true))
+        val asked = EditorHostState().on(EditorHostEvent.OnCloseClick(asks = true))
         assertEquals(HostQuestion.Discard, asked.question)
         assertFalse(asked.isClosed)
         assertFalse(asked.on(EditorHostEvent.OnQuestionDismiss).isClosed)
@@ -53,12 +53,45 @@ class EditorHostReducerTest {
     }
 
     @Test
+    fun `of several, only the one on screen can be saved, and the editor stays with the others`() = runTest {
+        val asked = EditorHostState().on(EditorHostEvent.OnSaveClick(count = 3, current = "media:1"))
+        assertEquals(HostQuestion.SaveAll(3, current = "media:1"), asked.question)
+
+        val saving = asked.on(EditorHostEvent.OnSaveCurrentConfirm)
+        assertNull(saving.question)
+        assertTrue(saving.isSaving)
+        assertEquals("media:1", saving.saveOnly)
+
+        val saved = saving.on(EditorHostEvent.OnSaveEnded(saved = true))
+        assertFalse(saved.isClosed)
+        assertFalse(saved.isSaving)
+        assertNull(saved.saveOnly)
+
+        // All of them is still all of them.
+        val all = asked.on(EditorHostEvent.OnSaveConfirm)
+        assertNull(all.saveOnly)
+        assertTrue(all.on(EditorHostEvent.OnSaveEnded(saved = true)).isClosed)
+
+        // The one on screen has nothing to save: there is no such choice.
+        val others = EditorHostState().on(EditorHostEvent.OnSaveClick(count = 2))
+        assertFalse(others.on(EditorHostEvent.OnSaveCurrentConfirm).isSaving)
+    }
+
+    @Test
+    fun `with nothing changed Save only leaves`() = runTest {
+        val left = EditorHostState().on(EditorHostEvent.OnSaveClick(count = 0))
+
+        assertTrue(left.isClosed)
+        assertFalse(left.isSaving)
+        assertNull(left.question)
+    }
+
+    @Test
     fun `a save under way isn't started again, nor left`() = runTest {
         val saving = EditorHostState().on(EditorHostEvent.OnSaveClick(count = 1))
 
         assertSame(saving, saving.on(EditorHostEvent.OnSaveClick(count = 1)))
-        assertSame(saving, saving.on(EditorHostEvent.OnCloseClick(isBatch = true)))
-        assertFalse(EditorHostState().on(EditorHostEvent.OnSaveClick(count = 0)).isSaving)
+        assertSame(saving, saving.on(EditorHostEvent.OnCloseClick(asks = true)))
     }
 
     @Test

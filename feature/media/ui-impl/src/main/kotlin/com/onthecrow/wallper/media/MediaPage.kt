@@ -128,13 +128,21 @@ private class MediaPage(
         viewModel.onEvent(EditorEvent.OnItemRemove(id))
     }
 
-    /** Every media that is ready, with its crops; it ends when the page has nothing left, or the save stops. */
-    override suspend fun save(): Boolean {
+    /**
+     * Every media that is ready, with its crops, or [only] that one; it ends when the page has nothing left (of
+     * one alone: when that one is a wallpaper and the save is over), or the save stops.
+     */
+    override suspend fun save(only: String?): Boolean {
         val before = viewModel.state.value
+        val onlyId = only?.let { id(it) ?: return false }
         val prepared = before.items.mapNotNull { item -> item.media?.let { item.id to it } }.toMap()
-        viewModel.onEvent(EditorEvent.OnSaveClick(framings.framings(prepared)))
-        return viewModel.state.first { it.isClosed || it.saveStops > before.saveStops }.isClosed
+        viewModel.onEvent(EditorEvent.OnSaveClick(framings.framings(prepared), only = onlyId))
+        val after = viewModel.state.first { it.isClosed || it.saveStops > before.saveStops || it.hasSaved(onlyId) }
+        return after.isClosed || after.hasSaved(onlyId)
     }
+
+    /** The save of the media [id] alone is over, and it left the editor as a wallpaper. */
+    private fun EditorState.hasSaved(id: Int?): Boolean = id != null && save == null && items.none { it.id == id }
 
     @Composable
     override fun Content(modifier: Modifier) {

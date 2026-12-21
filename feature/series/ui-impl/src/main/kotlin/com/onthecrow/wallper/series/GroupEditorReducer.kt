@@ -23,6 +23,7 @@ internal class GroupEditorReducer @Inject constructor() : Reducer<GroupEditorSta
                 shuffle = event.shuffle,
                 tint = GroupTint.of(event.tint),
                 isLoaded = true,
+                stored = GroupSaveRequest(event.memberIds, event.slideDuration, event.transition, event.shuffle, GroupTint.of(event.tint).tint),
             )
             is GroupEditorEvent.OnTransitionsOffered -> if (!event.offered && state.step == GroupEditorStep.TRANSITION) {
                 // The step closes under the user: back to the members.
@@ -117,7 +118,12 @@ internal class GroupEditorReducer @Inject constructor() : Reducer<GroupEditorSta
                 state.copy(failedRuns = state.failedRuns + 1)
             }
             // What was made for it from the gallery is its own now.
-            GroupEditorEvent.OnHostSaved -> state.copy(save = null, savedRuns = state.savedRuns + 1, added = emptySet())
+            GroupEditorEvent.OnHostSaved -> state.copy(
+                save = null,
+                savedRuns = state.savedRuns + 1,
+                added = emptySet(),
+                stored = state.save?.copy(closes = true) ?: state.stored,
+            )
             GroupEditorEvent.OnSaveFailed -> state.copy(save = null, failedRuns = state.failedRuns + 1)
             is GroupEditorEvent.OnMediaPicked,
             GroupEditorEvent.OnUnsupportedMediaPicked,

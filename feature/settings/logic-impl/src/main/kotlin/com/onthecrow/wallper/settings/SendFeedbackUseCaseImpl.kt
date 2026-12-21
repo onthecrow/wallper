@@ -24,7 +24,7 @@ internal fun interface AboutApp {
  * The form goes to a server of its own ([FeedbackAddress]), which passes it on to the author. Only an https
  * address is used; with none the form can't send.
  *
- * With [Feedback.attachLog] the report «Send a report» shares is made and its end sent along, as much as the
+ * With [Feedback.attachLog] the report ([CreateReportUseCase]) is made and its end sent along, as much as the
  * server takes.
  */
 internal class SendFeedbackUseCaseImpl @Inject constructor(

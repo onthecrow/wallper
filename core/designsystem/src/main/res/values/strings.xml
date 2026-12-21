@@ -13,4 +13,5 @@
     <string name="leave">Leave</string>
     <string name="leave_without_saving_title">Leave without saving?</string>
     <string name="leave_without_saving_text">Your changes won\'t be saved.</string>
+    <string name="suggest_editor_list_text">Everything you are editing: switch between the wallpapers, or take one out.</string>
 </resources>
