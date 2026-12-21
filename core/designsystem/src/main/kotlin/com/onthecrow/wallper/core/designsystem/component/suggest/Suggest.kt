@@ -373,10 +373,13 @@ private fun Bubble(suggest: SuggestState, hole: () -> IntRect, shown: () -> Floa
     // Where the tail is, known once the bubble is placed.
     var isAbove by remember { mutableStateOf(false) }
     var tipX by remember { mutableFloatStateOf(0f) }
+    var tailKind by remember { mutableStateOf(SuggestPlacement.Tail.MIDDLE) }
     val tail = with(density) { SuggestDefaults.Tail.toPx() }
     val corner = with(density) { SuggestDefaults.Corner.toPx() }
     val halfBase = with(density) { SuggestDefaults.TailHalfBase.toPx() }
-    val shape = remember(isAbove, tipX, tail, halfBase, corner) { BubbleShape(tipX, isAbove, tail, halfBase, corner) }
+    val shape = remember(isAbove, tipX, tailKind, tail, halfBase, corner) {
+        BubbleShape(tipX, tailKind, isAbove, tail, halfBase, corner)
+    }
     val nudge = if (nudges) nudge() else null
     val nudgeDistance = with(density) { SuggestDefaults.Nudge.toPx() }
     Layout(
@@ -415,11 +418,10 @@ private fun Bubble(suggest: SuggestState, hole: () -> IntRect, shown: () -> Floa
         },
     ) { measurables, constraints ->
         val margin = SuggestDefaults.Margin.roundToPx()
-        val sideMargin = SuggestDefaults.SideMargin.roundToPx()
         val area = IntRect(
-            left = safe.getLeft(density, layoutDirection) + sideMargin,
+            left = safe.getLeft(density, layoutDirection) + margin,
             top = safe.getTop(density) + margin,
-            right = constraints.maxWidth - safe.getRight(density, layoutDirection) - sideMargin,
+            right = constraints.maxWidth - safe.getRight(density, layoutDirection) - margin,
             bottom = constraints.maxHeight - safe.getBottom(density) - margin,
         )
         val maxWidth = minOf(SuggestDefaults.MaxWidth.roundToPx(), area.width).coerceAtLeast(0)
@@ -430,13 +432,12 @@ private fun Bubble(suggest: SuggestState, hole: () -> IntRect, shown: () -> Floa
             size = IntSize(placeable.width, placeable.height),
             area = area,
             gap = SuggestDefaults.Gap.roundToPx(),
+            inset = (SuggestDefaults.Corner + SuggestDefaults.TailHalfBase).roundToPx(),
+            tipInset = (SuggestDefaults.TailHalfBase * TIP_ROUNDING).roundToPx(),
         )
         isAbove = bubble.isAbove
-        tipX = SuggestPlacement.tailTip(
-            center = target.center.x - bubble.offset.x,
-            width = placeable.width,
-            inset = SuggestDefaults.TailHalfBase.roundToPx(),
-        ).toFloat()
+        tipX = bubble.tipX.toFloat()
+        tailKind = bubble.tail
         layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(bubble.offset) }
     }
 }
@@ -457,27 +458,37 @@ private fun nudge(): State<Float> = rememberInfiniteTransition(label = "suggest 
     label = "suggest nudge",
 )
 
+/**
+ * How far a tail's tip is rounded to each side, in halves of its width: where its curves' handles are, and how far
+ * from the bubble's side the tip of a tail at the bubble's end is.
+ */
+private const val TIP_ROUNDING = 0.22f
+
 /** From rest, ever faster: a fall. */
 private val NudgeEasing = CubicBezierEasing(0.11f, 0f, 0.5f, 0f)
 
 /**
  * A rounded box with a tail whose tip is [tipX] from the box's left, on its top edge, or on its bottom one when
  * the bubble [isAbove] its element; the box leaves the tail's room ([tail], its height) on both those sides.
- * The tail rises out of the box's edge in a curve, no corner where they meet, [halfBase] to each side, and its
- * tip is round.
+ *
+ * A tail in the [middle][SuggestPlacement.Tail.MIDDLE] rises out of the edge in a curve, no corner where they
+ * meet, [halfBase] to each side, and its tip is round. One at an end is a chat bubble's: the box's side runs
+ * straight on and turns over into the same round tip, with no corner at the box, and from the tip the same
+ * curve comes back down into the edge.
  */
 private class BubbleShape(
     private val tipX: Float,
+    private val kind: SuggestPlacement.Tail,
     private val isAbove: Boolean,
     private val tail: Float,
     private val halfBase: Float,
     private val corner: Float,
 ) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        // By the bubble's end the tail takes the corner's room: that corner is as round as is left of it.
-        val start = CornerRadius(minOf(corner, (tipX - halfBase).coerceAtLeast(0f)))
-        val end = CornerRadius(minOf(corner, (size.width - tipX - halfBase).coerceAtLeast(0f)))
         val round = CornerRadius(corner)
+        // The corner the tail is at is the tail's.
+        val left = if (kind == SuggestPlacement.Tail.LEFT) CornerRadius.Zero else round
+        val right = if (kind == SuggestPlacement.Tail.RIGHT) CornerRadius.Zero else round
         val box = Path().apply {
             addRoundRect(
                 RoundRect(
@@ -485,10 +496,10 @@ private class BubbleShape(
                     top = tail,
                     right = size.width,
                     bottom = size.height - tail,
-                    topLeftCornerRadius = if (isAbove) round else start,
-                    topRightCornerRadius = if (isAbove) round else end,
-                    bottomRightCornerRadius = if (isAbove) end else round,
-                    bottomLeftCornerRadius = if (isAbove) start else round,
+                    topLeftCornerRadius = if (isAbove) round else left,
+                    topRightCornerRadius = if (isAbove) round else right,
+                    bottomRightCornerRadius = if (isAbove) right else round,
+                    bottomLeftCornerRadius = if (isAbove) left else round,
                 ),
             )
         }
@@ -497,12 +508,34 @@ private class BubbleShape(
         // A hair inside the box, so the two make one outline.
         val inside = if (isAbove) edge - 1f else edge + 1f
         val pointer = Path().apply {
-            moveTo(tipX - halfBase, inside)
-            lineTo(tipX - halfBase, edge)
-            // Along the edge at first, then up to the tip, where it turns over.
-            cubicTo(tipX - halfBase * 0.45f, edge, tipX - halfBase * 0.22f, tip, tipX, tip)
-            cubicTo(tipX + halfBase * 0.22f, tip, tipX + halfBase * 0.45f, edge, tipX + halfBase, edge)
-            lineTo(tipX + halfBase, inside)
+            when (kind) {
+                SuggestPlacement.Tail.MIDDLE -> {
+                    moveTo(tipX - halfBase, inside)
+                    lineTo(tipX - halfBase, edge)
+                    // Along the edge at first, then up to the tip, where it turns over.
+                    cubicTo(tipX - halfBase * 0.45f, edge, tipX - halfBase * 0.22f, tip, tipX, tip)
+                    cubicTo(tipX + halfBase * 0.22f, tip, tipX + halfBase * 0.45f, edge, tipX + halfBase, edge)
+                    lineTo(tipX + halfBase, inside)
+                }
+                else -> {
+                    // Away from the side the tail is at: to the right of a left one. The tip is as round as a
+                    // middle tail's, and from it the same curve comes down into the edge; on the other side the
+                    // box's side comes straight up and turns over into the tip.
+                    val inwards = if (kind == SuggestPlacement.Tail.LEFT) 1f else -1f
+                    val turn = halfBase * TIP_ROUNDING
+                    val side = tipX - turn * inwards
+                    val down = if (isAbove) -1f else 1f
+                    moveTo(side, inside)
+                    lineTo(side, tip + turn * down)
+                    cubicTo(side, tip + turn * down * 0.45f, tipX - turn * inwards * 0.55f, tip, tipX, tip)
+                    cubicTo(
+                        tipX + halfBase * 0.22f * inwards, tip,
+                        tipX + halfBase * 0.45f * inwards, edge,
+                        tipX + halfBase * inwards, edge,
+                    )
+                    lineTo(tipX + halfBase * inwards, inside)
+                }
+            }
             close()
         }
         return Outline.Generic(Path.combine(PathOperation.Union, box, pointer))
@@ -539,14 +572,8 @@ private object SuggestDefaults {
     /** An element that isn't on screen this long after it was scrolled to gives its turn up. */
     const val BRING_TIMEOUT_MS = 2_000L
 
-    /** Between the bubble and the screen's top and bottom, and bars. */
+    /** Between the bubble and the screen's edges and bars. */
     val Margin = 16.dp
-
-    /**
-     * Between the bubble and the screen's sides: with half the tail's base, no more than a bar's corner button
-     * has to its middle (28 dp), so the tail reaches it.
-     */
-    val SideMargin = 8.dp
 
     /** Between the tail's tip and the element at the far point of a nudge; more than a nudge. */
     val Gap = 10.dp
