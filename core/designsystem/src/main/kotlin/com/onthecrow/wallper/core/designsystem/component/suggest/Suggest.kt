@@ -52,17 +52,18 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.addOutline
-import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -114,10 +115,10 @@ enum class SuggestTouch {
 
 /**
  * The element has the suggest [state]: offered while the element is whole on screen, withdrawn when it isn't,
- * which also takes it off the screen. [shape] is the element's, for the hole in the dimming. Nothing outside a
+ * which also takes it off the screen. Nothing outside a
  * [SuggestHost] (a preview).
  */
-fun Modifier.suggest(state: SuggestState, shape: Shape = RectangleShape): Modifier = suggestWhen(state, shape) { true }
+fun Modifier.suggest(state: SuggestState): Modifier = suggestWhen(state) { true }
 
 /**
  * As [suggest], only while [condition] says so: this is the element to say it by, nothing is over the screen,
@@ -125,18 +126,16 @@ fun Modifier.suggest(state: SuggestState, shape: Shape = RectangleShape): Modifi
  * screen too. It is read in composition, so what it reads says when to ask again; an element it says no for
  * pays nothing for the suggest.
  */
-fun Modifier.suggestWhen(state: SuggestState, shape: Shape = RectangleShape, condition: () -> Boolean): Modifier = composed {
+fun Modifier.suggestWhen(state: SuggestState, condition: () -> Boolean): Modifier = composed {
     val host = LocalSuggestHostState.current
-    if (host != null && condition()) offered(host, state, shape) else this
+    if (host != null && condition()) offered(host, state) else this
 }
 
 @Composable
-private fun Modifier.offered(state: SuggestHostState, suggest: SuggestState, shape: Shape): Modifier {
-    val target = remember(state, suggest.key) { SuggestTarget(suggest, shape) }
-    SideEffect {
-        target.suggest = suggest
-        target.shape = shape
-    }
+private fun Modifier.offered(state: SuggestHostState, suggest: SuggestState): Modifier {
+    val layer = rememberGraphicsLayer()
+    val target = remember(state, suggest.key, layer) { SuggestTarget(suggest, layer) }
+    SideEffect { target.suggest = suggest }
     var isOnScreen by remember { mutableStateOf(false) }
     DisposableEffect(state, target, isOnScreen) {
         if (isOnScreen) state.offer(target)
@@ -145,6 +144,15 @@ private fun Modifier.offered(state: SuggestHostState, suggest: SuggestState, sha
     val current by state.queue.current.collectAsState()
     val touch = suggest.touch
     return this
+        // While its suggest is on screen the element is drawn by the host, over the dimming, with all it draws
+        // past its bounds (a glow, a shadow): here it is only recorded, each time it draws.
+        .drawWithContent {
+            if (state.lifted === target) {
+                layer.record { this@drawWithContent.drawContent() }
+            } else {
+                drawContent()
+            }
+        }
         .onGloballyPositioned { coordinates ->
             val whole = Rect(coordinates.positionInWindow(), coordinates.size.toSize())
             val seen = coordinates.boundsInWindow()
@@ -202,6 +210,9 @@ internal val LocalSuggestHostState = staticCompositionLocalOf<SuggestHostState?>
 internal class SuggestHostState(val queue: SuggestQueue) {
     internal val targets = mutableStateMapOf<String, SuggestTarget>()
 
+    /** The element the host draws over its dimming, in place of the element's own drawing; null for none. */
+    var lifted by mutableStateOf<SuggestTarget?>(null)
+
     /** The host's corner in the window: the elements say where they are in the window. */
     internal var origin by mutableStateOf(Offset.Zero)
 
@@ -220,9 +231,8 @@ internal class SuggestHostState(val queue: SuggestQueue) {
 
 /** An element with a suggest: where it is, read while drawing and placing, so that the hole follows it. */
 @Stable
-internal class SuggestTarget(suggest: SuggestState, shape: Shape) {
+internal class SuggestTarget(suggest: SuggestState, val layer: GraphicsLayer) {
     var suggest by mutableStateOf(suggest)
-    var shape by mutableStateOf(shape)
     var bounds by mutableStateOf(Rect.Zero)
 }
 
@@ -231,13 +241,12 @@ private fun SuggestOverlay(state: SuggestHostState) {
     val current by state.queue.current.collectAsState()
     val target = current?.let { state.targets[it] }
     // The one going away stays until it has faded.
-    var shown by remember { mutableStateOf<SuggestTarget?>(null) }
     val progress = remember { Animatable(0f) }
     // The bubble's size apart from the fade: it comes with a bounce.
     val scale = remember { Animatable(SuggestDefaults.START_SCALE) }
     LaunchedEffect(target) {
         if (target != null) {
-            shown = target
+            state.lifted = target
             launch {
                 scale.snapTo(SuggestDefaults.START_SCALE)
                 scale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow))
@@ -246,24 +255,19 @@ private fun SuggestOverlay(state: SuggestHostState) {
         } else {
             launch { scale.animateTo(SuggestDefaults.START_SCALE, tween(SuggestDefaults.OUT_MS, easing = FastOutSlowInEasing)) }
             progress.animateTo(0f, tween(SuggestDefaults.OUT_MS, easing = FastOutSlowInEasing))
-            shown = null
+            state.lifted = null
         }
     }
     BackHandler(enabled = target != null) { state.queue.dismiss() }
-    val visible = shown ?: return
+    val visible = state.lifted ?: return
     val hole = { visible.bounds.translate(-state.origin) }
-    val layoutDirection = LocalLayoutDirection.current
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier.fillMaxSize().drawBehind {
+                drawRect(Color.Black, alpha = SuggestDefaults.SCRIM_ALPHA * progress.value)
+                // The element over the dimming, where it is: as bright as ever, its glow too.
                 val rect = hole()
-                val path = Path().apply {
-                    addOutline(visible.shape.createOutline(rect.size, layoutDirection, this@drawBehind))
-                    translate(rect.topLeft)
-                }
-                clipPath(path, ClipOp.Difference) {
-                    drawRect(Color.Black, alpha = SuggestDefaults.SCRIM_ALPHA * progress.value)
-                }
+                translate(rect.left, rect.top) { drawLayer(visible.layer) }
             },
         )
         // Only while it is the one on screen: fading away it is in nobody's way.

@@ -75,7 +75,6 @@ import com.onthecrow.wallper.wallpapers.view.SelectionActions
 import com.onthecrow.wallper.wallpapers.view.selectionGestures
 import com.onthecrow.wallper.wallpapers.view.NoneOfMineCard
 import com.onthecrow.wallper.wallpapers.view.WallpaperCard
-import com.onthecrow.wallper.wallpapers.view.WallpaperCardShape
 import com.onthecrow.wallper.core.designsystem.component.suggest.SuggestState
 import com.onthecrow.wallper.core.designsystem.component.suggest.SuggestTouch
 import com.onthecrow.wallper.core.designsystem.component.suggest.suggestWhen
@@ -269,7 +268,7 @@ internal fun WallpapersScreen(
                         isSelecting = state.isSelecting,
                         isSelected = entry.item.id in state.selection,
                         onEvent = onEvent,
-                        modifier = Modifier.animateItem().suggestWhen(selectionSuggest, WallpaperCardShape) {
+                        modifier = Modifier.animateItem().suggestWhen(selectionSuggest) {
                             // While nothing is selected, which is what it leads to, and nothing asks the user.
                             entry.key == selectionSuggestKey && !state.isSelecting && !state.isAsking
                         },
