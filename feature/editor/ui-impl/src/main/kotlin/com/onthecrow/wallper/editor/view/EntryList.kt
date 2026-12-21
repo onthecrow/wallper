@@ -33,7 +33,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -49,6 +48,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -148,14 +148,37 @@ internal fun EntryList(
     onEntryClick: (String) -> Unit,
     onRemoveClick: (String) -> Unit,
     onAddClick: (() -> Unit)?,
+    onOutsideTap: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+    // Not a Surface, which clips to its bounds: the glow of the card on screen reaches past the list's edge, over
+    // the page beside it.
+    BoxWithConstraints(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow)) {
         val bars = WindowInsets.systemBars.asPaddingValues()
+        // A scrolling column clips what it draws to 30 dp beside it, and cut the glow off along a straight line.
+        // So the column is wider than the list by the glow's reach, towards the page, with its cards where they
+        // were: the clip is where the glow has ended.
+        val reach = (maxWidth - MediaListDefaults.Padding * 2) * MediaListDefaults.GLOW_REACH
+        val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxHeight()
+                .layout { measurable, constraints ->
+                    val extra = reach.roundToPx()
+                    val width = constraints.maxWidth + extra
+                    val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+                    layout(constraints.maxWidth, placeable.height) { placeable.placeRelative(-extra, 0) }
+                }
+                // That part of the column is over the page: a tap there is a tap beside the list.
+                .pointerInput(onOutsideTap, reach, isRtl) {
+                    detectTapGestures { tap ->
+                        val extra = reach.toPx()
+                        val isBeside = if (isRtl) tap.x > size.width - extra else tap.x < extra
+                        if (isBeside) onOutsideTap()
+                    }
+                },
             contentPadding = PaddingValues(
-                start = MediaListDefaults.Padding,
+                start = MediaListDefaults.Padding + reach,
                 end = MediaListDefaults.Padding,
                 top = bars.calculateTopPadding() + MediaListDefaults.Padding,
                 bottom = bars.calculateBottomPadding() + MediaListDefaults.Padding,
@@ -361,6 +384,12 @@ internal object MediaListDefaults {
 
     /** Around the cards and between them, as in the main list. */
     val Padding = 8.dp
+
+    /**
+     * How far the glow reaches from its card, in the card's widths: Nimbus draws to the tallest spike (0.12)
+     * and 1.05 for the glow, of half the card's side, and its collar. A little more than that.
+     */
+    const val GLOW_REACH = 0.62f
 
     /** A card of the main list's two columns on a screen [screenWidth] wide, and the padding on both its sides. */
     fun listWidth(screenWidth: Dp): Dp = (screenWidth - Padding * 3) / 2 + Padding * 2

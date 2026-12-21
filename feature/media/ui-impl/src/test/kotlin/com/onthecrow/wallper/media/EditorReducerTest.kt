@@ -618,6 +618,24 @@ class EditorReducerTest {
     }
 
     @Test
+    fun `one media saved alone leaves the editor, and the others stay to be edited`() = runTest {
+        val all = mapOf(0 to Framing(crop), 1 to Framing(crop), 2 to Framing(crop))
+
+        val saving = batch.on(EditorEvent.OnSaveClick(all, only = 1))
+        assertEquals(SaveRequest(listOf(draft(1)), isPartial = true), saving.save)
+
+        val saved = saving.on(status(SaveStatus.Saved(1, 42)), status(SaveStatus.Done))
+        assertFalse(saved.isClosed)
+        assertNull(saved.save)
+        assertEquals(listOf(0, 2), saved.items.map { it.id })
+        assertEquals(saving.saveStops, saved.saveStops)
+
+        // The only one there is: nothing is left of the page.
+        val last = prepared.on(EditorEvent.OnSaveClick(framings, only = 0), status(SaveStatus.Saved(0, 42)), status(SaveStatus.Done))
+        assertTrue(last.isClosed)
+    }
+
+    @Test
     fun `an export that is made is remembered, and a saved media leaves the editor`() = runTest {
         val saving = batch.copy(save = SaveRequest(listOf(draft(0), draft(1), draft(2))))
 

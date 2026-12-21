@@ -1,8 +1,11 @@
 package com.onthecrow.wallper.editor
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -18,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -61,12 +65,14 @@ internal fun EditorHostScreen(
     // A save goes through the pages in turn, each on screen meanwhile: what it asks or shows is on its page.
     LaunchedEffect(state.saveRun) {
         if (!state.isSaving) return@LaunchedEffect
+        val only = state.saveOnly
         // Only what has something to save: an untouched page would save its wallpapers as they are.
-        for (page in host.pages.filter { page -> page.entries.any { it.isUnsaved } }) {
+        val toSave = host.pages.filter { page -> page.entries.any { it.isUnsaved && (only == null || it.key == only) } }
+        for (page in toSave) {
             shownPage = host.pages.indexOf(page)
             // Its screen first, then its save.
             withFrameNanos { }
-            if (!page.save()) {
+            if (!page.save(only)) {
                 onEvent(EditorHostEvent.OnSaveEnded(saved = false))
                 return@LaunchedEffect
             }
@@ -95,6 +101,7 @@ internal fun EditorHostScreen(
                 },
                 onRemoveClick = { key -> host.entries.firstOrNull { it.second.key == key }?.first?.remove(key) },
                 onAddClick = pages.firstNotNullOfOrNull { it.onAddClick },
+                onOutsideTap = { onEvent(EditorHostEvent.OnListClose) },
             )
         },
     ) {
@@ -112,11 +119,21 @@ internal fun EditorHostScreen(
         )
         is HostQuestion.SaveAll -> AlertDialog(
             onDismissRequest = { onEvent(EditorHostEvent.OnQuestionDismiss) },
+            // One under another: three don't fit in a row. Only «Save all» is filled: what Save means with several open.
             confirmButton = {
-                TextButton(onClick = { onEvent(EditorHostEvent.OnSaveConfirm) }) { Text(stringResource(R.string.editor_save)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { onEvent(EditorHostEvent.OnQuestionDismiss) }) { Text(stringResource(android.R.string.cancel)) }
+                Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Button(onClick = { onEvent(EditorHostEvent.OnSaveConfirm) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.editor_save_all))
+                    }
+                    if (question.current != null) {
+                        TextButton(onClick = { onEvent(EditorHostEvent.OnSaveCurrentConfirm) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.editor_save_current))
+                        }
+                    }
+                    TextButton(onClick = { onEvent(EditorHostEvent.OnQuestionDismiss) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                }
             },
             title = { Text(stringResource(R.string.editor_save_all_title)) },
             text = { Text(pluralStringResource(R.plurals.editor_save_all_text, question.count, question.count)) },
@@ -152,7 +169,12 @@ private class Host(
     /** Leaving several wallpapers loses what was changed in them; with one, its page asks what it would alone. */
     val asksBeforeLeaving: Boolean get() = isBatch && entries.any { it.second.isUnsaved }
 
-    override fun onSaveClick() = onEvent(EditorHostEvent.OnSaveClick(count = entries.count { it.second.isUnsaved }))
+    override fun onSaveClick() = onEvent(
+        EditorHostEvent.OnSaveClick(
+            count = entries.count { it.second.isUnsaved },
+            current = entries.firstOrNull { it.second.key == current?.currentKey && it.second.isUnsaved }?.second?.key,
+        ),
+    )
     override fun onCloseClick() = onEvent(EditorHostEvent.OnCloseClick(asks = asksBeforeLeaving))
 }
 

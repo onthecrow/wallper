@@ -228,11 +228,9 @@ internal fun GroupEditorScreen(
                     }
                 },
                 actions = {
-                    // The series' own settings, over its members only.
-                    if (state.step == GroupEditorStep.ARRANGE) {
-                        TintButton(isOn = state.tint.isOn, onClick = { onEvent(GroupEditorEvent.OnTintClick) })
-                        ShuffleButton(isOn = state.shuffle, onClick = { onEvent(GroupEditorEvent.OnShuffleClick) })
-                        if (host?.hasList == true) EditorListButton(onClick = host::onListClick)
+                    // Over the members only; the series' own settings are beside Save.
+                    if (state.step == GroupEditorStep.ARRANGE && host?.hasList == true) {
+                        EditorListButton(onClick = host::onListClick)
                     }
                 },
             )
@@ -314,7 +312,7 @@ private fun TintButton(isOn: Boolean, onClick: () -> Unit) {
 
 /**
  * The members in a random order, or in theirs: on, the icon is the boxed one and in the accent. A plain icon
- * button in the bar, toggled like a switch.
+ * button, toggled like a switch.
  */
 @Composable
 private fun ShuffleButton(isOn: Boolean, onClick: () -> Unit) {
@@ -456,6 +454,8 @@ private fun ArrangeStep(
             transition = state.transition.effect.takeIf { state.offersTransitions },
             memberCount = state.memberItems.size,
             canSave = canSave,
+            hasTint = state.tint.isOn,
+            shuffles = state.shuffle,
             bottomInset = bottomInset,
             // An edited group's time is known once it is read.
             centresChoice = state.isLoaded,
@@ -474,6 +474,8 @@ private fun ArrangeStep(
             },
             onDurationPick = { onEvent(GroupEditorEvent.OnDurationPick(it)) },
             onTransitionClick = { onEvent(GroupEditorEvent.OnTransitionClick) },
+            onTintClick = { onEvent(GroupEditorEvent.OnTintClick) },
+            onShuffleClick = { onEvent(GroupEditorEvent.OnShuffleClick) },
             onSave = onSave,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -666,11 +668,15 @@ private fun ArrangePanel(
     transition: TransitionEffect?,
     memberCount: Int,
     canSave: Boolean,
+    hasTint: Boolean,
+    shuffles: Boolean,
     bottomInset: Dp,
     centresChoice: Boolean,
     cradle: () -> CradleGeometry?,
     onDurationPick: (SlideDuration) -> Unit,
     onTransitionClick: () -> Unit,
+    onTintClick: () -> Unit,
+    onShuffleClick: () -> Unit,
     onSave: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -720,10 +726,20 @@ private fun ArrangePanel(
                         .padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             }
-            SaveBar(onSaveClick = onSave, canSave = canSave)
+            SaveBar(onSaveClick = onSave, canSave = canSave) {
+                // The series' own settings, at the row's start: their icons under the titles above them.
+                Row(modifier = Modifier.offset(x = SettingsButtonsShift)) {
+                    TintButton(isOn = hasTint, onClick = onTintClick)
+                    ShuffleButton(isOn = shuffles, onClick = onShuffleClick)
+                }
+                Spacer(modifier = Modifier.weight(1f))
+            }
         }
     }
 }
+
+/** Moves the row's icon buttons so that the first icon starts where the panel's titles do, 20 dp from the edge. */
+private val SettingsButtonsShift = (-8).dp
 
 /** «Transition» and the one chosen, across the panel: a press opens the transition's step. */
 @Composable

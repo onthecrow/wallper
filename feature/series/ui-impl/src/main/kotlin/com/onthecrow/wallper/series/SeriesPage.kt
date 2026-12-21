@@ -115,7 +115,7 @@ private class SeriesPage(
     }
 
     /** As its own Save, but the screen stays: the editor closes when all is saved. */
-    override suspend fun save(): Boolean {
+    override suspend fun save(only: String?): Boolean {
         val before = viewModel.state.value
         viewModel.onEvent(GroupEditorEvent.OnHostSave)
         return viewModel.state.first { it.savedRuns > before.savedRuns || it.failedRuns > before.failedRuns }

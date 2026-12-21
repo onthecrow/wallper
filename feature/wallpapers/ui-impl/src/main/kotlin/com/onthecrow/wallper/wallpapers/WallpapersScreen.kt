@@ -70,6 +70,7 @@ import com.onthecrow.wallper.wallpapers.ui.R
 import com.onthecrow.wallper.wallpapers.view.AddWallpaperDialog
 import com.onthecrow.wallper.wallpapers.view.ListSectionHeader
 import com.onthecrow.wallper.wallpapers.view.ListToolbar
+import com.onthecrow.wallper.wallpapers.view.scrollToTop
 import com.onthecrow.wallper.wallpapers.view.SelectionActions
 import com.onthecrow.wallper.wallpapers.view.selectionGestures
 import com.onthecrow.wallper.wallpapers.view.NoneOfMineCard
@@ -278,7 +279,7 @@ internal fun WallpapersScreen(
             onSortPick = { onEvent(WallpapersEvent.OnSortPick(it)) },
             onFilterPick = { onEvent(WallpapersEvent.OnFilterPick(it)) },
             showsScrollToTop = showsScrollToTop,
-            onScrollToTop = { scope.launch { gridState.animateScrollToItem(0) } },
+            onScrollToTop = { scope.launch { gridState.scrollToTop() } },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 // Over the system's navigation, and no wider than the screen within its margins: what doesn't

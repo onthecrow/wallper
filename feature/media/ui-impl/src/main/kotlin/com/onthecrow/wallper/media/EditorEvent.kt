@@ -11,7 +11,7 @@ import com.onthecrow.wallper.editor.domain.model.StorageSpace
 internal sealed interface EditorEvent : Event {
     // User actions
     /** Save, with the crops of every media that is ready, by [EditorItem.id]: both ways the screen can be turned. */
-    data class OnSaveClick(val framings: Map<Int, Framing>) : EditorEvent
+    data class OnSaveClick(val framings: Map<Int, Framing>, val only: Int? = null) : EditorEvent
     data class OnTrimChange(val trim: ClipRange) : EditorEvent
     /** Puts the start of the kept part at the playhead, at [positionMs]. */
     data class OnSetTrimStartClick(val positionMs: Long) : EditorEvent

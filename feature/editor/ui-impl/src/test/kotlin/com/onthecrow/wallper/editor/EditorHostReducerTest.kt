@@ -53,6 +53,31 @@ class EditorHostReducerTest {
     }
 
     @Test
+    fun `of several, only the one on screen can be saved, and the editor stays with the others`() = runTest {
+        val asked = EditorHostState().on(EditorHostEvent.OnSaveClick(count = 3, current = "media:1"))
+        assertEquals(HostQuestion.SaveAll(3, current = "media:1"), asked.question)
+
+        val saving = asked.on(EditorHostEvent.OnSaveCurrentConfirm)
+        assertNull(saving.question)
+        assertTrue(saving.isSaving)
+        assertEquals("media:1", saving.saveOnly)
+
+        val saved = saving.on(EditorHostEvent.OnSaveEnded(saved = true))
+        assertFalse(saved.isClosed)
+        assertFalse(saved.isSaving)
+        assertNull(saved.saveOnly)
+
+        // All of them is still all of them.
+        val all = asked.on(EditorHostEvent.OnSaveConfirm)
+        assertNull(all.saveOnly)
+        assertTrue(all.on(EditorHostEvent.OnSaveEnded(saved = true)).isClosed)
+
+        // The one on screen has nothing to save: there is no such choice.
+        val others = EditorHostState().on(EditorHostEvent.OnSaveClick(count = 2))
+        assertFalse(others.on(EditorHostEvent.OnSaveCurrentConfirm).isSaving)
+    }
+
+    @Test
     fun `with nothing changed Save only leaves`() = runTest {
         val left = EditorHostState().on(EditorHostEvent.OnSaveClick(count = 0))
 
