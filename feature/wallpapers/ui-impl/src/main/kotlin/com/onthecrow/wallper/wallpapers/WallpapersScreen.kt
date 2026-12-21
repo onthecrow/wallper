@@ -76,9 +76,9 @@ import com.onthecrow.wallper.wallpapers.view.selectionGestures
 import com.onthecrow.wallper.wallpapers.view.NoneOfMineCard
 import com.onthecrow.wallper.wallpapers.view.WallpaperCard
 import com.onthecrow.wallper.core.designsystem.component.suggest.SuggestState
-import com.onthecrow.wallper.core.designsystem.component.suggest.SuggestTouch
 import com.onthecrow.wallper.core.designsystem.component.suggest.suggestWhen
 import com.onthecrow.wallper.wallpapers.view.WallperTitle
+import com.onthecrow.wallper.wallpapers.view.SectionTitleLead
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.blur.HazeBlurStyle
@@ -165,7 +165,7 @@ internal fun WallpapersScreen(
         key = SELECTION_SUGGEST,
         title = stringResource(R.string.suggest_selection_title),
         text = stringResource(R.string.suggest_selection_text),
-        touch = SuggestTouch.ELEMENT_HOLD,
+        priority = SELECTION_PRIORITY,
     )
     val selectionSuggestKey = remember(state.entries) {
         state.entries.firstOrNull { it is ListEntry.Card && it.item.isDownloaded }?.key
@@ -235,7 +235,9 @@ internal fun WallpapersScreen(
             // At the end the last row stops above the toolbar, not under it.
             contentPadding = PaddingValues(
                 start = ListPadding,
-                top = it.calculateTopPadding() + 8.dp,
+                // The same room under the bar before a section's title as before a card.
+                top = it.calculateTopPadding() + 8.dp -
+                    if (state.entries.firstOrNull() is ListEntry.Header) SectionTitleLead else 0.dp,
                 end = ListPadding,
                 bottom = it.calculateBottomPadding() + ListEndPadding,
             ),
@@ -406,6 +408,9 @@ private fun WallpaperListCard(
 
 /** The suggest of selecting wallpapers: its key in the memory of what was shown, never to be renamed. */
 private const val SELECTION_SUGGEST = "list_selection"
+
+/** Before the toolbar's own. */
+private const val SELECTION_PRIORITY = 2
 
 /** Why a catalog video's download gave up, for the user. */
 @StringRes

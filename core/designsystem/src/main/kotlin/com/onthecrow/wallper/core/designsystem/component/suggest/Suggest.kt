@@ -19,12 +19,15 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -48,6 +51,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -59,12 +63,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInWindow
@@ -84,7 +93,8 @@ import androidx.compose.ui.unit.toSize
 
 /**
  * A suggest: a bubble by an element saying how it is used, shown once ever while everything but the element
- * is dimmed. An element has one with [Modifier.suggest] or [Modifier.suggestWhen]; [SuggestHost] shows them, one
+ * is dimmed. A touch beside the element closes it and reaches nothing; the element itself is touched as ever,
+ * taps, holds and gestures all, and the first touch on it closes the suggest. An element has one with [Modifier.suggest] or [Modifier.suggestWhen]; [SuggestHost] shows them, one
  * at a time. It knows nothing of the element or its screen.
  */
 @Immutable
@@ -95,23 +105,22 @@ data class SuggestState(
     val text: String,
     /** Of those that could come together the highest goes first; of equals the one that came first. */
     val priority: Int = 0,
-    val touch: SuggestTouch = SuggestTouch.BLOCKED,
-)
-
-/** What a touch does while a suggest is on screen. A touch beside the element always closes it, and only that. */
-enum class SuggestTouch {
-    /** A touch on the element closes the suggest like one anywhere else: nothing under it is touched. */
-    BLOCKED,
-
-    /** The element takes its touches: it does what it does, and the suggest closes with the touch. */
-    ELEMENT,
-
     /**
-     * The element takes the touches that last, a hold and what follows it: the suggest stays until the element
-     * withdraws it ([Modifier.suggestWhen]), so that the gesture it tells of can be made on it. A tap only closes the suggest.
+     * An element not whole on screen is scrolled to, smoothly, when its turn comes, by what it scrolls in:
+     * the suggests of a long screen then all come one after another, not as the user happens on them. Without
+     * it only an element whole on screen offers its suggest.
      */
-    ELEMENT_HOLD,
-}
+    val bringsIntoView: Boolean = false,
+    /**
+     * The element is drawn over the dimming, with all it draws past its bounds (a glow, a shadow): for one
+     * with a background of its own, a card or a row. Off, it stays where it is under a hole in the dimming,
+     * of [shape]: for an icon on something else's background, which would be lost on the dimming, and for an
+     * element that can't be drawn twice, one with a video in it.
+     */
+    val lifts: Boolean = true,
+    /** The hole's shape, in the element's bounds, where it isn't lifted. */
+    val shape: Shape = RectangleShape,
+)
 
 /**
  * The element has the suggest [state]: offered while the element is whole on screen, withdrawn when it isn't,
@@ -136,18 +145,31 @@ private fun Modifier.offered(state: SuggestHostState, suggest: SuggestState): Mo
     val layer = rememberGraphicsLayer()
     val target = remember(state, suggest.key, layer) { SuggestTarget(suggest, layer) }
     SideEffect { target.suggest = suggest }
-    var isOnScreen by remember { mutableStateOf(false) }
-    DisposableEffect(state, target, isOnScreen) {
-        if (isOnScreen) state.offer(target)
-        onDispose { if (isOnScreen) state.withdraw(target) }
+    // Laid out with a size, wherever; and whole on screen, not scrolled half away nor cut by what it is in.
+    var isPlaced by remember { mutableStateOf(false) }
+    val isOffered = target.isOnScreen || (suggest.bringsIntoView && isPlaced)
+    DisposableEffect(state, target, isOffered) {
+        if (isOffered) state.offer(target)
+        onDispose { if (isOffered) state.withdraw(target) }
     }
     val current by state.queue.current.collectAsState()
-    val touch = suggest.touch
+    val bringer = remember { BringIntoViewRequester() }
+    val room = with(LocalDensity.current) { SuggestDefaults.BubbleRoom.toPx() }
+    // Its turn, and it isn't on screen: what it scrolls in brings it there, with room for the bubble. One that
+    // can't be brought gives its turn up.
+    LaunchedEffect(current == suggest.key) {
+        if (current != suggest.key || target.isOnScreen) return@LaunchedEffect
+        val size = target.bounds.size
+        launch { bringer.bringIntoView(Rect(0f, -room, size.width, size.height + room)) }
+        withTimeoutOrNull(SuggestDefaults.BRING_TIMEOUT_MS) { snapshotFlow { target.isOnScreen }.first { it } }
+            ?: state.queue.dismiss()
+    }
     return this
         // While its suggest is on screen the element is drawn by the host, over the dimming, with all it draws
         // past its bounds (a glow, a shadow): here it is only recorded, each time it draws.
+        .bringIntoViewRequester(bringer)
         .drawWithContent {
-            if (state.lifted === target) {
+            if (state.shown === target && suggest.lifts) {
                 layer.record { this@drawWithContent.drawContent() }
             } else {
                 drawContent()
@@ -157,33 +179,9 @@ private fun Modifier.offered(state: SuggestHostState, suggest: SuggestState): Mo
             val whole = Rect(coordinates.positionInWindow(), coordinates.size.toSize())
             val seen = coordinates.boundsInWindow()
             target.bounds = whole
-            // Whole: not scrolled half away, nor cut by what it is in.
-            isOnScreen = !whole.isEmpty && seen.width >= whole.width - 1f && seen.height >= whole.height - 1f
+            isPlaced = !whole.isEmpty
+            target.isOnScreen = isPlaced && seen.width >= whole.width - 1f && seen.height >= whole.height - 1f
         }
-        .then(
-            if (current == suggest.key && touch != SuggestTouch.BLOCKED) {
-                // Before the element itself: on the way down to it.
-                Modifier.pointerInput(state, suggest.key, touch) {
-                    awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        if (touch == SuggestTouch.ELEMENT) {
-                            state.queue.dismiss()
-                        } else {
-                            val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                                waitForUpOrCancellation(PointerEventPass.Initial)
-                            }
-                            // Lifted before it was a hold: the tap isn't the element's.
-                            if (up != null) {
-                                up.consume()
-                                state.queue.dismiss()
-                            }
-                        }
-                    }
-                }
-            } else {
-                Modifier
-            },
-        )
 }
 
 /**
@@ -195,7 +193,30 @@ fun SuggestHost(memory: SuggestMemory, modifier: Modifier = Modifier, content: @
     val state = remember(memory) { SuggestHostState(SuggestQueue(memory)) }
     LaunchedEffect(state) { state.queue.run() }
     CompositionLocalProvider(LocalSuggestHostState provides state) {
-        Box(modifier.onGloballyPositioned { state.origin = it.positionInWindow() }) {
+        Box(
+            modifier
+                .onGloballyPositioned { state.origin = it.positionInWindow() }
+                // Every touch, seen on its way down and left as it is. Whether a finger is on the screen: no
+                // suggest comes in the middle of a gesture. And a touch that lands on the element whose suggest
+                // shows closes it, while the element takes the touch as ever. Seen here, not by a modifier of
+                // the element: one that leaves the element's chain in the middle of a touch (the suggest
+                // withdrawn by what the touch did) takes the element's own gesture with it.
+                .pointerInput(state) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            state.queue.setHeld(event.changes.any { it.pressed })
+                            val target = state.shown?.takeIf { it.suggest.key == state.queue.current.value }
+                            if (target != null) {
+                                val bounds = target.bounds.translate(-state.origin)
+                                if (event.changes.any { it.changedToDown() && bounds.contains(it.position) }) {
+                                    state.queue.dismiss(byElement = true)
+                                }
+                            }
+                        }
+                    }
+                },
+        ) {
             content()
             SuggestOverlay(state)
         }
@@ -210,8 +231,11 @@ internal val LocalSuggestHostState = staticCompositionLocalOf<SuggestHostState?>
 internal class SuggestHostState(val queue: SuggestQueue) {
     internal val targets = mutableStateMapOf<String, SuggestTarget>()
 
-    /** The element the host draws over its dimming, in place of the element's own drawing; null for none. */
-    var lifted by mutableStateOf<SuggestTarget?>(null)
+    /**
+     * The element whose suggest the host shows, fading away too; null for none. One that
+     * [lifts][SuggestState.lifts] is drawn by the host meanwhile, in place of its own drawing.
+     */
+    var shown by mutableStateOf<SuggestTarget?>(null)
 
     /** The host's corner in the window: the elements say where they are in the window. */
     internal var origin by mutableStateOf(Offset.Zero)
@@ -234,19 +258,21 @@ internal class SuggestHostState(val queue: SuggestQueue) {
 internal class SuggestTarget(suggest: SuggestState, val layer: GraphicsLayer) {
     var suggest by mutableStateOf(suggest)
     var bounds by mutableStateOf(Rect.Zero)
+    var isOnScreen by mutableStateOf(false)
 }
 
 @Composable
 private fun SuggestOverlay(state: SuggestHostState) {
     val current by state.queue.current.collectAsState()
-    val target = current?.let { state.targets[it] }
+    // One being scrolled to waits until it is there.
+    val target = current?.let { state.targets[it] }?.takeIf { it.isOnScreen }
     // The one going away stays until it has faded.
     val progress = remember { Animatable(0f) }
     // The bubble's size apart from the fade: it comes with a bounce.
     val scale = remember { Animatable(SuggestDefaults.START_SCALE) }
     LaunchedEffect(target) {
         if (target != null) {
-            state.lifted = target
+            state.shown = target
             launch {
                 scale.snapTo(SuggestDefaults.START_SCALE)
                 scale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow))
@@ -255,26 +281,34 @@ private fun SuggestOverlay(state: SuggestHostState) {
         } else {
             launch { scale.animateTo(SuggestDefaults.START_SCALE, tween(SuggestDefaults.OUT_MS, easing = FastOutSlowInEasing)) }
             progress.animateTo(0f, tween(SuggestDefaults.OUT_MS, easing = FastOutSlowInEasing))
-            state.lifted = null
+            state.shown = null
         }
     }
     BackHandler(enabled = target != null) { state.queue.dismiss() }
-    val visible = state.lifted ?: return
+    val visible = state.shown ?: return
     val hole = { visible.bounds.translate(-state.origin) }
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier.fillMaxSize().drawBehind {
-                drawRect(Color.Black, alpha = SuggestDefaults.SCRIM_ALPHA * progress.value)
-                // The element over the dimming, where it is: as bright as ever, its glow too.
                 val rect = hole()
-                translate(rect.left, rect.top) { drawLayer(visible.layer) }
+                val dim = SuggestDefaults.SCRIM_ALPHA * progress.value
+                if (visible.suggest.lifts) {
+                    drawRect(Color.Black, alpha = dim)
+                    // The element over the dimming, where it is: as bright as ever, its glow too.
+                    translate(rect.left, rect.top) { drawLayer(visible.layer) }
+                } else {
+                    val path = Path().apply {
+                        addOutline(visible.suggest.shape.createOutline(rect.size, layoutDirection, this@drawBehind))
+                        translate(rect.topLeft)
+                    }
+                    clipPath(path, ClipOp.Difference) { drawRect(Color.Black, alpha = dim) }
+                }
             },
         )
         // Only while it is the one on screen: fading away it is in nobody's way.
         if (target != null) {
             TouchBlock(
                 hole = { hole().roundToIntRect() },
-                blocksHole = target.suggest.touch == SuggestTouch.BLOCKED,
                 onTouch = { state.queue.dismiss() },
             )
         }
@@ -290,17 +324,16 @@ private fun SuggestOverlay(state: SuggestHostState) {
 }
 
 /**
- * Takes every touch beside the hole, and in it too if [blocksHole]: nothing under it is touched, and a touch
- * that ends closes the suggest ([onTouch]). The hole itself has nothing over it otherwise, so the element in
- * it is touched as ever.
+ * Takes every touch beside the element ([hole]): nothing there is touched, and a touch that ends closes the
+ * suggest ([onTouch]). Over the element there is nothing, so it is touched as ever.
  */
 @Composable
-private fun TouchBlock(hole: () -> IntRect, blocksHole: Boolean, onTouch: () -> Unit) {
+private fun TouchBlock(hole: () -> IntRect, onTouch: () -> Unit) {
     val touched by rememberUpdatedState(onTouch)
     Layout(
         modifier = Modifier.fillMaxSize(),
         content = {
-            repeat(if (blocksHole) 1 else 4) {
+            repeat(4) {
                 Box(
                     Modifier.pointerInput(Unit) {
                         awaitEachGesture {
@@ -317,7 +350,7 @@ private fun TouchBlock(hole: () -> IntRect, blocksHole: Boolean, onTouch: () -> 
         },
     ) { measurables, constraints ->
         val size = IntSize(constraints.maxWidth, constraints.maxHeight)
-        val rects = if (blocksHole) listOf(IntRect(0, 0, size.width, size.height)) else SuggestPlacement.around(hole(), size)
+        val rects = SuggestPlacement.around(hole(), size)
         val placeables = measurables.mapIndexed { index, measurable ->
             measurable.measure(Constraints.fixed(rects[index].width, rects[index].height))
         }
@@ -382,10 +415,11 @@ private fun Bubble(suggest: SuggestState, hole: () -> IntRect, shown: () -> Floa
         },
     ) { measurables, constraints ->
         val margin = SuggestDefaults.Margin.roundToPx()
+        val sideMargin = SuggestDefaults.SideMargin.roundToPx()
         val area = IntRect(
-            left = safe.getLeft(density, layoutDirection) + margin,
+            left = safe.getLeft(density, layoutDirection) + sideMargin,
             top = safe.getTop(density) + margin,
-            right = constraints.maxWidth - safe.getRight(density, layoutDirection) - margin,
+            right = constraints.maxWidth - safe.getRight(density, layoutDirection) - sideMargin,
             bottom = constraints.maxHeight - safe.getBottom(density) - margin,
         )
         val maxWidth = minOf(SuggestDefaults.MaxWidth.roundToPx(), area.width).coerceAtLeast(0)
@@ -401,7 +435,7 @@ private fun Bubble(suggest: SuggestState, hole: () -> IntRect, shown: () -> Floa
         tipX = SuggestPlacement.tailTip(
             center = target.center.x - bubble.offset.x,
             width = placeable.width,
-            inset = (SuggestDefaults.Corner + SuggestDefaults.TailHalfBase).roundToPx(),
+            inset = SuggestDefaults.TailHalfBase.roundToPx(),
         ).toFloat()
         layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(bubble.offset) }
     }
@@ -440,7 +474,24 @@ private class BubbleShape(
     private val corner: Float,
 ) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val box = Path().apply { addRoundRect(RoundRect(0f, tail, size.width, size.height - tail, CornerRadius(corner))) }
+        // By the bubble's end the tail takes the corner's room: that corner is as round as is left of it.
+        val start = CornerRadius(minOf(corner, (tipX - halfBase).coerceAtLeast(0f)))
+        val end = CornerRadius(minOf(corner, (size.width - tipX - halfBase).coerceAtLeast(0f)))
+        val round = CornerRadius(corner)
+        val box = Path().apply {
+            addRoundRect(
+                RoundRect(
+                    left = 0f,
+                    top = tail,
+                    right = size.width,
+                    bottom = size.height - tail,
+                    topLeftCornerRadius = if (isAbove) round else start,
+                    topRightCornerRadius = if (isAbove) round else end,
+                    bottomRightCornerRadius = if (isAbove) end else round,
+                    bottomLeftCornerRadius = if (isAbove) start else round,
+                ),
+            )
+        }
         val edge = if (isAbove) size.height - tail else tail
         val tip = if (isAbove) size.height else 0f
         // A hair inside the box, so the two make one outline.
@@ -482,8 +533,20 @@ private object SuggestDefaults {
     val Nudge = 6.dp
     const val NUDGE_MS = 520
 
-    /** Between the bubble and the screen's edges and bars. */
+    /** Kept free over and under an element that is scrolled to, for its bubble. */
+    val BubbleRoom = 160.dp
+
+    /** An element that isn't on screen this long after it was scrolled to gives its turn up. */
+    const val BRING_TIMEOUT_MS = 2_000L
+
+    /** Between the bubble and the screen's top and bottom, and bars. */
     val Margin = 16.dp
+
+    /**
+     * Between the bubble and the screen's sides: with half the tail's base, no more than a bar's corner button
+     * has to its middle (28 dp), so the tail reaches it.
+     */
+    val SideMargin = 8.dp
 
     /** Between the tail's tip and the element at the far point of a nudge; more than a nudge. */
     val Gap = 10.dp

@@ -81,4 +81,7 @@
     <string name="settings_footer_github" translatable="false">GitHub</string>
     <string name="settings_footer_instagram" translatable="false">Instagram</string>
     <string name="settings_version">Version %1$s</string>
+    <string name="suggest_set_text">Wallper isn\'t your wallpaper yet. Set opens the system\'s screen that makes it one.</string>
+    <string name="suggest_storage_text">See how much room each wallpaper takes, and delete or optimise the heavy ones.</string>
+    <string name="suggest_feedback_text">Something works badly, or is missing? Write to the author right from here.</string>
 </resources>

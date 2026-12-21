@@ -72,6 +72,9 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import com.onthecrow.wallper.core.designsystem.component.suggest.SuggestState
+import com.onthecrow.wallper.core.designsystem.component.suggest.suggest
+import com.onthecrow.wallper.core.designsystem.component.suggest.suggestWhen
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -301,7 +304,18 @@ private fun TintButton(isOn: Boolean, onClick: () -> Unit) {
     )
     val enabled = stringResource(R.string.group_tint_enabled)
     val disabled = stringResource(R.string.group_tint_disabled)
-    IconButton(onClick = onClick, modifier = Modifier.semantics { stateDescription = if (isOn) enabled else disabled }) {
+    val suggest = SuggestState(
+        key = "series_tint",
+        title = stringResource(R.string.group_tint),
+        text = stringResource(R.string.suggest_series_tint_text),
+        priority = 1,
+        lifts = false,
+        shape = CircleShape,
+    )
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.suggest(suggest).semantics { stateDescription = if (isOn) enabled else disabled },
+    ) {
         Icon(
             painter = painterResource(if (isOn) R.drawable.ic_tint_filled else R.drawable.ic_tint),
             contentDescription = stringResource(R.string.group_tint),
@@ -322,10 +336,17 @@ private fun ShuffleButton(isOn: Boolean, onClick: () -> Unit) {
     )
     val on = stringResource(R.string.group_shuffle_on)
     val off = stringResource(R.string.group_shuffle_off)
+    val suggest = SuggestState(
+        key = "series_shuffle",
+        title = stringResource(R.string.group_shuffle),
+        text = stringResource(R.string.suggest_series_shuffle_text),
+        lifts = false,
+        shape = CircleShape,
+    )
     IconToggleButton(
         checked = isOn,
         onCheckedChange = { onClick() },
-        modifier = Modifier.semantics { stateDescription = if (isOn) on else off },
+        modifier = Modifier.suggest(suggest).semantics { stateDescription = if (isOn) on else off },
     ) {
         Icon(
             painter = painterResource(if (isOn) R.drawable.ic_shuffle_on else R.drawable.ic_shuffle),
@@ -514,6 +535,14 @@ private fun MemberList(
     val currentMemberIds by rememberUpdatedState(memberIds)
     val currentOnReorder by rememberUpdatedState(onReorder)
     val haptics = LocalHapticFeedback.current
+    // What a row takes, said once by the first one, before the panel's buttons: the touch that closes it is the
+    // row's own, a swipe or a hold.
+    val memberSuggest = SuggestState(
+        key = "series_members",
+        title = stringResource(R.string.suggest_series_members_title),
+        text = stringResource(R.string.suggest_series_members_text),
+        priority = 2,
+    )
     LazyColumn(
         state = listState,
         overscrollEffect = overscrollEffect,
@@ -547,7 +576,7 @@ private fun MemberList(
                         .zIndex(1f)
                         .graphicsLayer { translationY = drag.offsetOf(member.id) }
                 } else {
-                    Modifier.animateItem()
+                    Modifier.animateItem().suggestWhen(memberSuggest) { member.id == shown.firstOrNull()?.id && drag.draggedId == null }
                 },
             ) {
                 MemberRow(

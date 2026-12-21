@@ -45,4 +45,8 @@
     <string name="editor_export_almost_done">Almost done</string>
     <string name="editor_export_seconds_left">About %d s left</string>
     <string name="editor_export_minutes_left">About %d min left</string>
+    <string name="suggest_frame_title">Frame the wallpaper</string>
+    <string name="suggest_frame_text">Drag the picture to move it, pinch to zoom, and twist with two fingers to turn it. The frame shows what your screen will.</string>
+    <string name="suggest_tint_text">Darken the wallpaper with a colour, so that icons and text stand out on it.</string>
+    <string name="suggest_turn_text">Frame the wallpaper separately for when the screen is turned on its side.</string>
 </resources>

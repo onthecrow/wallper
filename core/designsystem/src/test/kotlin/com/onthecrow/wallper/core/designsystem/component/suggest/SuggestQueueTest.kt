@@ -22,7 +22,7 @@ class SuggestQueueTest {
         }
     }
     private val settle = 900.milliseconds
-    private val pause = 500.milliseconds
+    private val pause = 200.milliseconds
 
     private fun TestScope.queue(): SuggestQueue =
         SuggestQueue(memory, settle, pause).also { backgroundScope.launch { it.run() } }
@@ -42,7 +42,7 @@ class SuggestQueueTest {
     }
 
     @Test
-    fun `one at a time, the highest priority first, the next after a pause`() = runTest {
+    fun `one at a time, the highest priority first, the next as soon as the last has faded`() = runTest {
         val queue = queue()
         queue.offer("low", priority = 0)
         queue.offer("first", priority = 5)
@@ -57,14 +57,55 @@ class SuggestQueueTest {
         queue.dismiss()
         runCurrent()
         assertNull(queue.current.value)
-        advanceTimeBy(pause + settle - 1.milliseconds)
+        advanceTimeBy(pause - 1.milliseconds)
         assertNull(queue.current.value)
         advanceTimeBy(2.milliseconds)
         assertEquals("second", queue.current.value)
 
         queue.dismiss()
-        advanceTimeBy(pause + settle + 1.milliseconds)
+        advanceTimeBy(pause + 1.milliseconds)
         assertEquals("low", queue.current.value)
+    }
+
+    @Test
+    fun `after a touch on its element the screen settles before the next one`() = runTest {
+        val queue = queue()
+        queue.offer("first", priority = 1)
+        queue.offer("second", priority = 0)
+        advanceTimeBy(settle + 1.milliseconds)
+
+        // The element took the touch: it may be changing the screen.
+        queue.dismiss(byElement = true)
+        advanceTimeBy(pause + settle - 1.milliseconds)
+        assertNull(queue.current.value)
+        advanceTimeBy(2.milliseconds)
+        assertEquals("second", queue.current.value)
+    }
+
+    @Test
+    fun `nothing comes while a finger is on the screen, and after it the screen settles`() = runTest {
+        val queue = queue()
+        queue.setHeld(true)
+        queue.offer("a", priority = 0)
+        advanceTimeBy(settle * 5)
+        assertNull(queue.current.value)
+        assertEquals(emptySet(), shown)
+
+        queue.setHeld(false)
+        advanceTimeBy(settle - 1.milliseconds)
+        assertNull(queue.current.value)
+        advanceTimeBy(2.milliseconds)
+        assertEquals("a", queue.current.value)
+
+        // Nor one that would follow at once.
+        queue.offer("b", priority = 0)
+        queue.setHeld(true)
+        queue.dismiss()
+        advanceTimeBy(pause * 5)
+        assertNull(queue.current.value)
+        queue.setHeld(false)
+        advanceTimeBy(settle + 1.milliseconds)
+        assertEquals("b", queue.current.value)
     }
 
     @Test

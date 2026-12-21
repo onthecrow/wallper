@@ -25,6 +25,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.onthecrow.wallper.core.designsystem.component.suggest.SuggestState
+import com.onthecrow.wallper.core.designsystem.component.suggest.suggest
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,8 +73,17 @@ internal fun ListViewMenu(
     modifier: Modifier = Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    // What the button is for, said once: after the cards' own suggest.
+    val suggest = SuggestState(
+        key = "list_view",
+        title = stringResource(R.string.suggest_view_title),
+        text = stringResource(R.string.suggest_view_text),
+        priority = 1,
+        lifts = false,
+        shape = CircleShape,
+    )
     Box(modifier = modifier) {
-        IconButton(onClick = { expanded = true }) {
+        IconButton(onClick = { expanded = true }, modifier = Modifier.suggest(suggest)) {
             BadgedBox(
                 badge = {
                     if (view.collectionFilter != CollectionFilter.ALL) {

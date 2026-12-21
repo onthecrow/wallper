@@ -54,4 +54,8 @@
     <string name="transition_ripple">Ripple</string>
     <string name="transition_pixelate">Pixelate</string>
     <string name="series_kind">Series</string>
+    <string name="suggest_series_members_title">Arrange the series</string>
+    <string name="suggest_series_members_text">Swipe a wallpaper aside to take it out. Hold it and drag to change the order.</string>
+    <string name="suggest_series_tint_text">One tint for the whole series: every wallpaper in it is darkened with the same colour, so icons and text stand out.</string>
+    <string name="suggest_series_shuffle_text">Shows the wallpapers in a random order instead of the one above.</string>
 </resources>

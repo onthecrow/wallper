@@ -15,6 +15,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import com.onthecrow.wallper.core.designsystem.component.suggest.SuggestState
+import com.onthecrow.wallper.core.designsystem.component.suggest.suggest
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -63,7 +66,15 @@ fun SaveButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Bool
  */
 @Composable
 fun EditorListButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    IconButton(onClick = onClick, modifier = modifier) {
+    // On whichever page shows first, once.
+    val suggest = SuggestState(
+        key = "editor_list",
+        title = stringResource(R.string.editor_list),
+        text = stringResource(R.string.suggest_editor_list_text),
+        lifts = false,
+        shape = CircleShape,
+    )
+    IconButton(onClick = onClick, modifier = modifier.suggest(suggest)) {
         Icon(
             painter = painterResource(R.drawable.ic_list),
             contentDescription = stringResource(R.string.editor_list),

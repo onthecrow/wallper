@@ -35,6 +35,10 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import com.onthecrow.wallper.core.designsystem.component.suggest.SuggestState
+import com.onthecrow.wallper.core.designsystem.component.suggest.suggest
+import com.onthecrow.wallper.core.designsystem.component.suggest.suggestWhen
+import androidx.annotation.StringRes
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -252,6 +256,9 @@ private fun ListSection(settings: AppSettings, storageBytes: Long?, onEvent: (Se
         summary = storageBytes?.let { stringResource(R.string.settings_storage_summary, Formatter.formatShortFileSize(context, it)) }
             ?: stringResource(R.string.settings_storage_counting),
         onClick = { onEvent(SettingsEvent.OnStorageClick) },
+        modifier = Modifier.suggest(
+            settingsSuggest("settings_storage", R.string.settings_storage, R.string.suggest_storage_text, priority = 1),
+        ),
     )
 }
 
@@ -281,8 +288,24 @@ private fun HelpSection(onEvent: (SettingsEvent) -> Unit) {
         title = stringResource(R.string.settings_feedback),
         summary = stringResource(R.string.settings_feedback_summary),
         onClick = { onEvent(SettingsEvent.OnFeedbackClick) },
+        modifier = Modifier.suggest(
+            settingsSuggest("settings_feedback", R.string.settings_feedback, R.string.suggest_feedback_text, priority = 0),
+        ),
     )
 }
+
+/**
+ * A suggest of one of the settings' rows. They come one after another from the top ([priority]) as soon as the
+ * screen opens, each row scrolled to in its turn, not as the user happens on them.
+ */
+@Composable
+private fun settingsSuggest(key: String, @StringRes title: Int, @StringRes text: Int, priority: Int) = SuggestState(
+    key = key,
+    title = stringResource(title),
+    text = stringResource(text),
+    priority = priority,
+    bringsIntoView = true,
+)
 
 /** What is only tried out, in a debuggable build: nothing here is translated. */
 @Composable
@@ -361,7 +384,10 @@ private val ThemeMode.labelRes: Int
 @Composable
 private fun WallpaperItem(isSet: Boolean?, hasPicker: Boolean, onSetClick: () -> Unit) {
     val setElsewhere = isSet == false && !hasPicker
+    val suggest = settingsSuggest("settings_set", R.string.settings_wallpaper, R.string.suggest_set_text, priority = 2)
     ListItem(
+        // Only while there is something to press here.
+        modifier = Modifier.suggestWhen(suggest) { isSet == false && hasPicker },
         headlineContent = { Text(text = stringResource(R.string.settings_wallpaper)) },
         supportingContent = if (setElsewhere) {
             { Text(text = stringResource(R.string.settings_wallpaper_no_picker)) }

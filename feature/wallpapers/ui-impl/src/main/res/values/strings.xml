@@ -8,6 +8,9 @@
     <string name="add_series_description">Wallpapers or photos from your gallery, shown one after another</string>
     <string name="select_all">Select all</string>
     <string name="scroll_to_top">Back to the top</string>
+    <string name="suggest_view_title">Arrange the list</string>
+    <string name="suggest_view_text">Group your wallpapers, change their order, or leave out what isn\'t on your phone yet.</string>
+    <string name="suggest_select_all_text">Takes every wallpaper on your phone into the selection at once.</string>
     <string name="suggest_selection_title">Hold to select</string>
     <string name="suggest_selection_text">Hold a wallpaper to select it, then edit or delete it from the toolbar below. To select more, slide over them without lifting your finger.</string>
     <string name="clear_selection">Clear selection</string>

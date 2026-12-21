@@ -27,6 +27,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import com.onthecrow.wallper.core.designsystem.component.suggest.SuggestState
+import com.onthecrow.wallper.core.designsystem.component.suggest.suggest
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -144,7 +146,20 @@ internal fun ListToolbar(
                 ToolbarButton(R.drawable.ic_settings, stringResource(R.string.settings), onSettingsClick)
             }
             Changing(visible = isSelecting && actions?.onSelectAll != null) {
-                ToolbarButton(R.drawable.ic_select_all, stringResource(R.string.select_all), actions?.onSelectAll)
+                ToolbarButton(
+                    icon = R.drawable.ic_select_all,
+                    description = stringResource(R.string.select_all),
+                    onClick = actions?.onSelectAll,
+                    modifier = Modifier.suggest(
+                        SuggestState(
+                            key = "list_select_all",
+                            title = stringResource(R.string.select_all),
+                            text = stringResource(R.string.suggest_select_all_text),
+                            lifts = false,
+                            shape = CircleShape,
+                        ),
+                    ),
+                )
             }
             Changing(visible = isSelecting) {
                 ToolbarButton(R.drawable.ic_selection_clear, stringResource(R.string.clear_selection), actions?.onClear)
@@ -197,8 +212,8 @@ private val ScrollToTopSize = 40.dp
  * and looks as it did.
  */
 @Composable
-private fun ToolbarButton(icon: Int, description: String, onClick: (() -> Unit)?) {
-    IconButton(onClick = { onClick?.invoke() }) {
+private fun ToolbarButton(icon: Int, description: String, onClick: (() -> Unit)?, modifier: Modifier = Modifier) {
+    IconButton(onClick = { onClick?.invoke() }, modifier = modifier) {
         Icon(painter = painterResource(icon), contentDescription = description)
     }
 }
