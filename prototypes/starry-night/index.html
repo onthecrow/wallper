@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>«Звёздная ночь»: прототип</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <section class="stage" aria-label="Обои">
+    <div class="screen" id="screen">
+      <canvas id="view"></canvas>
+      <canvas id="arrows" class="arrows" aria-hidden="true"></canvas>
+      <div class="badge" id="badge" aria-live="polite">
+        <div class="badge-row"><span class="num" id="badgeNum">1</span><b id="badgeMotion"></b></div>
+        <div class="badge-sub" id="badgePaint"></div>
+        <div class="bar"><i id="badgeBar"></i></div>
+      </div>
+      <div class="error" id="error" hidden></div>
+    </div>
+    <div class="pages">
+      <button type="button" id="prev" aria-label="Предыдущий рабочий стол">‹</button>
+      <span id="dots" role="img"></span>
+      <button type="button" id="next" aria-label="Следующий рабочий стол">›</button>
+    </div>
+    <p class="hint" id="hint"></p>
+  </section>
+
+  <form class="panel" id="panel" onsubmit="return false">
+    <header>
+      <h1>«Звёздная ночь»</h1>
+      <p id="stats">Загружаю…</p>
+    </header>
+
+    <fieldset><legend>Движение мазков</legend>
+      <div class="seg" data-key="motion"></div>
+      <label class="check"><input type="checkbox" data-bool="auto"> Менять каждые 5 секунд</label>
+      <label class="check"><input type="checkbox" data-bool="arrows"> Показать направления потоков</label>
+    </fieldset>
+    <fieldset><legend>Из чего мазки</legend><div class="seg" data-key="paint"></div><p class="note" id="paintNote"></p></fieldset>
+    <fieldset><legend>Рельеф краски</legend><select data-key="relief" aria-label="Рельеф краски"></select></fieldset>
+    <fieldset><legend>Что движется</legend>
+      <div class="checks">
+        <label class="check"><input type="checkbox" data-bool="sky"> Небо и завитки</label>
+        <label class="check"><input type="checkbox" data-bool="stars"> Звёзды и луна</label>
+        <label class="check"><input type="checkbox" data-bool="trees"> Кипарис и деревья</label>
+        <label class="check"><input type="checkbox" data-bool="village"> Деревня и холмы</label>
+      </div>
+    </fieldset>
+    <fieldset><legend>Кадр</legend>
+      <canvas id="map" class="map" tabindex="0" aria-label="Вся картина: перетащите рамку, чтобы выбрать кадр"></canvas>
+      <div class="seg" data-key="view"></div>
+      <label class="range">Масштаб <input type="range" data-num="zoom" min="1" max="3" step="0.01"><output></output></label>
+    </fieldset>
+    <fieldset><legend>Сдвиг при пролистывании столов</legend><div class="seg" data-key="scroll"></div></fieldset>
+    <fieldset><legend>Реакция</legend><div class="seg" data-key="react"></div></fieldset>
+    <fieldset><legend>Скорость и нагрузка</legend>
+      <label class="range">Скорость <input type="range" data-num="speed" min="0.2" max="3" step="0.05"><output></output></label>
+      <label class="range">Мазков <input type="range" data-num="amount" min="0.2" max="1" step="0.05"><output></output></label>
+      <div class="seg" data-key="fps"></div>
+    </fieldset>
+    <div class="actions"><button type="button" id="copy">Скопировать настройки</button><button type="button" id="reset" class="plain">Сбросить</button></div>
+  </form>
+</main>
+<script type="module" src="main.js"></script>
+</body>
+</html>
