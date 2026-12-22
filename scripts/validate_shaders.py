@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Compiles every black hole shader the way ShaderLibrary assembles it, for every quality level.
+"""Compiles every shader of a built-in wallpaper the way ShaderLibrary assembles it.
 
 With glslangValidator (Khronos, `apt install glslang-tools` / `brew install glslang`) the shaders are
 checked as `#version 300 es`, exactly as devices compile them. Without it the NDK's glslc is used: it
 only targets SPIR-V, so it checks `#version 310 es` (a superset of 300 es) and can miss a 3.10-only feature.
 Either way this catches syntax, type and undeclared-name errors, not driver quirks.
 
-The quality defines (K_MAX, STAR_LAYERS) are read from QualityLevel in BlackHoleParams.kt. Both shader
-paths are checked: OPTIMIZED 1 (the default) and 0 (the original, kept to compare).
+The black hole's are compiled for every quality level: the defines (K_MAX, STAR_LAYERS) are read from
+QualityLevel in BlackHoleParams.kt. Both its shader paths are checked: OPTIMIZED 1 (the default) and 0 (the
+original, kept to compare). The Starry Night's have no defines.
 
-Usage: scripts/validate_blackhole_shaders.py   (exit code 1 on errors)
+Usage: scripts/validate_shaders.py blackhole|starrynight   (exit code 1 on errors)
 With no compiler found it skips with exit code 0, unless WALLPER_REQUIRE_SHADER_COMPILER is set (CI).
 """
 import glob
@@ -21,7 +22,8 @@ import sys
 import tempfile
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
-ASSETS = os.path.join(ROOT, 'feature', 'blackhole', 'logic-impl', 'src', 'main', 'assets', 'blackhole')
+# The wallpaper's feature and the folder of its shaders in the feature's assets.
+WALLPAPERS = {'blackhole': 'blackhole', 'starrynight': 'starry-night'}
 PARAMS = os.path.join(ROOT, 'feature', 'blackhole', 'logic-api', 'src', 'main', 'kotlin', 'com', 'onthecrow', 'wallper',
                       'blackhole', 'physics', 'BlackHoleParams.kt')
 STAGES = {'.vert': 'vert', '.frag': 'frag'}
@@ -57,15 +59,23 @@ def quality_defines():
     return sorted(combos)
 
 
-def resolve(name, seen):
+def define_sets(wallpaper):
+    """Every set of defines the wallpaper's shaders are compiled with."""
+    if wallpaper != 'blackhole':
+        return [{}]
+    return [{'K_MAX': k_max, 'STAR_LAYERS': star_layers, **LENS_DEFINES, 'HDR_TARGET': hdr, 'OPTIMIZED': optimized, 'MAG_POWER_8': 1}
+            for k_max, star_layers in quality_defines() for hdr, optimized in ((1, 1), (0, 1), (1, 0), (0, 0))]
+
+
+def resolve(assets, name, seen):
     if name in seen:
         return ''
     seen.add(name)
     lines = []
-    with open(os.path.join(ASSETS, name)) as source:
+    with open(os.path.join(assets, name)) as source:
         for line in source.read().split('\n'):
             include = re.match(r'\s*#include\s+"([^"]+)"\s*$', line)
-            lines.append(resolve(include.group(1), seen) if include else line)
+            lines.append(resolve(assets, include.group(1), seen) if include else line)
     return '\n'.join(lines)
 
 
@@ -77,6 +87,10 @@ def compile_command(validator, glslc, stage, path):
 
 
 def main():
+    if len(sys.argv) != 2 or sys.argv[1] not in WALLPAPERS:
+        sys.exit(f'Usage: {sys.argv[0]} {"|".join(WALLPAPERS)}')
+    wallpaper = sys.argv[1]
+    assets = os.path.join(ROOT, 'feature', wallpaper, 'logic-impl', 'src', 'main', 'assets', WALLPAPERS[wallpaper])
     validator = find_glslang_validator()
     glslc = None if validator else find_glslc()
     if not validator and not glslc:
@@ -90,24 +104,21 @@ def main():
         print('shaders: glslangValidator not found, checking with glslc as 310 es')
 
     failed = False
-    for path in sorted(glob.glob(os.path.join(ASSETS, '*'))):
+    for path in sorted(glob.glob(os.path.join(assets, '*'))):
         name = os.path.basename(path)
         stage = STAGES.get(os.path.splitext(name)[1])
         if stage is None:
             continue
-        for k_max, star_layers in quality_defines():
-            for hdr, optimized in ((1, 1), (0, 1), (1, 0), (0, 0)):
-                defines = {'K_MAX': k_max, 'STAR_LAYERS': star_layers, **LENS_DEFINES, 'HDR_TARGET': hdr,
-                           'OPTIMIZED': optimized, 'MAG_POWER_8': 1}
-                source = version + '\n' + ''.join(f'#define {k} {v}\n' for k, v in defines.items()) + resolve(name, set())
-                with tempfile.NamedTemporaryFile('w', suffix='.' + stage, delete=False) as out:
-                    out.write(source)
-                result = subprocess.run(compile_command(validator, glslc, stage, out.name), capture_output=True, text=True)
-                os.unlink(out.name)
-                output = (result.stdout + result.stderr).strip()
-                if result.returncode != 0 or 'ERROR' in output or 'error' in result.stderr:
-                    failed = True
-                    print(f'{name} (K_MAX={k_max}, STAR_LAYERS={star_layers}, HDR_TARGET={hdr}, OPTIMIZED={optimized}):\n{output}')
+        for defines in define_sets(wallpaper):
+            source = version + '\n' + ''.join(f'#define {k} {v}\n' for k, v in defines.items()) + resolve(assets, name, set())
+            with tempfile.NamedTemporaryFile('w', suffix='.' + stage, delete=False) as out:
+                out.write(source)
+            result = subprocess.run(compile_command(validator, glslc, stage, out.name), capture_output=True, text=True)
+            os.unlink(out.name)
+            output = (result.stdout + result.stderr).strip()
+            if result.returncode != 0 or 'ERROR' in output or 'error' in result.stderr:
+                failed = True
+                print(f'{name} ({", ".join(f"{k}={v}" for k, v in defines.items() if k not in LENS_DEFINES)}):\n{output}')
     print('shaders: FAILED' if failed else 'shaders: OK')
     sys.exit(1 if failed else 0)
 

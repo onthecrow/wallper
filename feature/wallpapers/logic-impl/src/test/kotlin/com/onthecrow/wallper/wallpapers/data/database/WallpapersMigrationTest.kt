@@ -109,7 +109,7 @@ class WallpapersMigrationTest {
         val rows = withDatabase { it.wallpaperDao().observeAll().first() }
 
         assertBuiltInsSeeded(rows)
-        assertEquals(1, rows.single().id)
+        assertEquals(1, rows.single { it.builtIn == BuiltInWallpaper.BLACK_HOLE.key }.id)
     }
 
     @Test
@@ -395,7 +395,7 @@ class WallpapersMigrationTest {
         val download = assertIs<Wallpaper.Media>(rows.single { it.originalPath == "originals/c" }.toDomain())
         assertEquals("1757428490", download.catalogId)
         // The user's first, the built-ins after them, the downloads last.
-        assertEquals(listOf(null, BuiltInWallpaper.BLACK_HOLE.key, null), rows.map { it.builtIn })
+        assertEquals(listOf(null) + BuiltInWallpaper.entries.map { it.key } + null, rows.map { it.builtIn })
         assertEquals("1757428490", rows.last().remoteId)
         assertBuiltInsSeeded(rows)
     }
@@ -470,7 +470,7 @@ class WallpapersMigrationTest {
         val rows = withDatabase { it.wallpaperDao().observeAll().first() }
 
         assertBuiltInsSeeded(rows)
-        assertEquals(blackHole.copy(isActive = true), rows.single())
+        assertEquals(blackHole.copy(isActive = true), rows.single { it.id == blackHole.id })
     }
 
     private fun assertBuiltInsSeeded(rows: List<WallpaperEntity>) {

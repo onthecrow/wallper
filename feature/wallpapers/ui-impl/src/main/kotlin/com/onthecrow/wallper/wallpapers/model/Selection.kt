@@ -45,7 +45,7 @@ internal sealed interface SelectionEdit {
  * the editor; several open the editor together, whatever they are.
  */
 internal fun selectionEdit(selected: List<WallpaperItem>): SelectionEdit? {
-    val editable = selected.filter { it.isEditableMedia || it.isGroup || it.builtIn != null }
+    val editable = selected.filter { it.isEditable }
     val single = editable.singleOrNull()
     val builtIn = single?.builtIn
     return when {
@@ -59,7 +59,3 @@ internal fun selectionEdit(selected: List<WallpaperItem>): SelectionEdit? {
         )
     }
 }
-
-/** The user's media that keeps its original: what the editor opens. */
-private val WallpaperItem.isEditableMedia: Boolean
-    get() = isDownloaded && builtIn == null && !isGroup && !isOptimised

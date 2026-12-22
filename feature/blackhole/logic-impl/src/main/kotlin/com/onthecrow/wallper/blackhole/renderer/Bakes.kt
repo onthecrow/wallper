@@ -5,6 +5,8 @@ import com.onthecrow.wallper.blackhole.physics.DiskParams
 import com.onthecrow.wallper.blackhole.physics.HazeParams
 import com.onthecrow.wallper.blackhole.physics.LensTableKey
 import com.onthecrow.wallper.blackhole.physics.LensTables
+import com.onthecrow.wallper.core.gl.Gl
+import com.onthecrow.wallper.core.gl.GlProgram
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.cos

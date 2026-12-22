@@ -1,4 +1,4 @@
-package com.onthecrow.wallper.blackhole.physics
+package com.onthecrow.wallper.core.engine
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

@@ -44,6 +44,9 @@ data class WallpaperItem(
 
     val isDownloading: Boolean get() = download is CatalogDownload.Waiting || download is CatalogDownload.Running
 
+    /** It has a pencil: everything but an optimised video, which keeps no original to edit. */
+    val isEditable: Boolean get() = isDownloaded && !isOptimised
+
     /** The list's key: a catalog video keeps its card when its download becomes a row. */
     val key: Any get() = catalogId?.let { "catalog:$it" } ?: id
 

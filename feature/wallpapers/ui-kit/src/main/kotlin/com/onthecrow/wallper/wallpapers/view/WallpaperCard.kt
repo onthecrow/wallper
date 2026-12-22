@@ -114,13 +114,9 @@ fun WallpaperCard(
     }
 }
 
-/**
- * The pencil of a wallpaper: its editor, or a built-in's settings. An optimised video keeps no original to edit:
- * it has none.
- */
+/** The pencil of a wallpaper: its editor, or a built-in's settings. */
 @Composable
 private fun EditButton(wallpaper: WallpaperItem, onClick: () -> Unit) {
-    if (wallpaper.isOptimised) return
     IconButton(onClick = onClick, colors = IconButtonDefaults.iconButtonColors(contentColor = ActionColor)) {
         Icon(
             painter = painterResource(DesignR.drawable.ic_edit),
@@ -129,10 +125,10 @@ private fun EditButton(wallpaper: WallpaperItem, onClick: () -> Unit) {
     }
 }
 
-/** The card's pencil alone, top right over its corner's shade: a series' member row. */
+/** The pencil top right over its corner's shade, for what can be edited: a series' member row. */
 @Composable
 fun BoxScope.CornerEditButton(wallpaper: WallpaperItem, onClick: () -> Unit) {
-    if (wallpaper.isOptimised) return
+    if (!wallpaper.isEditable) return
     Box(
         modifier = Modifier
             .align(Alignment.TopEnd)
@@ -284,6 +280,7 @@ private fun Color.vivid(): Color {
 private fun WallpaperItem.labelRes(): Int = when {
     isGroup -> R.string.series
     builtIn == BuiltInWallpaper.BLACK_HOLE -> R.string.animation_3d
+    builtIn == BuiltInWallpaper.STARRY_NIGHT -> R.string.animation_2d
     isOptimised -> R.string.optimised
     else -> R.string.original
 }

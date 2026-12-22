@@ -30,14 +30,14 @@ import com.onthecrow.wallper.blackhole.physics.effectiveRenderScale
 import com.onthecrow.wallper.blackhole.renderer.DebugView
 import com.onthecrow.wallper.blackhole.renderer.LensMode
 import com.onthecrow.wallper.blackhole.ui.R
-import com.onthecrow.wallper.blackhole.view.ChoiceRow
-import com.onthecrow.wallper.blackhole.view.ControlsSheet
 import com.onthecrow.wallper.blackhole.view.PreviewStats
-import com.onthecrow.wallper.blackhole.view.SHEET_HEIGHT_FRACTION
 import com.onthecrow.wallper.blackhole.view.SectionTitle
 import com.onthecrow.wallper.blackhole.view.SliderRow
 import com.onthecrow.wallper.blackhole.view.SwitchRow
 import com.onthecrow.wallper.blackhole.view.label
+import com.onthecrow.wallper.core.designsystem.component.ChoiceRow
+import com.onthecrow.wallper.core.designsystem.component.ControlsSheet
+import com.onthecrow.wallper.core.designsystem.component.SHEET_HEIGHT_FRACTION
 
 /** The live renderer under a stats overlay, with the tuning controls in a collapsible bottom panel. */
 @Composable

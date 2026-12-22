@@ -124,6 +124,8 @@ dependencies {
     implementation(projects.feature.media.uiImpl)
     implementation(projects.feature.blackhole.logicImpl)
     implementation(projects.feature.blackhole.uiImpl)
+    implementation(projects.feature.starrynight.logicImpl)
+    implementation(projects.feature.starrynight.uiImpl)
     implementation(projects.feature.settings.logicImpl)
     implementation(projects.feature.settings.uiImpl)
 

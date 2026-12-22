@@ -40,6 +40,7 @@ import com.onthecrow.wallper.core.diagnostics.Diagnostics
 import com.onthecrow.wallper.core.engine.EngineHost
 import com.onthecrow.wallper.core.engine.SlideStart
 import com.onthecrow.wallper.core.engine.ThermalStatusWatch
+import com.onthecrow.wallper.core.engine.VsyncPacing
 import com.onthecrow.wallper.core.engine.WallpaperEngine
 import com.onthecrow.wallper.core.gl.GlClient
 import com.onthecrow.wallper.core.gl.GlLink
@@ -443,13 +444,13 @@ internal class BlackHoleWallpaperEngine(
             }
             return // nothing more until something changes
         }
-        if (FramePacing.isDue(frameNanos, lastDrawnNanos, target, vsyncNanos())) {
+        if (VsyncPacing.isDue(frameNanos, lastDrawnNanos, target, vsyncNanos())) {
             draw(frameNanos)
             // When the motion stops, one more still frame shows where it came to rest.
             stillDrawn = false
         }
         // Gyro samples don't wake it early: a tilt shows from the next due frame on.
-        scheduleFrame(FramePacing.sleepMs(frameNanos, lastDrawnNanos, target, vsyncNanos()))
+        scheduleFrame(VsyncPacing.sleepMs(frameNanos, lastDrawnNanos, target, vsyncNanos()))
     }
 
     private fun draw(frameNanos: Long) {
@@ -491,7 +492,7 @@ internal class BlackHoleWallpaperEngine(
     }
 
     private fun updateFramesExpected() {
-        gl.setFramesExpected(FramePacing.expectsFrames(visible, pacedFps))
+        gl.setFramesExpected(VsyncPacing.expectsFrames(visible, pacedFps))
     }
 
     private fun vsyncNanos(): Long = (1e9 / (display?.refreshRate?.takeIf { it > 0f } ?: 60f)).toLong()

@@ -1,7 +1,7 @@
-package com.onthecrow.wallper.blackhole.physics
+package com.onthecrow.wallper.core.engine
 
 /**
- * The picture's fade from black: over [durationNanos] from the first frame that has the lens tables.
+ * A built-in wallpaper's fade from black: over [durationNanos] from the first frame that has its picture.
  *
  * A still frame (heat, power save) ends it for good: no frame follows it until something changes, so a
  * fade it began would stay black, which a new engine under severe heat showed for as long as it lasted.

@@ -1,0 +1,19 @@
+<resources>
+    <string name="starry_night_settings_title">The Starry Night</string>
+    <string name="starry_night_kind">2D animation</string>
+    <string name="starry_night_sheet">Position on the painting</string>
+    <string name="starry_night_drag_hint">Drag the painting to move it</string>
+    <string name="starry_night_stays">Stays in place</string>
+    <string name="starry_night_moves">Moves with pages</string>
+    <string name="starry_night_in_use">Your wallpaper works this way now.</string>
+    <string name="starry_night_moves_unused">Not in use now: turn on «Move with home screen pages» in the app\'s settings.</string>
+    <string name="starry_night_stays_unused">Not in use now: turn off «Move with home screen pages» in the app\'s settings.</string>
+    <string name="starry_night_first_page">First page</string>
+    <string name="starry_night_last_page">Last page</string>
+    <string name="starry_night_position">Position: %1$.1f%%</string>
+    <string name="starry_night_position_left">A little to the left</string>
+    <string name="starry_night_position_right">A little to the right</string>
+    <string name="starry_night_no_room">The whole width of the painting is on the screen: there is nowhere to move it.</string>
+    <string name="starry_night_reset">Reset to defaults</string>
+    <string name="starry_night_failed">This device can\'t show the painting.</string>
+</resources>

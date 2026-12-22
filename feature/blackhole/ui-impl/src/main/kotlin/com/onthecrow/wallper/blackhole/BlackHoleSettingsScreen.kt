@@ -45,15 +45,15 @@ import com.onthecrow.wallper.blackhole.physics.BlackHoleSettings
 import com.onthecrow.wallper.blackhole.physics.QualitySetting
 import com.onthecrow.wallper.blackhole.physics.effectiveRenderScale
 import com.onthecrow.wallper.blackhole.ui.R
-import com.onthecrow.wallper.blackhole.view.ChoiceRow
-import com.onthecrow.wallper.blackhole.view.ControlsSheet
 import com.onthecrow.wallper.blackhole.view.PreviewStats
-import com.onthecrow.wallper.blackhole.view.SHEET_HEIGHT_FRACTION
 import com.onthecrow.wallper.blackhole.view.SectionTitle
 import com.onthecrow.wallper.blackhole.view.SliderRow
 import com.onthecrow.wallper.blackhole.view.SwitchRow
+import com.onthecrow.wallper.core.designsystem.component.ChoiceRow
+import com.onthecrow.wallper.core.designsystem.component.ControlsSheet
 import com.onthecrow.wallper.core.designsystem.component.EditorListButton
 import com.onthecrow.wallper.core.designsystem.component.LeaveWithoutSavingDialog
+import com.onthecrow.wallper.core.designsystem.component.SHEET_HEIGHT_FRACTION
 import com.onthecrow.wallper.core.designsystem.component.SaveBar
 import com.onthecrow.wallper.editor.EditorHost
 import com.onthecrow.wallper.core.designsystem.R as DesignR

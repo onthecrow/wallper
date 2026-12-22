@@ -33,7 +33,7 @@ jobs:
       - name: Unit tests, lint, release build, shaders
         env:
           WALLPER_REQUIRE_SHADER_COMPILER: "true"
-        run: ./gradlew unitTest lintDebug assembleRelease validateBlackHoleShaders --stacktrace
+        run: ./gradlew unitTest lintDebug assembleRelease validateBlackHoleShaders validateStarryNightShaders --stacktrace
 
       # R8 may cast to a class of the app that Androids older than its interface can't load, in a class
       # it shares between unrelated lambdas: 3.1 crashed Android 8 and 9 that way.

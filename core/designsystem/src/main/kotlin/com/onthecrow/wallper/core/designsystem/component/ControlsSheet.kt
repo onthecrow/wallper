@@ -1,4 +1,4 @@
-package com.onthecrow.wallper.blackhole.view
+package com.onthecrow.wallper.core.designsystem.component
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
@@ -21,14 +21,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.onthecrow.wallper.blackhole.ui.R
+import com.onthecrow.wallper.core.designsystem.R
 
 /**
- * A translucent bottom sheet over a full-screen preview; the header shows or hides the scrolling [content].
- * What is in [footer] stays under it either way.
+ * A translucent bottom sheet over a full-screen preview, for a built-in wallpaper's settings; the header shows or
+ * hides the scrolling [content]. What is in [footer] stays under it either way.
  */
 @Composable
-internal fun ControlsSheet(
+fun ControlsSheet(
     title: String,
     isExpanded: Boolean,
     onToggle: () -> Unit,
@@ -58,7 +58,7 @@ internal fun ControlsSheet(
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = stringResource(if (isExpanded) R.string.black_hole_debug_hide else R.string.black_hole_debug_show),
+                    text = stringResource(if (isExpanded) R.string.hide else R.string.show),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -78,5 +78,5 @@ internal fun ControlsSheet(
 }
 
 /** How much of the screen the open sheet may take. */
-internal const val SHEET_HEIGHT_FRACTION = 0.45f
+const val SHEET_HEIGHT_FRACTION = 0.45f
 private const val SHEET_ALPHA = 0.92f

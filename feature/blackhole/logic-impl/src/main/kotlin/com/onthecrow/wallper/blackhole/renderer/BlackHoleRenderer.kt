@@ -3,7 +3,6 @@ package com.onthecrow.wallper.blackhole.renderer
 import android.content.res.AssetManager
 import android.opengl.GLES30
 import com.onthecrow.wallper.blackhole.physics.BlackHoleParams
-import com.onthecrow.wallper.blackhole.physics.FadeIn
 import com.onthecrow.wallper.blackhole.physics.FrameState
 import com.onthecrow.wallper.blackhole.physics.LensMath
 import com.onthecrow.wallper.blackhole.physics.LensTables
@@ -12,6 +11,11 @@ import com.onthecrow.wallper.blackhole.physics.StarLayer
 import com.onthecrow.wallper.blackhole.physics.StarMath
 import com.onthecrow.wallper.blackhole.physics.Tonemapper
 import com.onthecrow.wallper.blackhole.physics.effectiveRenderScale
+import com.onthecrow.wallper.core.engine.FadeIn
+import com.onthecrow.wallper.core.gl.Gl
+import com.onthecrow.wallper.core.gl.GlProgram
+import com.onthecrow.wallper.core.gl.ShaderException
+import com.onthecrow.wallper.core.gl.ShaderLibrary
 import java.util.Random
 import kotlin.math.PI
 import kotlin.math.cos
@@ -47,7 +51,7 @@ internal class BlackHoleRenderer(assets: AssetManager) : BlackHoleFrameRenderer 
      */
     var onTablesLost: (() -> Unit)? = null
 
-    private val shaders = ShaderLibrary(assets)
+    private val shaders = ShaderLibrary(assets, "blackhole")
 
     private var params = BlackHoleParams()
     private var quality = QualityLevel.MEDIUM
