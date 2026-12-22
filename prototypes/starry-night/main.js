@@ -160,15 +160,15 @@ const [metaText, field, mask, paths, strokes, drift, sky, ground] = await Promis
 meta = JSON.parse(metaText); flowField = { dir: new Uint8Array(field), mask: new Uint8Array(mask) }; $('screen').style.setProperty('--whole', meta.aspect);
 const scan = program(full, scanF, 'scan'), base = program(full, baseF, 'base'), stroke = program(strokeV, strokeF, 'stroke'), lit = program(full, lightF, 'light'), cells = program(`#define CELLS\n${strokeV}`, cellsF, 'cells');
 
-const UNIT = { uField: 0, uMask: 1, uStarMap: 2, uStir: 3, uSky: 4, uGround: 5, uPaths: 6, uBristles: 7, uPicture: 8, uHeight: 9, uCells: 10, uDrift: 11, uFrom: 12 };
+const UNIT = { uField: 0, uMask: 1, uStarMap: 2, uStir: 3, uSky: 4, uGround: 5, uPaths: 6, uBristles: 7, uPicture: 8, uHeight: 9, uCells: 10, uDrift: 11, uFrom: 12, uSide: 13 };
 const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
 texture(0, { inner: gl.RGBA8, w: meta.field[0], h: meta.field[1], format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: new Uint8Array(field) });
 texture(1, { inner: gl.RGBA8, w: meta.mask[0], h: meta.mask[1], format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: new Uint8Array(mask), min: gl.LINEAR_MIPMAP_LINEAR, mips: true });
-{ // The stars: how much of a halo it is, which star, how much it glows.
+{ // The stars: how much of a halo it is, which star, how much it glows; and the halo again for the scan, whose own flow goes round the moon as well: nearer to it.
   const w = 512, h = 411, d = new Uint8Array(w * h * 4), step = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const x = (i + 0.5) / w * meta.aspect, y = (j + 0.5) / h, k = (j * w + i) * 4; let best = 9;
-    meta.stars.forEach((s, n) => { const r = Math.hypot(x - s.x, y - s.y) / s.r; if (r < best) { best = r; d[k] = 255 * step(1.1, 0.9, r); d[k + 1] = 255 * n / meta.stars.length; d[k + 2] = 255 * step(1.25, 0.1, r); } });
+    meta.stars.forEach((s, n) => { const r = Math.hypot(x - s.x, y - s.y) / s.r; if (r < best) { best = r; d[k] = 255 * step(1.1, 0.9, r); d[k + 3] = s.still ? 255 * step(0.86, 0.72, r) : d[k]; d[k + 1] = 255 * n / meta.stars.length; d[k + 2] = 255 * step(1.25, 0.1, r); } });
   }
   texture(2, { inner: gl.RGBA8, w, h, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: d });
 }
@@ -176,6 +176,7 @@ texture(1, { inner: gl.RGBA8, w: meta.mask[0], h: meta.mask[1], format: gl.RGBA,
   const w = meta.field[0] >> 1, h = meta.field[1] >> 1, n = w * h, d = new Int16Array(drift), way = new Float32Array(n * 4), from = new Float32Array(n * 4);
   for (let i = 0; i < n; i++) { const v = (c) => d[i * 8 + c] / 32767; way.set([v(0) * 2, v(1) * 2, v(2), v(3) * 2], i * 4); from.set([v(4) / 2, v(5) / 2, v(6) / 2, v(7) / 2], i * 4); }
   flowField.drift = [w, h, way]; texture(11, { inner: gl.RGBA16F, w, h, format: gl.RGBA, type: gl.FLOAT, data: way }); texture(12, { inner: gl.RGBA16F, w, h, format: gl.RGBA, type: gl.FLOAT, data: from });
+  texture(13, { inner: gl.R16F, w, h, format: gl.RED, type: gl.FLOAT, data: Float32Array.from(d.subarray(n * 8), (v) => v / 32767) });
 }
 texture(3, { inner: gl.RG16F, w: STIR[0], h: STIR[1], format: gl.RG, type: gl.FLOAT, data: stirred });
 for (const [unit, image] of [[4, sky], [5, ground]]) { texture(unit, { inner: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, image, min: gl.LINEAR_MIPMAP_LINEAR, wrap: gl.MIRRORED_REPEAT, mips: true }); if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4); image.close(); }

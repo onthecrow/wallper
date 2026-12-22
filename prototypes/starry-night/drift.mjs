@@ -1,39 +1,55 @@
 // Which way the sky's paint is carried when the scan itself is moved («Сдвиг скана»). The strokes have a sharper flow of their own (`prepare.mjs`):
 // each of them goes along the painted ones and ends at a corner. The scan is moved as a whole, so what it needs is an even flow: one that bends
-// and squeezes the paint as little as it can, comes together nowhere and is nowhere still. Which way it goes is the author's drawings (22.12.2026).
-// Paint also goes under what stands before the sky, the stars, the cypress, the hills, and comes out from under it.
+// and squeezes the paint as little as it can and is nowhere still, along the painted strokes. Which way it goes is the author's drawings (22.12.2026):
+// the great wave and both swirls are one stream, down into the big swirl, back up along its left side, over the top to the left, down, and under it
+// all to the right into the small swirl. Paint also goes under what stands before the sky, the stars, the cypress, the hills, and comes out from under it.
 
-// Ways to go, in the drawing's pixels (`streams.mjs`); a stream is told what is written here and nothing else.
+// Ways to go, in heights of the picture; a stream is told what is written here and nothing else.
 export const WAYS = {
   upper: [ // the dark sky, to the left; round the moon clockwise
-    [[1470, 290], [1435, 245], [1340, 240], [1290, 262], [1214, 262], [1060, 245], [960, 215], [820, 190], [700, 175], [600, 150], [440, 147], [345, 145], [200, 140], [60, 110], [-60, 80]],
-    [[1435, 245], [1395, 215], [1378, 160], [1350, 100], [1290, 45], [1200, 28], [1110, 32], [1000, 50], [895, 72], [760, 68], [590, 68], [510, 68], [386, 78], [326, 78], [200, 60], [-60, 30]],
-    [[960, 215], [800, 200], [640, 225], [545, 265], [440, 320], [350, 330], [260, 312], [190, 280], [90, 200], [-60, 130]],
-    [[2010, 380], [1940, 440], [1855, 485], [1780, 520], [1670, 520], [1600, 480], [1520, 400], [1470, 290], [1475, 190], [1505, 105], [1590, 50], [1704, 36], [1786, 44], [1855, 95], [1920, 150], [2000, 240]],
-    [[1540, 30], [1640, 5], [1760, 5], [1870, 40]],
-    [[1780, 520], [1675, 530], [1530, 532], [1430, 515], [1325, 488], [1270, 450], [1245, 400]], [[1890, 520], [1770, 565], [1700, 595], [1590, 600], [1520, 632]]],
-  band: [[[-60, 350], [18, 400], [100, 465], [200, 505], [280, 512], [350, 505], [440, 468], [600, 390], [760, 310], [880, 300], [980, 345], [1050, 430], [1085, 520], [1070, 585], [1010, 595], [975, 560]]],
-  light: [[[1990, 655], [1890, 660], [1750, 690], [1650, 760], [1550, 840], [1400, 885], [1180, 905], [900, 940], [630, 1008], [440, 1030], [290, 1028], [180, 1020], [60, 990], [-60, 960]]],
-  lower: [
-    [[-60, 720], [18, 745], [110, 785], [230, 805], [308, 806], [430, 806], [540, 806], [660, 800], [800, 812], [940, 832], [1060, 828], [1130, 780], [1190, 700], [1250, 685], [1295, 700], [1310, 740]],
-    [[-60, 640], [110, 690], [240, 710], [400, 700], [480, 680], [560, 600], [620, 540], [690, 470], [780, 402], [880, 408], [950, 450], [968, 530]],
-    [[430, 745], [510, 738], [590, 690], [650, 610], [700, 520]], [[430, 860], [540, 865], [660, 900], [800, 880]]],
-  lobe: [ // out of the small swirl, to the left and up; over the top it goes on with the stream there
-    [[1262, 770], [1280, 805], [1340, 820], [1390, 810], [1425, 750], [1420, 660], [1370, 615], [1280, 605], [1210, 620], [1100, 680], [1000, 708], [930, 700], [860, 650], [825, 580], [815, 510], [835, 465], [880, 450]],
-    [[1000, 650], [930, 610], [880, 550], [862, 500], [880, 462]], [[900, 780], [820, 720], [765, 640], [745, 570], [765, 500], [815, 455]]],
+    [[0.975, 0.182], [0.951, 0.151], [0.886, 0.148], [0.852, 0.163], [0.8, 0.163], [0.695, 0.151], [0.627, 0.131], [0.532, 0.114], [0.45, 0.103], [0.382, 0.086], [0.273, 0.084], [0.208, 0.083], [0.109, 0.079], [0.014, 0.059], [-0.068, 0.039]],
+    [[0.951, 0.17], [0.93, 0.157], [0.9, 0.14], [0.87, 0.12], [0.845, 0.109], [0.815, 0.1], [0.77, 0.085], [0.72, 0.06], [0.654, 0.026], [0.583, 0.033], [0.491, 0.03], [0.375, 0.03], [0.321, 0.03], [0.236, 0.037], [0.195, 0.037], [0.109, 0.025], [-0.068, 0.004]],
+    [[0.86, -0.004], [0.83, 0.007], [0.79, 0.01], [0.76, 0.007], [0.72, 0.01], [0.654, 0.018]],
+    [[0.627, 0.131], [0.518, 0.12], [0.409, 0.137], [0.345, 0.165], [0.273, 0.202], [0.212, 0.209], [0.15, 0.197], [0.103, 0.175], [0.035, 0.12], [-0.068, 0.073]],
+    [[1.343, 0.243], [1.295, 0.284], [1.237, 0.315], [1.186, 0.338], [1.111, 0.338], [1.063, 0.311], [1.009, 0.257], [0.975, 0.182], [0.978, 0.114], [0.999, 0.056], [1.056, 0.018], [1.134, 0.009], [1.19, 0.014], [1.237, 0.049], [1.281, 0.086], [1.336, 0.148]],
+    [[1.022, 0.005], [1.091, -0.013], [1.172, -0.013], [1.247, 0.011]],
+    [[1.186, 0.338], [1.114, 0.345], [1.016, 0.347], [0.947, 0.335], [0.876, 0.317], [0.838, 0.291], [0.821, 0.257]], [[1.261, 0.338], [1.179, 0.369], [1.131, 0.39], [1.056, 0.393], [1.009, 0.415]]],
+  aside: [ // between the last star and the moon, up and to the right as the strokes lie
+    [[0.826, 0.1], [0.84, 0.08], [0.862, 0.056], [0.888, 0.032], [0.908, 0.01], [0.92, -0.01]], [[0.898, 0.13], [0.902, 0.105], [0.918, 0.065], [0.94, 0.028], [0.96, 0], [0.97, -0.01]],
+    [[0.935, 0.155], [0.94, 0.115], [0.955, 0.075], [0.98, 0.035], [1.01, 0.003], [1.02, -0.01]], [[0.815, 0.037], [0.845, 0.022], [0.88, 0.004], [0.9, -0.01]]],
+  band: [ // the great wave; at the big swirl's bottom it turns back to the left
+    [[-0.068, 0.223], [-0.015, 0.257], [0.041, 0.301], [0.109, 0.328], [0.164, 0.333], [0.212, 0.328], [0.273, 0.303], [0.382, 0.25], [0.436, 0.205], [0.51, 0.187], [0.586, 0.183], [0.65, 0.193], [0.695, 0.22], [0.715, 0.27], [0.71, 0.335], [0.69, 0.368], [0.655, 0.383], [0.628, 0.374], [0.61, 0.355]],
+    [[0.7, 0.18], [0.752, 0.215], [0.785, 0.265], [0.795, 0.32], [0.783, 0.362], [0.74, 0.392], [0.69, 0.405], [0.645, 0.4], [0.618, 0.378], [0.604, 0.352]]],
+  rise: [ // back up along the big swirl's left side
+    [[0.785, 0.385], [0.75, 0.403], [0.7, 0.42], [0.65, 0.422], [0.615, 0.405], [0.592, 0.378], [0.575, 0.345], [0.565, 0.322], [0.553, 0.312], [0.54, 0.317]], [[0.655, 0.41], [0.618, 0.382], [0.6, 0.345], [0.582, 0.315], [0.565, 0.3], [0.547, 0.297], [0.525, 0.302]]],
+  lobe: [ // over the top to the left, down and round into the small swirl
+    [[0.56, 0.297], [0.54, 0.297], [0.522, 0.308], [0.512, 0.335], [0.514, 0.365], [0.527, 0.407], [0.555, 0.445], [0.6, 0.463], [0.65, 0.463], [0.689, 0.45], [0.753, 0.42], [0.823, 0.394], [0.88, 0.394], [0.922, 0.433], [0.932, 0.477], [0.906, 0.522], [0.874, 0.535], [0.842, 0.525], [0.819, 0.49], [0.822, 0.47], [0.838, 0.464]],
+    [[0.55, 0.29], [0.51, 0.3], [0.48, 0.33], [0.466, 0.37], [0.472, 0.42], [0.5, 0.47], [0.545, 0.508], [0.61, 0.525], [0.67, 0.513], [0.725, 0.478], [0.77, 0.443], [0.82, 0.417], [0.865, 0.413], [0.9, 0.442], [0.908, 0.48], [0.89, 0.512], [0.862, 0.522]],
+    [[0.553, 0.312], [0.543, 0.322], [0.538, 0.345], [0.545, 0.38], [0.565, 0.415], [0.6, 0.443], [0.65, 0.45], [0.7, 0.44], [0.75, 0.412], [0.8, 0.385], [0.85, 0.37], [0.91, 0.382], [0.955, 0.425], [0.967, 0.475], [0.945, 0.522], [0.9, 0.55], [0.855, 0.547], [0.815, 0.52], [0.803, 0.49]]],
+  lower: [ // under it: over the left half as an arch and down inside the big swirl; below, into the small one
+    [[-0.068, 0.475], [-0.015, 0.492], [0.048, 0.519], [0.13, 0.533], [0.183, 0.533], [0.266, 0.533], [0.341, 0.533], [0.423, 0.529], [0.518, 0.537], [0.614, 0.551], [0.695, 0.548], [0.743, 0.516], [0.784, 0.461], [0.825, 0.445], [0.862, 0.452], [0.882, 0.48], [0.872, 0.506], [0.852, 0.508], [0.84, 0.49], [0.842, 0.472]],
+    [[-0.068, 0.42], [0.048, 0.454], [0.137, 0.468], [0.246, 0.461], [0.3, 0.447], [0.355, 0.393], [0.396, 0.352], [0.443, 0.304], [0.505, 0.262], [0.56, 0.258], [0.605, 0.28], [0.632, 0.312], [0.635, 0.338], [0.624, 0.352], [0.606, 0.346]],
+    [[0.266, 0.492], [0.321, 0.487], [0.375, 0.454], [0.416, 0.4], [0.45, 0.338]], [[0.266, 0.57], [0.341, 0.573], [0.423, 0.597], [0.518, 0.584]]],
+  light: [[[1.317, 0.43], [1.247, 0.434], [1.152, 0.454], [1.084, 0.502], [1.016, 0.557], [0.914, 0.587], [0.764, 0.601], [0.573, 0.625], [0.389, 0.671], [0.26, 0.686], [0.158, 0.685], [0.082, 0.679], [0.014, 0.659], [-0.068, 0.638]]],
 };
-// Where the painted strokes fall from one point, under the stream that goes over them. Carried up there they would run together, so they go on under
-// that stream instead, side by side, and the point itself isn't seen: there is the paint of a little lower, where they are side by side already.
-export const PEAKS = [{ x: 0.555, y: 0.284, stream: 'lobe', over: 'lower', near: 0.07, lower: [0.006, 0.042], wide: 0.062 }]; // in heights of the picture
-const STREAMS = ['upper', 'light', 'lower', 'band', 'lobe']; // as `streams.mjs` numbers them
+// Where a stream (`streams.mjs`) has a part that goes a way of its own: the part's name, and round it a line; only what is of that stream inside it.
+export const PARTS = [
+  { name: 'rise', of: 'lobe', area: [[0.8, 0.373], [0.765, 0.398], [0.73, 0.42], [0.69, 0.436], [0.65, 0.437], [0.615, 0.428], [0.585, 0.407], [0.565, 0.38], [0.556, 0.355], [0.552, 0.332], [0.552, 0.28], [0.66, 0.28], [0.8, 0.34]], edge: 9 }, // the first so many of its points: a border like the others
+  { name: 'aside', of: 'upper', area: [[0.89, -0.01], [0.87, 0.001], [0.848, 0.011], [0.828, 0.021], [0.805, 0.031], [0.822, 0.1], [0.834, 0.1035], [0.849, 0.106], [0.868, 0.11], [0.885, 0.119], [0.901, 0.131], [0.916, 0.143], [0.93, 0.153], [0.955, 0.16], [0.975, 0.13], [0.99, 0.08], [1.03, 0.03], [1.06, -0.01]], edge: 0 },
+];
+// Where a stream comes out from under another, not along the border but across it.
+export const SOURCES = [{ part: 'aside', line: [[0.822, 0.1], [0.834, 0.1035], [0.849, 0.106], [0.868, 0.11], [0.885, 0.119], [0.901, 0.131], [0.916, 0.143], [0.93, 0.153]] }, { part: 'aside', line: [[0.89, -0.01], [0.87, 0.001], [0.848, 0.011], [0.828, 0.021], [0.805, 0.031]] }];
+const STREAMS = ['upper', 'light', 'lower', 'band', 'lobe', 'rise', 'aside']; // the first five as `streams.mjs` numbers them
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
-export function drift({ FW, FH, ASPECT, label, curves, uv, stars, jxx, jxy, jyy, blur, hidden, log = () => {} }) {
+export function drift({ FW, FH, ASPECT, label, curves, stars, jxx, jxy, jyy, blur, hidden, log = () => {} }) {
   const W = FW >> 1, H = FH >> 1, N = W * H, at = (x, y) => clamp(Math.round(y * 2 + 0.5), 0, FH - 1) * FW + clamp(Math.round(x * 2 + 0.5), 0, FW - 1), X = (x) => (x + 0.5) / W * ASPECT, Y = (y) => (y + 0.5) / H;
-  const peakAt = (x, y) => PEAKS.find((c) => Math.hypot(x - c.x, y - c.y) < c.near);
-  const outside = stars.filter((s) => !s.inMoon), moon = stars.find((s) => s.still), own = new Uint8Array(N); for (let i = 0; i < N; i++) own[i] = label[at(i % W, i / W | 0)];
+  const inside = (l, x, y) => { let c = false; for (let i = 0, k = l.length - 1; i < l.length; k = i++) { const [a, b] = l[i], [d, e] = l[k]; if (b > y !== e > y && x < (d - a) * (y - b) / (e - b) + a) c = !c; } return c; };
+  // How far a place is from a line, over 0 on its left going along it, and the line's nearest point; nothing where that is an end of it.
+  const beside = (l, x, y) => { let best = null; for (let i = 0; i + 1 < l.length; i++) { const [a, b] = l[i], dx = l[i + 1][0] - a, dy = l[i + 1][1] - b, n = dx * dx + dy * dy, t = ((x - a) * dx + (y - b) * dy) / n, k = clamp(t), u = a + dx * k, v = b + dy * k, far = Math.hypot(x - u, y - v); if (!best || far < best.far) best = { far, at: [u, v], side: Math.sign(dx * (y - b) - dy * (x - a)) || 1, end: i === 0 && t < 0 || i === l.length - 2 && t > 1 }; } return best.end ? null : best; };
+  const outside = stars.filter((s) => !s.inMoon), moon = stars.find((s) => s.still), own = new Uint8Array(N); for (let i = 0; i < N; i++) { own[i] = label[at(i % W, i / W | 0)]; for (const p of PARTS) if (own[i] === STREAMS.indexOf(p.of) && inside(p.area, X(i % W), Y(i / W | 0))) own[i] = STREAMS.indexOf(p.name); }
   // The way each stream is told to go, here and there.
-  const gx = new Float32Array(N), gy = new Float32Array(N), ways = STREAMS.map((n) => { const l = []; for (const w of WAYS[n]) { const p = uv('drawing', w).map(([u, v]) => [u * ASPECT, v]); for (let i = 0; i + 1 < p.length; i++) { const [a, b] = p[i], [c, d] = p[i + 1], far = Math.hypot(c - a, d - b) + 1e-9, n2 = Math.ceil(far / 0.01); for (let k = 0; k < n2; k++) { const t = (k + 0.5) / n2, m = 1 / n2 / 0.01; l.push(a + (c - a) * t, b + (d - b) * t, (c - a) * m, (d - b) * m); } } } return l; });
+  const gx = new Float32Array(N), gy = new Float32Array(N), ways = STREAMS.map((n) => { const l = []; for (const w of WAYS[n]) { const p = w; for (let i = 0; i + 1 < p.length; i++) { const [a, b] = p[i], [c, d] = p[i + 1], far = Math.hypot(c - a, d - b) + 1e-9, n2 = Math.ceil(far / 0.01); for (let k = 0; k < n2; k++) { const t = (k + 0.5) / n2, m = 1 / n2 / 0.01; l.push(a + (c - a) * t, b + (d - b) * t, (c - a) * m, (d - b) * m); } } } return l; });
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = y * W + x, l = ways[own[i]], px = X(x), py = Y(y); let a = 0, b = 0; for (let k = 0; k < l.length; k += 4) { const q = (l[k] - px) ** 2 + (l[k + 1] - py) ** 2 + 0.0003, w = 1 / (q * Math.sqrt(q)); a += l[k + 2] * w; b += l[k + 3] * w; }
     const m = Math.hypot(a, b) + 1e-9; gx[i] = a / m; gy[i] = b / m;
@@ -46,9 +62,9 @@ export function drift({ FW, FH, ASPECT, label, curves, uv, stars, jxx, jxy, jyy,
     bx[i] = gx[i] * 0.006 + tx * k * 0.012; by[i] = gy[i] * 0.006 + ty * k * 0.012; weight[i] = 0.006 + 0.012 * k;
   }
   // Where two streams go by each other nothing is carried over: the border's own way is all that counts there.
-  const right = new Uint8Array(N), below = new Uint8Array(N), edges = Object.values(curves).flatMap((c) => c.slice(1).map((p, i) => [(p[0] + c[i][0]) / 2, (p[1] + c[i][1]) / 2, p[0] - c[i][0], p[1] - c[i][1]])), rim = new Uint8Array(N);
-  const parts = (i, j) => own[i] !== own[j] && gx[i] * gx[j] + gy[i] * gy[j] < -0.1, under = (i, j) => { const c = peakAt(X(i % W), Y(i / W | 0)); if (!c) return false; const p = STREAMS.indexOf(c.stream), q = STREAMS.indexOf(c.over); return own[i] === p && own[j] === q || own[i] === q && own[j] === p; }; // One goes under the other: nothing in common either, but it isn't turned aside.
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (x + 1 < W) { const p = parts(i, i + 1), u = under(i, i + 1); right[i] = !p && !u; if (p && !u) rim[i] = rim[i + 1] = 1; } if (y + 1 < H) { const p = parts(i, i + W), u = under(i, i + W); below[i] = !p && !u; if (p && !u) rim[i] = rim[i + W] = 1; } }
+  const right = new Uint8Array(N), below = new Uint8Array(N), edges = [...Object.values(curves), ...PARTS.map((p) => p.area.slice(0, p.edge)).filter((l) => l.length)].flatMap((c) => c.slice(1).map((p, i) => [(p[0] + c[i][0]) / 2, (p[1] + c[i][1]) / 2, p[0] - c[i][0], p[1] - c[i][1]])), rim = new Uint8Array(N);
+  const parts = (i, j) => own[i] !== own[j] && gx[i] * gx[j] + gy[i] * gy[j] < -0.1, source = (i, j) => own[i] !== own[j] && SOURCES.some((s) => (own[i] === STREAMS.indexOf(s.part) || own[j] === STREAMS.indexOf(s.part)) && (beside(s.line, X(i % W), Y(i / W | 0))?.far ?? 1) < 0.006); // There one goes under the other: nothing in common either, but it isn't turned aside.
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (x + 1 < W) { const p = parts(i, i + 1), u = source(i, i + 1); right[i] = !p && !u; if (p && !u) rim[i] = rim[i + 1] = 1; } if (y + 1 < H) { const p = parts(i, i + W), u = source(i, i + W); below[i] = !p && !u; if (p && !u) rim[i] = rim[i + W] = 1; } }
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = y * W + x; let near = 0; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const p = x + a, q = y + b; if (p >= 0 && q >= 0 && p < W && q < H && rim[q * W + p] && own[q * W + p] === own[i]) near = Math.max(near, Math.max(Math.abs(a), Math.abs(b)) < 2 ? 1 : 0.4); }
     if (!near) continue; let a = 0, b = 0, best = 1e9; for (const e of edges) { const q = (e[0] - X(x)) ** 2 + (e[1] - Y(y)) ** 2; if (q < best) best = q; const s = e[2] * gx[i] + e[3] * gy[i] < 0 ? -1 : 1, w = s / (q * q + 1e-9); a += e[2] * w; b += e[3] * w; }
@@ -80,21 +96,25 @@ export function drift({ FW, FH, ASPECT, label, curves, uv, stars, jxx, jxy, jyy,
   // One flow line, over a border where the streams go by or under each other too: it goes on the way it went.
   const walk = (x, y, step, n, see) => { let a = of(vx, x, y), b = of(vy, x, y); for (let k = 0; k < n; k++) { let c = of(vx, x + a * step / 2, y + b * step / 2), d = of(vy, x + a * step / 2, y + b * step / 2); const g = a * c + b * d < 0 ? -1 : 1, m = Math.hypot(c, d), t = smooth(0.1, 0.4, m) * smooth(0.1, 0.5, Math.abs(a * c + b * d) / (m * Math.hypot(a, b) + 1e-6)); c = a * (1 - t) + c * g * t; d = b * (1 - t) + d * g * t; const p = [x + c * step, y + d * step]; if (see && see(p, x, y, k)) break; [x, y] = p; a = c; b = d; } return [x, y]; };
   // Two for every place: for paint that comes to here from behind (it has to come out in front), and for paint that is still to go in. A star's is just across its edge.
-  const from = new Float32Array(N * 4), depth = new Float32Array(N).fill(-1), STEP = 0.0025, across = (x, y) => { for (let t = 0; t < 5; t++) { const s = outside.find((q) => q !== moon && Math.hypot(x - q.x, y - q.y) < q.r * 1.03 - 1e-6); if (!s) return covers(x, y) > 0 ? null : [x, y]; const dx = x - s.x, dy = y - s.y, r = Math.hypot(dx, dy) + 1e-6, k = (2.06 * s.r - r) / r; x = s.x + dx * k; y = s.y + dy * k; } return null; };
+  const from = new Float32Array(N * 4), depth = new Float32Array(N).fill(-1), STEP = 0.0025, REACH = 0.06, side = new Float32Array(N), across = (x, y) => { for (let t = 0; t < 5; t++) { const s = outside.find((q) => q !== moon && Math.hypot(x - q.x, y - q.y) < q.r * 1.03 - 1e-6); if (!s) return covers(x, y) > 0 ? null : [x, y]; const dx = x - s.x, dy = y - s.y, r = Math.hypot(dx, dy) + 1e-6, k = (2.06 * s.r - r) / r; x = s.x + dx * k; y = s.y + dy * k; } return null; };
   const out = (px, py, s) => {
     let edge = null, far = 0; walk(px, py, STEP * s, 64, ([a, b], u, v, k) => { if (covers(a, b) > 0) return false; let l = 0, h = 1; for (let t = 0; t < 7; t++) { const m = (l + h) / 2; if (covers(u + (a - u) * m, v + (b - v) * m) > 0) l = m; else h = m; } edge = [u + (a - u) * h, v + (b - v) * h]; far = k + h; return true; });
     if (!edge) return null; const line = [edge]; walk(edge[0], edge[1], STEP * s, Math.ceil(far) + 1, (p) => { if (covers(p[0], p[1]) > 0) return true; line.push(p); return false; });
     const n = line.length - 1; if (n < 2) return { at: edge }; const t = far % (2 * n), k = t < n ? t : 2 * n - t, i = Math.min(k | 0, n - 1), e = k - i; return { far, at: [0, 1].map((c) => line[i][c] * (1 - e) + line[i + 1][c] * e) }; // In a narrow gap it goes there and back.
   };
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const px = X(x), py = Y(y), i = y * W + x, near = outside.find((q) => q !== moon && Math.abs(Math.hypot(px - q.x, py - q.y) - q.r * 1.03) < 0.009), peak = PEAKS.find((c) => Math.hypot(px - c.x, py - c.y) < c.wide * 2.4);
+    const px = X(x), py = Y(y), i = y * W + x, near = outside.find((q) => q !== moon && Math.abs(Math.hypot(px - q.x, py - q.y) - q.r * 1.03) < 0.009);
     if (near) depth[i] = clamp((near.r * 1.03 - Math.hypot(px - near.x, py - near.y)) / 0.009, -1, 1);
-    if (peak) {
-      const n = STREAMS.indexOf(peak.stream), u = clamp(px / ASPECT * FW | 0, 0, FW - 1), v = clamp(py * FH | 0, 0, FH - 1), mine = label[v * FW + u] === n; let far = 25; // how far the border is, in the field's places
-      for (let b = -5; b <= 5; b++) for (let a = -5; a <= 5; a++) { const e = label[clamp(v + b, 0, FH - 1) * FW + clamp(u + a, 0, FW - 1)] === n; if (e !== mine) far = Math.min(far, a * a + b * b); }
-      if (mine || far < 25) { const g = Math.exp(-(((px - peak.x) ** 2 + (py - peak.y) ** 2) / peak.wide ** 2)), [a, b] = peak.lower; depth[i] = (mine ? 1 : -1) * Math.sqrt(far) / 5; from.set([a * g, b * g, a * g, b * g], i * 4); continue; }
+    if (covers(px, py) <= 0) {
+      if (near) { const dx = px - near.x, dy = py - near.y, r = Math.hypot(dx, dy) + 1e-6, k = 2 * (near.r * 1.03 - r) / r; from.set([dx * k, dy * k, dx * k, dy * k], i * 4); }
+      for (const s of SOURCES) { // Near where one comes out from under another: on which side it is, and what those of the other side find here.
+        const n = beside(s.line, px, py); if (!n || n.far > REACH) continue; side[i] = n.side * n.far / REACH; if (near) continue;
+        const ax = (n.at[0] - px) / (n.far + 1e-9), ay = (n.at[1] - py) / (n.far + 1e-9), e = 0.004, vx1 = of(vx, n.at[0] + ax * e, n.at[1] + ay * e), vy1 = of(vy, n.at[0] + ax * e, n.at[1] + ay * e), m = Math.hypot(vx1, vy1) + 1e-6, over = (vx1 * ax + vy1 * ay) / m, back = [2 * ax * n.far, 2 * ay * n.far]; let a = back, b = back;
+        if (Math.abs(over) > 0.25) { const t = n.far / Math.abs(over), g = Math.sign(over), at = [px + vx1 / m * t * g, py + vy1 / m * t * g], to = walk(at[0], at[1], STEP * g, Math.round(t / STEP)), way = [to[0] - px, to[1] - py]; if (over > 0) a = way; else b = way; }
+        from.set([...a, ...b], i * 4);
+      }
+      continue;
     }
-    if (covers(px, py) <= 0) { if (near) { const dx = px - near.x, dy = py - near.y, r = Math.hypot(dx, dy) + 1e-6, k = 2 * (near.r * 1.03 - r) / r; from.set([dx * k, dy * k, dx * k, dy * k], i * 4); } continue; }
     if (!near) depth[i] = 1; const star = across(px, py), a = star ? { at: star } : out(px, py, 1), b = star ? a : out(px, py, -1);
     [a ?? b, b ?? a].forEach((e, k) => { if (e) { from[i * 4 + k * 2] = e.at[0] - px; from[i * 4 + k * 2 + 1] = e.at[1] - py; } });
   }
@@ -108,7 +128,7 @@ export function drift({ FW, FH, ASPECT, label, curves, uv, stars, jxx, jxy, jyy,
   }
   { let m = short; for (let t = 0; t < 2; t++) { const n = new Float32Array(N); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let v = 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) v = Math.max(v, m[clamp(y + b, 0, H - 1) * W + clamp(x + a, 0, W - 1)]); n[y * W + x] = v; } m = n; } short.set(blur(m, W, H, 3)); }
   log('drift: how far');
-  // The way xy (speed 1 is the strokes' own), how short, how deep under something (-1 to 1, over 0 is hidden; it goes on evenly over a star's edge, and so does what follows, so that the edge is as fine as the screen), where a hidden place has its paint from: coming, going.
-  const data = new Int16Array(N * 8); for (let i = 0; i < N; i++) [vx[i] / 2, vy[i] / 2, short[i], depth[i] / 2, ...from.subarray(i * 4, i * 4 + 4).map((v) => v * 2)].forEach((v, c) => { data[i * 8 + c] = Math.round(clamp(v, -1, 1) * 32767); });
+  // The way xy (speed 1 is the strokes' own), how short, how deep under something (-1 to 1, over 0 is hidden; it goes on evenly over a star's edge, and so does what follows, so that the edge is as fine as the screen), where a hidden place has its paint from: coming, going. After them all: on which side of a source every place is.
+  const data = new Int16Array(N * 9); for (let i = 0; i < N; i++) data[N * 8 + i] = Math.round(side[i] * 32767); for (let i = 0; i < N; i++) [vx[i] / 2, vy[i] / 2, short[i], depth[i] / 2, ...from.subarray(i * 4, i * 4 + 4).map((v) => v * 2)].forEach((v, c) => { data[i * 8 + c] = Math.round(clamp(v, -1, 1) * 32767); });
   return { W, H, data, vx, vy, short, from };
 }

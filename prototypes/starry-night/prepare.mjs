@@ -292,7 +292,7 @@ function trace(f, x, y, step) { // One midpoint step along the strokes.
 // ---------- the sky behind the cypress and the hills, the ground's paint a little past its edge ----------
 // The silhouettes' dark outlines stay out of the sky: a few pixels more than the mask are painted over.
 const wide = blur(front, MW, MH, 4), wideF = down(wide);
-const drifting = drift({ FW, FH, ASPECT, label, curves, uv, stars, jxx, jxy, jyy, blur, hidden: wideF, log }); // for the scan moved as it is: a flow of its own
+const drifting = drift({ FW, FH, ASPECT, label, curves, stars, jxx, jxy, jyy, blur, hidden: wideF, log }); // for the scan moved as it is: a flow of its own
 writeFileSync(join(out, 'drift.bin'), drifting.data);
 if (process.env.DRIFT) { log('only drift.bin'); process.exit(); } // while only that changes
 const skyOnly = (x, y) => bilinear(wide, MW, MH, x / ASPECT, y) < 0.04;

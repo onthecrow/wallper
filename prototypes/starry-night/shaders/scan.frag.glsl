@@ -8,6 +8,7 @@ uniform sampler2D uSky, uGround;
 uniform sampler2D uCells; // a number of its own for every stroke where it was painted, the sky's and the ground's; whether it is the cypress, a star
 uniform highp sampler2D uDrift; // the sky's even flow (`drift.mjs`): the way xy, whether the paint can only go a short one z, how deep it is under something w: over 0 it is hidden
 uniform highp sampler2D uFrom;  // the sky's paint for a place that a star, the cypress or the hills hide, how far off it is: for paint that comes from there xy, for paint that goes there zw
+uniform highp sampler2D uSide;  // near where one stream comes out from under another: on which side of that line, over or under 0; from the other side uFrom is what is seen here
 
 const int COPIES = 4;
 const float SKY = 0.0085, CYPRESS = 0.0026; // how fast the paint goes, in heights of the picture a second: as the strokes'
@@ -29,8 +30,10 @@ vec2 ride(vec2 p, float dist) { // Follows the even flow, over a border where th
         vec2 v = textureLod(uDrift, toUv(q + d * s * 0.5), 0.0).xy; float n = length(v), same = dot(v, d);
         d = mix(d, same < 0.0 ? -v : v, smoothstep(0.1, 0.4, n) * smoothstep(0.1, 0.5, abs(same) / (n * length(d) + 1e-6))); q += d * s;
     }
-    if (textureLod(uDrift, toUv(q), 0.0).w <= 0.0) return q;
-    vec4 far = textureLod(uFrom, toUv(q), 0.0); bool comes = dist < 0.0;
+    vec2 most = vec2(uAspect, 1.0), past = (q - clamp(q, vec2(0.0), most)) / (d * sign(dist) + vec2(1e-5)); // Past the picture's edge there is no paint: it goes back the way it came.
+    q -= d * sign(dist) * 2.0 * clamp(max(past.x, past.y), 0.0, abs(dist));
+    bool hidden = textureLod(uDrift, toUv(q), 0.0).w > 0.0; if (!hidden && textureLod(uSide, toUv(p), 0.0).r * textureLod(uSide, toUv(q), 0.0).r >= 0.0) return q;
+    vec4 far = textureLod(uFrom, toUv(q), 0.0); bool comes = dist < 0.0; if (!hidden) return q + (comes ? far.xy : far.zw);
     if (textureLod(uDrift, toUv(p), 0.0).w > 0.0) { vec4 own = textureLod(uFrom, toUv(p), 0.0); comes = dot(own.xy, own.xy) <= dot(own.zw, own.zw) * 1.02; } // A place that is hidden itself has all its paint from its own side.
     return q + (comes ? far.xy : far.zw);
 }
@@ -70,7 +73,7 @@ void main() {
     float j = noise(p * 38.0 + seed) - 0.5, j2 = noise(p * 90.0 - seed) - 0.5, boil = j * 0.02 * uBoil;
     vec2 g = p - sway(p); float front = textureLod(uMask, toUv(g), 0.0).r; vec4 sky = vec4(0.0), ground = vec4(0.0);
     if (front < 0.996) {
-        float halo = textureLod(uStarMap, toUv(p), 0.0).r, gain = mix(uOn.x, uOn.y, halo);
+        vec4 star = textureLod(uStarMap, toUv(p), 0.0); float halo = star.a, gain = mix(uOn.x, uOn.y, star.r);
         sky = flowing(uSky, p + vec2(j2, j) * 0.0035 * uBoil * gain, SKY * gain, boil * gain, halo > 0.98 ? STAR : STREAM, lod, halo);
         sky.rgb *= 1.0 + j2 * 0.10 * uBoil * gain;
     }
