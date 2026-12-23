@@ -42,7 +42,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -55,7 +54,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import com.onthecrow.wallper.core.designsystem.component.suggest.SuggestState
@@ -75,7 +73,6 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -84,17 +81,17 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import com.onthecrow.wallper.core.designsystem.component.colorpicker.ColorPicker
-import com.onthecrow.wallper.core.designsystem.component.colorpicker.ColorPickerDefaults
-import com.onthecrow.wallper.core.designsystem.component.colorpicker.HsvColor
 import com.onthecrow.wallper.core.designsystem.component.phoneframe.rememberScreenAspectRatio
 import com.onthecrow.wallper.core.designsystem.component.trimbar.TrimBar
 import com.onthecrow.wallper.core.designsystem.component.wallpaperTint
 import com.onthecrow.wallper.core.model.ClipRange
 import com.onthecrow.wallper.core.model.MediaType
-import com.onthecrow.wallper.media.crop.CropEditor
-import com.onthecrow.wallper.media.crop.CropEditorDefaults
-import com.onthecrow.wallper.media.crop.FramingState
+import com.onthecrow.wallper.core.designsystem.component.ResetButton
+import com.onthecrow.wallper.core.designsystem.component.crop.CropEditor
+import com.onthecrow.wallper.core.designsystem.component.crop.CropEditorDefaults
+import com.onthecrow.wallper.core.designsystem.component.crop.FramingState
+import com.onthecrow.wallper.core.designsystem.component.tint.TintButton
+import com.onthecrow.wallper.core.designsystem.component.tint.TintControls
 import com.onthecrow.wallper.editor.domain.model.ExportStatus
 import com.onthecrow.wallper.media.preview.EditorPlayer
 import com.onthecrow.wallper.media.preview.PictureImage
@@ -107,6 +104,7 @@ import com.onthecrow.wallper.media.view.ErrorDialog
 import com.onthecrow.wallper.media.view.ExportProgressDialog
 import com.onthecrow.wallper.media.view.OptimisedToggle
 import com.onthecrow.wallper.media.view.ProcessingInfoDialog
+import com.onthecrow.wallper.core.designsystem.R as DesignR
 
 /**
  * The media page of the editor: the media on screen under a bar and over the save row, as every page has them
@@ -331,7 +329,7 @@ private fun EditorContent(
                                         modifier = Modifier.suggest(
                                             SuggestState(
                                                 key = "media_tint",
-                                                title = stringResource(R.string.editor_tint),
+                                                title = stringResource(DesignR.string.tint),
                                                 text = stringResource(R.string.suggest_tint_text),
                                                 priority = 1,
                                                 lifts = false,
@@ -414,10 +412,12 @@ private fun EditorContent(
                         },
                         tintPanel = {
                             if (state.isTintOpen || isTintPanelShown) {
-                                TintPanel(
+                                TintControls(
                                     tint = state.tint,
                                     onColorChange = { onEvent(EditorEvent.OnTintColorChange(it)) },
                                     onToggle = { onEvent(EditorEvent.OnTintToggle) },
+                                    sidePadding = TintPanelPadding,
+                                    modifier = Modifier.padding(bottom = 8.dp),
                                 )
                             }
                         },
@@ -597,34 +597,6 @@ private fun SaveRow(
 }
 
 /**
- * Opens the tint's picker in place of what is under the buttons, and closes it again. A plain icon button like
- * the reset button across from it, without a container either way. It says whether the wallpaper has a tint:
- * with one ([isOn]) the icon is filled and in the accent.
- */
-@Composable
-private fun TintButton(isOn: Boolean, isOpen: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val iconColor by animateColorAsState(
-        targetValue = if (isOn) MaterialTheme.colorScheme.primary else LocalContentColor.current,
-        label = "tint button",
-    )
-    val enabled = stringResource(R.string.editor_tint_enabled)
-    val disabled = stringResource(R.string.editor_tint_disabled)
-    IconButton(
-        onClick = onClick,
-        modifier = modifier.semantics {
-            selected = isOpen
-            stateDescription = if (isOn) enabled else disabled
-        },
-    ) {
-        Icon(
-            painter = painterResource(if (isOn) R.drawable.ic_tint_filled else R.drawable.ic_tint),
-            contentDescription = stringResource(R.string.editor_tint),
-            tint = iconColor,
-        )
-    }
-}
-
-/**
  * Turns the crop's phone to the other way the screen can be turned, and back. A plain icon button like the tint
  * button beside it, in the accent while turned; a dot at the icon's corner says the turned screen has a crop of
  * its own, not one derived from the other.
@@ -664,74 +636,8 @@ private fun TurnButton(state: FramingState, modifier: Modifier = Modifier) {
 /** The turn button's dot: small, at the very corner of the icon. */
 private val TurnDotSize = 4.dp
 
-/**
- * The tint's colour and its switch, whose row says «Tint enabled» or «Tint disabled»: what the tint button puts
- * in place of the trim bar and the save row. The picker's card is as far from the screen's edges as the crop's
- * frame may come.
- */
-@Composable
-private fun TintPanel(
-    tint: TintChoice,
-    onColorChange: (HsvColor) -> Unit,
-    onToggle: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier
-            .fillMaxWidth()
-            .padding(bottom = 8.dp)
-    ) {
-        ColorPicker(
-            color = tint.color,
-            onColorChange = onColorChange,
-            modifier = Modifier.padding(horizontal = TintPanelPadding - ColorPickerDefaults.EdgeInset),
-        )
-        // The row toggles as a whole, like the settings' switches, and says which way it is.
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .toggleable(value = tint.isOn, role = Role.Switch, onValueChange = { onToggle() })
-                .padding(horizontal = TintPanelPadding, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // One fades into the other, like the label of original / optimised.
-            AnimatedContent(
-                targetState = tint.isOn,
-                modifier = Modifier.weight(1f),
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                contentAlignment = Alignment.CenterStart,
-                label = "tint switch label",
-            ) { isOn ->
-                Text(
-                    text = stringResource(if (isOn) R.string.editor_tint_enabled else R.string.editor_tint_disabled),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-            }
-            Switch(checked = tint.isOn, onCheckedChange = null)
-        }
-    }
-}
-
-/** The same as the crop frame's ([com.onthecrow.wallper.media.crop.CropEditorDefaults.FramePadding]). */
+/** The same as the crop frame's ([CropEditorDefaults.FramePadding]). */
 private val TintPanelPadding = 24.dp
-
-/** Undoes every change: crop, trim, tint and the original / optimised choice. Appears once there is one. */
-@Composable
-private fun ResetButton(visible: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    AnimatedVisibility(
-        visible = visible,
-        modifier = modifier,
-        enter = fadeIn() + scaleIn(initialScale = 0.5f),
-        exit = fadeOut() + scaleOut(targetScale = 0.5f),
-    ) {
-        IconButton(onClick = onClick) {
-            Icon(
-                painter = painterResource(R.drawable.ic_reset),
-                contentDescription = stringResource(R.string.editor_reset),
-            )
-        }
-    }
-}
 
 /** Fades between its enabled and disabled colours instead of switching. */
 @Composable

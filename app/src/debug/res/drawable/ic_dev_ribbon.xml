@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A ribbon saying «dev» under the W, in what every launcher's mask leaves of an adaptive icon's 108 dp. The
+     mipmaps for Android 7 (ic_launcher_dev.webp) have the same one drawn in. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#D32F2F"
+        android:pathData="M0,70.5h108v15h-108z" />
+    <path
+        android:pathData="M48.9,73V82.2 M48.9,79.2A3,3 0 1,1 42.9,79.2A3,3 0 1,1 48.9,79.2 M51.5,79.2H57.5A3,3 0 1,0 56.6,81.3 M60,76.2L62.6,82.2L65.2,76.2"
+        android:strokeWidth="1.9"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

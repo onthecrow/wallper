@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.os.UserManager
+import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
@@ -68,12 +69,14 @@ internal object ExitReasons {
         val exits = context.getSystemService(ActivityManager::class.java)
             ?.getHistoricalProcessExitReasons(null, 0, MAX_EXITS)
             .orEmpty()
-        exits.filter { it.timestamp > lastReported && it.reason in REPORTED }
+        exits.filter { it.timestamp > lastReported }
             .sortedBy { it.timestamp }
             .forEach { exit ->
-                Timber.e(
-                    "Process %s ended: %s, %s (importance %d)",
-                    exit.processName, exit.reasonName(), exit.description, exit.importance,
+                // The others (the system needed the memory, the user stopped the app) are only for the log.
+                Timber.log(
+                    if (exit.reason in REPORTED) Log.ERROR else Log.INFO,
+                    "Process %s ended at %tF %<tT: %s, %s (importance %d)",
+                    exit.processName, exit.timestamp, exit.reasonName(), exit.description, exit.importance,
                 )
             }
         val newest = exits.maxOfOrNull { it.timestamp } ?: return
@@ -86,6 +89,8 @@ internal object ExitReasons {
         ApplicationExitInfo.REASON_CRASH_NATIVE -> "native crash"
         ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "initialization failure"
         ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "excessive resource usage"
+        ApplicationExitInfo.REASON_LOW_MEMORY -> "the system needed the memory"
+        ApplicationExitInfo.REASON_USER_REQUESTED -> "the user stopped it"
         else -> "reason $reason"
     }
 }

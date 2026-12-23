@@ -143,7 +143,7 @@ internal fun ListToolbar(
                 )
             }
             Changing(visible = !isSelecting) {
-                ToolbarButton(R.drawable.ic_settings, stringResource(R.string.settings), onSettingsClick)
+                ToolbarButton(DesignR.drawable.ic_settings, stringResource(R.string.settings), onSettingsClick)
             }
             Changing(visible = isSelecting && actions?.onSelectAll != null) {
                 ToolbarButton(

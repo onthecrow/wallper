@@ -11,6 +11,7 @@ android {
 dependencies {
     api(projects.core.model)
     implementation(projects.core.diagnostics)
+    implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.timber)
 

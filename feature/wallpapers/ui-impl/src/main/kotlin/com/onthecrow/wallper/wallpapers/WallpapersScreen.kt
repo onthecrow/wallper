@@ -213,7 +213,9 @@ internal fun WallpapersScreen(
         // instead of ending in a line at the grid's edge. It fills the screen even with a row or two: a lazy grid
         // is only as tall as its content otherwise, and clips the glow below the last row.
         Box(modifier = Modifier.fillMaxSize()) {
-        LazyVerticalGrid(
+        // Not before there is something in it: what a grid begins with is just there, and what comes into an
+        // empty one fades in, card by card.
+        if (state.entries.isNotEmpty()) LazyVerticalGrid(
             state = gridState,
             modifier = Modifier
                 .fillMaxSize()
@@ -270,7 +272,15 @@ internal fun WallpapersScreen(
                         isSelecting = state.isSelecting,
                         isSelected = entry.item.id in state.selection,
                         onEvent = onEvent,
-                        modifier = Modifier.animateItem().suggestWhen(selectionSuggest) {
+                        // What fades is drawn through a layer that ends at the card's bounds: the active card's glow
+                        // would be cut there, and what is left of it fill the round corners. It comes and goes at once.
+                        modifier = (
+                            if (entry.item.isActive) {
+                                Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
+                            } else {
+                                Modifier.animateItem()
+                            }
+                        ).suggestWhen(selectionSuggest) {
                             // While nothing is selected, which is what it leads to, and nothing asks the user.
                             entry.key == selectionSuggestKey && !state.isSelecting && !state.isAsking
                         },

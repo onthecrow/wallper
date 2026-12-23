@@ -1,6 +1,7 @@
 package com.onthecrow.wallper.core.engine.impl
 
 import android.app.WallpaperColors
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -10,7 +11,11 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.service.wallpaper.WallpaperService
+import android.view.Choreographer
+import android.view.MotionEvent
 import android.view.SurfaceHolder
+import android.view.View
+import android.view.ViewConfiguration
 import androidx.annotation.RequiresApi
 import androidx.core.graphics.drawable.toBitmap
 import com.onthecrow.wallper.core.engine.ActiveWallpaperSource
@@ -19,6 +24,8 @@ import com.onthecrow.wallper.core.engine.WallpaperEngine
 import com.onthecrow.wallper.core.engine.WallpaperSettingsSource
 import com.onthecrow.wallper.core.engine.WallpaperSpec
 import com.onthecrow.wallper.core.engine.impl.engine.WallpaperEngineFactory
+import com.onthecrow.wallper.core.engine.impl.pages.LauncherPages
+import com.onthecrow.wallper.core.engine.impl.pages.PageOffset
 import com.onthecrow.wallper.core.model.MediaType
 import com.onthecrow.wallper.core.model.SeriesSwitch
 import com.onthecrow.wallper.core.model.Tint
@@ -56,18 +63,18 @@ class WallperWallpaperService : WallpaperService() {
     internal lateinit var wallpaperSettings: WallpaperSettingsSource
 
     override fun onCreateEngine(): Engine {
-        Timber.d("onCreateEngine")
+        Timber.i("The system asks for the wallpaper")
         return GLEngine()
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        Timber.d("onDestroy")
+        Timber.i("The wallpaper service is destroyed")
     }
 
     override fun onLowMemory() {
         super.onLowMemory()
-        Timber.d("onLowMemory")
+        Timber.w("The phone runs out of memory")
     }
 
     private companion object {
@@ -77,7 +84,10 @@ class WallperWallpaperService : WallpaperService() {
         const val COLORS_SIZE = 112
 
         /** Where a launcher without pages puts the wallpaper: in the middle. */
-        const val NO_PAGES_OFFSET = 0.5f
+        val NO_PAGES = PageOffset(offset = 0.5f, step = 0f)
+
+        /** How fast a lifted finger turns a page, in dp a second, as in Android's launcher. */
+        const val FLICK_SPEED_DP = 500
     }
 
     @RequiresApi(Build.VERSION_CODES.O_MR1)
@@ -150,14 +160,29 @@ class WallperWallpaperService : WallpaperService() {
                 val retry = retryRequested && failedWallpaper != null && wallpaper == failedWallpaper
                 retryRequested = false
                 if (wallpaper == currentWallpaper && !retry) return@onEach
-                Timber.d("New selected wallpaper: $wallpaper, retry=$retry")
+                if (retry) Timber.i("%s: picked again after it failed", name())
                 if (retry) failedWallpaper = null
                 createEngine(wallpaper)
             }
             .stateIn(engineScope, SharingStarted.Eagerly, null)
 
-        /** The launcher's last page offset and step; null until it sends any. */
-        private var launcherOffsets: Pair<Float, Float>? = null
+        /** The last page offset and step the system gave; null until it gives any. */
+        private var systemOffset: PageOffset? = null
+
+        /** Where the pages are, also with a launcher that doesn't say: the finger tells then. */
+        private val launcherPages = LauncherPages(
+            slop = ViewConfiguration.get(this@WallperWallpaperService).scaledTouchSlop.toFloat(),
+            flickSpeed = FLICK_SPEED_DP * resources.displayMetrics.density,
+            startsAtRight = Resources.getSystem().configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL,
+        )
+
+        /** Whose word on the pages the log had last. */
+        private var isLauncherSilent: Boolean? = null
+        private var isPageFrameAsked = false
+        private val pageFrame = Choreographer.FrameCallback { frameTimeNanos ->
+            isPageFrameAsked = false
+            dispatchOffsets(frameTimeNanos / 1_000_000)
+        }
 
         /** The user's «Move with home screen pages»; off, every wallpaper is told there are no pages. */
         private var scrollsWithPages = true
@@ -174,6 +199,9 @@ class WallperWallpaperService : WallpaperService() {
                 .distinctUntilChanged()
                 .onEach { scrolls ->
                     scrollsWithPages = scrolls
+                    // The system's preview has no pages under it to swipe.
+                    setTouchEventsEnabled(scrolls && !isPreview)
+                    launcherPages.onCancel(SystemClock.uptimeMillis())
                     dispatchOffsets()
                 }
                 .launchIn(engineScope)
@@ -198,6 +226,7 @@ class WallperWallpaperService : WallpaperService() {
 
         override fun onVisibilityChanged(visible: Boolean) {
             super.onVisibilityChanged(visible)
+            Timber.d("%s %s", name(), if (visible) "is visible" else "is hidden")
             // Whatever broke it (heat, a driver hiccup) may have passed by now.
             if (visible && failedWallpaper != null && SystemClock.elapsedRealtime() - failedAtMs > PLACEHOLDER_RETRY_MS) {
                 Timber.i("Retrying $failedWallpaper")
@@ -206,17 +235,21 @@ class WallperWallpaperService : WallpaperService() {
                 return
             }
             if (visible) {
+                dispatchOffsets()
                 wallpaperEngine?.resume()
             } else {
+                launcherPages.onCancel(SystemClock.uptimeMillis())
+                dropPageFrame()
                 wallpaperEngine?.pause()
             }
         }
 
         override fun onDestroy() {
             super.onDestroy()
-            Timber.d("onDestroy()")
+            Timber.i("%s is destroyed", name())
             destroyed = true
             mainHandler.removeCallbacksAndMessages(null)
+            dropPageFrame()
             wallpaperEngine?.release()
             wallpaperEngine = null
             engineScope.cancel()
@@ -224,13 +257,14 @@ class WallperWallpaperService : WallpaperService() {
 
         override fun onSurfaceDestroyed(holder: SurfaceHolder?) {
             super.onSurfaceDestroyed(holder)
-            Timber.d("onSurfaceDestroyed()")
+            Timber.d("%s has no surface any more", name())
             wallpaperEngine?.pause()
             wallpaperEngine?.onSurfaceDestroyed()
         }
 
         override fun onSurfaceChanged(holder: SurfaceHolder?, format: Int, width: Int, height: Int) {
             super.onSurfaceChanged(holder, format, width, height)
+            Timber.i("%s is %d x %d", name(), width, height)
             wallpaperEngine?.onSurfaceChanged(width, height)
         }
 
@@ -243,23 +277,69 @@ class WallperWallpaperService : WallpaperService() {
             yPixelOffset: Int,
         ) {
             super.onOffsetsChanged(xOffset, yOffset, xOffsetStep, yOffsetStep, xPixelOffset, yPixelOffset)
-            launcherOffsets = xOffset to xOffsetStep
+            systemOffset = PageOffset(xOffset, xOffsetStep)
+            launcherPages.onOffset(xOffset, xOffsetStep, SystemClock.uptimeMillis())
             dispatchOffsets()
         }
 
-        /** The launcher's offset, or none with the setting off: every engine stays where it is then. */
-        private fun dispatchOffsets() {
-            val (xOffset, xOffsetStep) = launcherOffsets ?: return
-            if (scrollsWithPages) {
-                wallpaperEngine?.onOffsetsChanged(xOffset, xOffsetStep)
+        /** Only while the wallpaper goes with the pages: a silent launcher's are where the finger takes them. */
+        override fun onTouchEvent(event: MotionEvent) {
+            super.onTouchEvent(event)
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> launcherPages.onDown(event.x, event.y, event.eventTime)
+                MotionEvent.ACTION_MOVE ->
+                    launcherPages.onMove(event.x, event.y, event.eventTime, resources.displayMetrics.widthPixels)
+                MotionEvent.ACTION_UP -> launcherPages.onUp(event.x, event.eventTime)
+                MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> launcherPages.onCancel(event.eventTime)
+            }
+            askForPageFrame()
+        }
+
+        /** One place of the pages for each frame, however many touches come in it. */
+        private fun askForPageFrame() {
+            if (isPageFrameAsked || !isVisible || !launcherPages.isMoving(SystemClock.uptimeMillis())) return
+            isPageFrameAsked = true
+            Choreographer.getInstance().postFrameCallback(pageFrame)
+        }
+
+        private fun dropPageFrame() {
+            isPageFrameAsked = false
+            Choreographer.getInstance().removeFrameCallback(pageFrame)
+        }
+
+        /** Which of the two the log is about: they are there side by side while the user sets the wallpaper. */
+        private fun name() = if (isPreview) "The system's preview" else "The wallpaper"
+
+        /** Where the pages are, or that there are none with the setting off: every engine stays where it is then. */
+        private fun dispatchOffsets(timeMs: Long = SystemClock.uptimeMillis()) {
+            val pages = when {
+                !scrollsWithPages -> NO_PAGES
+                isPreview -> systemOffset ?: return
+                else -> launcherPages.at(timeMs)
+            }
+            wallpaperEngine?.onOffsetsChanged(pages.offset, pages.step)
+            if (scrollsWithPages && !isPreview) {
+                logWhoTellsPages()
+                if (launcherPages.isSettling(timeMs)) askForPageFrame()
+            }
+        }
+
+        /** For a feedback's log: whether this phone's launcher says where its pages are. */
+        private fun logWhoTellsPages() {
+            if (systemOffset == null || launcherPages.isSilent == isLauncherSilent) return
+            isLauncherSilent = launcherPages.isSilent
+            if (launcherPages.isSilent) {
+                Timber.i("The launcher doesn't say where its pages are (the system gave %s): following the finger", systemOffset)
             } else {
-                wallpaperEngine?.onOffsetsChanged(NO_PAGES_OFFSET, 0f)
+                Timber.i("The launcher says where its pages are: %s", systemOffset)
             }
         }
 
         // API 30+: the system zooms the wallpaper out while unlocking, opening the shade or an app.
         override fun onZoomChanged(zoom: Float) {
             super.onZoomChanged(zoom)
+            launcherPages.onZoom(zoom, SystemClock.uptimeMillis())
+            askForPageFrame()
             wallpaperEngine?.onZoomChanged(zoom)
         }
 
@@ -278,7 +358,7 @@ class WallperWallpaperService : WallpaperService() {
 
         override fun onSurfaceCreated(holder: SurfaceHolder?) {
             super.onSurfaceCreated(holder)
-            Timber.d("onSurfaceCreated()")
+            Timber.d("%s has a surface", name())
             surfaceHolder = holder
             createEngine()
         }
@@ -287,7 +367,6 @@ class WallperWallpaperService : WallpaperService() {
             wallpaper: WallpaperSpec? = activeWallpaper.value,
             surfaceHolder: SurfaceHolder? = this.surfaceHolder
         ) {
-            Timber.d("createEngine()")
             if (surfaceHolder == null || !loaded) return
             wallpaperEngine?.release()
             if (wallpaper != currentWallpaper) {
@@ -295,6 +374,7 @@ class WallperWallpaperService : WallpaperService() {
                 failedWallpaper = null
             }
             val shownWallpaper = wallpaper?.takeIf { it != failedWallpaper }
+            Timber.i("%s shows %s", name(), shownWallpaper ?: "the placeholder")
             wallpaperEngine = wallpaperEngineFactory
                 // The picker's preview lives beside the wallpaper itself, which has decoders of its own: it cuts.
                 .create(baseContext, { surfaceHolder }, shownWallpaper, isPreview, this, if (isPreview) SeriesSwitch.CUT else seriesSwitch)
@@ -312,8 +392,17 @@ class WallperWallpaperService : WallpaperService() {
             // A series takes its colours from its first slide, for good: each change re-themes the phone (12+).
             val colorSource = if (wallpaper is WallpaperSpec.Series) wallpaper.slides.firstOrNull() else wallpaper
             computeColorsJob = engineScope.launch(Dispatchers.IO) {
+                val builtIn = (colorSource as? WallpaperSpec.BuiltIn)?.let { builtIns[it.wallpaper] }
+                if (builtIn != null) {
+                    builtIn.colorChanges().collect {
+                        computedColors = builtIn.colors()
+                        notifyColorsChanged()
+                    }
+                    return@launch
+                }
                 computedColors = when (colorSource) {
-                    is WallpaperSpec.BuiltIn -> builtIns[colorSource.wallpaper]?.colors()
+                    // Without a provider for it.
+                    is WallpaperSpec.BuiltIn -> null
                     is WallpaperSpec.Media -> decodeSmall(colorSource.picturePath, colorSource.tint)?.let(::colorsOf)
                     // The thumbnail is the frame before the export tinted it.
                     is WallpaperSpec.ProcessedVideo ->

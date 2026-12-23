@@ -16,6 +16,7 @@ import com.onthecrow.wallper.core.engine.BuiltInWallpaperProvider
 import com.onthecrow.wallper.core.engine.EngineHost
 import com.onthecrow.wallper.core.engine.SlideStart
 import com.onthecrow.wallper.core.engine.WallpaperEngine
+import com.onthecrow.wallper.core.engine.WallpaperSettingsSource
 import com.onthecrow.wallper.core.model.BuiltInWallpaper
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
@@ -25,6 +26,7 @@ import javax.inject.Inject
 internal class BlackHoleWallpaperProvider @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val settingsStore: BlackHoleSettingsStore,
+    private val wallpaperSettings: WallpaperSettingsSource,
     private val tablesRepository: LensTablesRepository,
     private val autoQuality: AutoQualityMemory,
     private val listPreviews: BlackHolePreviews,
@@ -44,7 +46,7 @@ internal class BlackHoleWallpaperProvider @Inject constructor(
         isPreview: Boolean,
         host: EngineHost,
     ): WallpaperEngine = BlackHoleWallpaperEngine(
-        context, surfaceHolder, isPreview, host, settingsStore, tablesRepository, autoQuality,
+        context, surfaceHolder, isPreview, host, settingsStore, wallpaperSettings.settings, tablesRepository, autoQuality,
     )
 
     override val glesVersion = 3
@@ -56,7 +58,8 @@ internal class BlackHoleWallpaperProvider @Inject constructor(
         host: EngineHost,
         slide: SlideStart,
     ): WallpaperEngine = BlackHoleWallpaperEngine(
-        context, surfaceHolder, isPreview, host, settingsStore, tablesRepository, autoQuality, slide,
+        context, surfaceHolder, isPreview, host, settingsStore, wallpaperSettings.settings, tablesRepository, autoQuality,
+        slide,
     )
 
     override fun createScene(context: Context, onChanged: () -> Unit): BuiltInScene =

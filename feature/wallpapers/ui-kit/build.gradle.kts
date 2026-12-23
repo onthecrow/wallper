@@ -14,6 +14,7 @@ dependencies {
     api(projects.feature.wallpapers.logicApi)
     api(projects.core.navigation.api)
     implementation(projects.feature.blackhole.uiApi)
+    implementation(projects.feature.starrynight.uiApi)
     implementation(projects.feature.settings.logicApi)
     implementation(projects.core.designsystem)
     implementation(libs.coil)

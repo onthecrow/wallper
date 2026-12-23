@@ -45,8 +45,8 @@ android {
 
     defaultConfig {
         applicationId = "com.onthecrow.wallper"
-        versionCode = 11
-        versionName = "4.0"
+        versionCode = 12
+        versionName = "4.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -55,6 +55,10 @@ android {
     }
 
     buildTypes {
+        // An app of its own beside the release one: «Wallper Dev», with a red ribbon on its icon (src/debug).
+        debug {
+            applicationIdSuffix = ".dev"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -105,6 +109,10 @@ tasks.configureEach {
 googleServices {
     missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN
 }
+// A debug build has no Firebase, and the file knows nothing of its application id: the plugin would fail over it.
+tasks.configureEach {
+    if (name == "processDebugGoogleServices") enabled = false
+}
 
 dependencies {
     implementation(projects.core.coroutines)
@@ -124,6 +132,8 @@ dependencies {
     implementation(projects.feature.media.uiImpl)
     implementation(projects.feature.blackhole.logicImpl)
     implementation(projects.feature.blackhole.uiImpl)
+    implementation(projects.feature.starrynight.logicImpl)
+    implementation(projects.feature.starrynight.uiImpl)
     implementation(projects.feature.settings.logicImpl)
     implementation(projects.feature.settings.uiImpl)
 

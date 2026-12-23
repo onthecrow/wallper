@@ -8,11 +8,12 @@ import android.opengl.EGLExt
 import android.opengl.EGLSurface
 import android.opengl.GLES20
 import android.os.SystemClock
+import android.util.Log
 import android.view.SurfaceHolder
 import com.onthecrow.wallper.core.diagnostics.Diagnostics
 import com.onthecrow.wallper.core.gl.guard.RenderGuard
-import com.onthecrow.wallper.core.gl.guard.RenderStall
 import com.onthecrow.wallper.core.gl.guard.RenderRepairs
+import com.onthecrow.wallper.core.gl.guard.RenderStall
 import timber.log.Timber
 
 /**
@@ -86,7 +87,10 @@ class WallpaperGLThread(
         private set
 
     private val renderGuard = renderGuardListener?.let { listener ->
-        RenderGuard(Repairs(), listener, nowMs) { Timber.tag(GUARD_TAG).d(it) }
+        RenderGuard(Repairs(), listener, nowMs) { stall, line ->
+            // A frame that is late is nothing to report: a video may have none to show.
+            Timber.tag(GUARD_TAG).log(if (stall == RenderStall.NoFrames) Log.DEBUG else Log.WARN, line)
+        }
     }
 
     // EGL objects
@@ -520,6 +524,7 @@ class WallpaperGLThread(
         gpuReported = true
         val renderer = GLES20.glGetString(GLES20.GL_RENDERER)
         val version = GLES20.glGetString(GLES20.GL_VERSION)
+        Timber.i("The GPU is %s, %s", renderer, version)
         Diagnostics.reporter.setKey("gl_renderer", "$renderer, $version")
     }
 

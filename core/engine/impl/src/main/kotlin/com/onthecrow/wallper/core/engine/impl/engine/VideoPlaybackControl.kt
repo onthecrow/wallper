@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.launch
+import timber.log.Timber
 
 /**
  * Plays a video wallpaper's [player] while the wallpaper is visible, unless the user wants it to save
@@ -59,6 +60,7 @@ internal class VideoPlaybackControl(
     private fun apply(command: Command) {
         player.setLooping(command.playback != VideoPlayback.ONCE)
         if (!command.play) {
+            if (visible.value) Timber.i("The video is held to save the battery")
             player.pause()
             return
         }

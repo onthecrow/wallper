@@ -2,6 +2,7 @@ package com.onthecrow.wallper.settings.domain
 
 import com.onthecrow.wallper.core.model.SeriesSwitch
 import com.onthecrow.wallper.core.model.VideoPlayback
+import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -13,7 +14,8 @@ import kotlinx.serialization.json.jsonPrimitive
 /**
  * What the user may change about the app as a whole; the black hole has settings of its own.
  * Stored as JSON ([encode], [decode]) with only what differs from the defaults: a setting the user never
- * changed follows the defaults of the next version. A field's name is its stored key: never rename one.
+ * changed follows the defaults of the next version ([mainListGrouping] is stored always, see there). A field's name
+ * is its stored key: never rename one.
  */
 @Serializable
 data class AppSettings(
@@ -28,10 +30,14 @@ data class AppSettings(
     /** Make a wallpaper the active one as soon as it is added. */
     val activateNewWallpapers: Boolean = true,
     /**
-     * The main list's sections: the user's own wallpapers and the collection, or by what each is, or none, one
-     * list of what is on the phone, then what can be downloaded.
+     * The main list's sections: none unless the user asks for them, one list of what is on the phone, then what can
+     * be downloaded; or the user's own wallpapers and the collection; or by what each is.
+     *
+     * Always stored: up to 4.0 the default was [MainListGrouping.SOURCE], which was therefore stored as nothing, and
+     * settings without a grouping are of that time ([decode]).
      */
-    val mainListGrouping: MainListGrouping = MainListGrouping.SOURCE,
+    @EncodeDefault
+    val mainListGrouping: MainListGrouping = MainListGrouping.NONE,
     /**
      * The main list by when each wallpaper was added, newest first unless the user turns it round: the user's own,
      * or everything on the phone while the list isn't grouped.
@@ -54,7 +60,7 @@ data class AppSettings(
      */
     val seriesSwitch: SeriesSwitch = SeriesSwitch.SHARED_GL,
 ) {
-    /** Only what differs from the defaults. */
+    /** Only what differs from the defaults, and the grouping. */
     fun encode(): String = json.encodeToString(serializer(), this)
 
     companion object {
@@ -82,9 +88,12 @@ data class AppSettings(
         private fun AppSettings.migrated(stored: JsonObject): AppSettings {
             val hidBuiltIns = stored[LEGACY_SHOW_BUILT_INS]?.jsonPrimitive?.booleanOrNull == false
             val folded = if (hidBuiltIns && COLLECTION_COLLAPSED !in stored) copy(collectionCollapsed = true) else this
+            if (GROUPING in stored) return folded
             // «Group into sections» was a switch before the list could be grouped by type: off, it is no grouping.
             val ungrouped = stored[LEGACY_GROUPED]?.jsonPrimitive?.booleanOrNull == false
-            return if (ungrouped && GROUPING !in stored) folded.copy(mainListGrouping = MainListGrouping.NONE) else folded
+            // Otherwise the list was in the sections that were the default then, maybe as the user had picked them:
+            // it stays so. Who never changed a setting has nothing stored and gets today's default.
+            return folded.copy(mainListGrouping = if (ungrouped) MainListGrouping.NONE else MainListGrouping.SOURCE)
         }
 
         private const val LEGACY_SHOW_BUILT_INS = "showBuiltInWallpapers"

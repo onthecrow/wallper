@@ -1,10 +1,9 @@
 package com.onthecrow.wallper.media
 
-import com.onthecrow.wallper.core.designsystem.component.colorpicker.HsvColor
+import com.onthecrow.wallper.core.designsystem.component.tint.TintChoice
 import com.onthecrow.wallper.core.designsystem.component.trimbar.TrimBarDefaults.MIN_DURATION_MS
 import com.onthecrow.wallper.core.model.ClipRange
 import com.onthecrow.wallper.core.model.MediaType
-import com.onthecrow.wallper.core.model.Tint
 import com.onthecrow.wallper.core.mvi.State
 import com.onthecrow.wallper.editor.domain.model.ExportStatus
 import com.onthecrow.wallper.editor.domain.model.PreparedMedia
@@ -124,28 +123,7 @@ internal val PreparedMedia.initialTrim: ClipRange
 
 /** A new wallpaper has no tint; an edited one starts from its own, the picker at its colour. */
 internal val PreparedMedia.initialTint: TintChoice
-    get() = edited?.tint?.let { TintChoice(isOn = true, color = HsvColor.fromArgb(it.argb)) } ?: TintChoice()
-
-/**
- * The tint as the editor holds it: the picker keeps its [color] while the tint [isOn] or off, so switching
- * it off and on again brings the same colour back.
- */
-internal data class TintChoice(
-    val isOn: Boolean = false,
-    val color: HsvColor = DEFAULT_COLOR,
-) {
-    /** What the wallpaper gets: nothing while it is off, or as good as off, fully transparent. */
-    val tint: Tint? get() = if (isOn) Tint(color.toArgb()).orNull() else null
-
-    companion object {
-        /**
-         * What the first switch gives: black at 30 %, the picture a little darker, so that icons and widgets
-         * read better. Black has no hue: the picker's hue thumb starts at a blue, away from the area's thumb in
-         * its corner, and that is the tone a drag up the area's right side gives first.
-         */
-        val DEFAULT_COLOR = HsvColor(hue = 210f, saturation = 0f, value = 0f, alpha = 0.3f)
-    }
-}
+    get() = TintChoice.of(edited?.tint)
 
 /**
  * The trim with its start moved in to [positionMs]; null unless the playhead is inside the kept part, past its

@@ -1,7 +1,7 @@
 <resources>
     <!-- Settings -->
     <string name="black_hole_settings_title">Black hole</string>
-    <string name="black_hole_settings_sheet">Settings</string>
+    <string name="black_hole_settings_debug">Debug settings</string>
     <string name="black_hole_kind">3D animation</string>
     <string name="black_hole_quality">Quality</string>
     <string name="black_hole_quality_auto">Auto</string>
@@ -44,7 +44,6 @@
     <string name="black_hole_layer_haze">Milky Way</string>
     <string name="black_hole_layer_bloom">Glow</string>
     <string name="black_hole_freeze_preview">Freeze preview</string>
-    <string name="black_hole_preview_drag_hint">Drag to turn the camera</string>
     <string name="black_hole_zoom_out">Zoom out with the system</string>
     <string name="black_hole_zoom_out_hint">The view pulls back a little when you unlock the phone or pull down the shade</string>
     <string name="black_hole_gyro_sensitivity">Gyroscope strength: ×%1$.2f</string>

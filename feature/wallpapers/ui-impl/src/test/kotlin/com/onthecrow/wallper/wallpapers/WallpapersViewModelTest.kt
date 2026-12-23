@@ -78,7 +78,9 @@ class WallpapersViewModelTest {
     private val unsupportedUris = mutableSetOf<String>()
     private var freeBytes = Long.MAX_VALUE
     private var builtInsSupported = true
-    private val appSettings = MutableStateFlow(AppSettings())
+    /** Most tests are of the list in its sections, by source. */
+    private val sectioned = AppSettings(mainListGrouping = MainListGrouping.SOURCE)
+    private val appSettings = MutableStateFlow(sectioned)
     private var wallpaperSet = false
     private var wallpaperChecks = 0
     private val wallpaperChanges = MutableSharedFlow<Unit>()
@@ -401,10 +403,21 @@ class WallpapersViewModelTest {
     }
 
     @Test
+    fun `the list isn't grouped unless the user groups it`() = runTest(dispatcher) {
+        wallpapers.value = listOf(wallpaper(id = 1, type = MediaType.VIDEO), builtIn(id = 5))
+        catalog.value = listOf(entry("a"))
+        appSettings.value = AppSettings()
+        val viewModel = createViewModel()
+
+        assertTrue(viewModel.state.value.entries.all { it is ListEntry.Card })
+        assertEquals(listOf("5", "1", "catalog:a"), viewModel.state.value.items.map { it.key.toString() })
+    }
+
+    @Test
     fun `ungrouped, the list is one without titles, and a folded collection's catalog is asked for`() = runTest(dispatcher) {
         wallpapers.value = listOf(wallpaper(id = 1, type = MediaType.VIDEO), builtIn(id = 5))
         catalog.value = listOf(entry("a"))
-        appSettings.value = AppSettings(collectionCollapsed = true)
+        appSettings.value = sectioned.copy(collectionCollapsed = true)
         val viewModel = createViewModel()
         assertEquals(0, catalog.subscriptionCount.value)
 
@@ -553,7 +566,7 @@ class WallpapersViewModelTest {
     fun `a folded collection doesn't ask for the catalog, and keeps its downloads out of sight unless active`() = runTest(dispatcher) {
         wallpapers.value = listOf(wallpaper(id = 1, type = MediaType.VIDEO), downloaded(id = 9, catalogId = "b"))
         catalog.value = listOf(entry("a"), entry("b"))
-        appSettings.value = AppSettings(collectionCollapsed = true)
+        appSettings.value = sectioned.copy(collectionCollapsed = true)
         val viewModel = createViewModel()
 
         assertEquals(listOf("1"), viewModel.state.value.items.map { it.key.toString() })

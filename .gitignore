@@ -35,3 +35,5 @@ local.properties
 /app/src/debug/assets/feedback-url.txt
 # The feedback form's server (a Cloudflare Worker), kept locally.
 /cloudflare/
+# The Starry Night prototype's data: `prepare.mjs` makes it out of the painting's scan.
+/prototypes/starry-night/data/

@@ -5,7 +5,8 @@ package com.onthecrow.wallper.core.model
  * [key] is stored in the database: never rename it.
  */
 enum class BuiltInWallpaper(val key: String) {
-    BLACK_HOLE("black_hole");
+    BLACK_HOLE("black_hole"),
+    STARRY_NIGHT("starry_night");
 
     companion object {
         fun fromKey(key: String): BuiltInWallpaper? = entries.find { it.key == key }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavEntry
@@ -21,6 +22,7 @@ import com.onthecrow.wallper.core.navigation.FeatureEntry
 import com.onthecrow.wallper.core.navigation.NavigationProvider
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
+import timber.log.Timber
 import javax.inject.Inject
 
 /**
@@ -69,6 +71,15 @@ internal class NavigationProviderImpl @Inject constructor(
                     }
                     is NavigationCommand.Back -> goBack()
                 }
+            }
+        }
+
+        LaunchedEffect(backStack) {
+            // By the serializer's name: a release build calls the classes something else. Without what is in the
+            // destination, which may be the address of the user's media.
+            snapshotFlow { backStack.lastOrNull() }.collect { key ->
+                val name = key?.let { entryMap[it::class] }?.serializer?.descriptor?.serialName
+                Timber.i("Screen: %s", name?.removePrefix("com.onthecrow.wallper."))
             }
         }
 

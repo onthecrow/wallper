@@ -14,87 +14,34 @@ class FramePacingTest {
     private val frames = FrameParams()
 
     @Test
-    fun `target follows activity, power save and heat`() {
-        val medium = QualityLevel.MEDIUM
-        assertEquals(60, FramePacing.targetFps(true, false, ThermalLevel.NORMAL, frames, medium))
-        assertEquals(30, FramePacing.targetFps(false, false, ThermalLevel.NORMAL, frames, medium))
-        assertEquals(15, FramePacing.targetFps(true, true, ThermalLevel.NORMAL, frames, medium))
-        assertEquals(FramePacing.STILL, FramePacing.targetFps(false, true, ThermalLevel.NORMAL, frames, medium))
-        assertEquals(24, FramePacing.targetFps(false, false, ThermalLevel.MODERATE, frames, medium))
-        assertEquals(FramePacing.STILL, FramePacing.targetFps(true, false, ThermalLevel.SEVERE, frames, medium))
-        assertEquals(30, FramePacing.targetFps(true, false, ThermalLevel.NORMAL, frames, QualityLevel.LOW))
+    fun `target follows activity, heat and quality`() {
+        assertEquals(60, fps(active = true))
+        assertEquals(30, fps())
+        assertEquals(24, fps(thermal = ThermalLevel.MODERATE))
+        assertEquals(30, fps(active = true, quality = QualityLevel.LOW))
     }
 
     @Test
-    fun `the loop sleeps through the vsyncs it would skip`() {
-        val vsync120 = 8_333_333L
-
-        // Just drew at 30 fps on 120 Hz: due at 29.2 ms, so wake at the vsync before it, after 20 ms.
-        assertEquals(20, FramePacing.sleepMs(0, 0, 30, vsync120))
-        // Woke at 25 ms: the frame is due at the next vsync, no sleeping.
-        assertEquals(0, FramePacing.sleepMs(25_000_000, 0, 30, vsync120))
-        // 60 fps on 120 Hz: due at 12.5 ms, a short sleep. A still frame or a first frame never sleeps.
-        assertEquals(4, FramePacing.sleepMs(0, 0, 60, vsync120))
-        assertEquals(0, FramePacing.sleepMs(0, 0, FramePacing.STILL, vsync120))
-        assertEquals(0, FramePacing.sleepMs(0, Long.MIN_VALUE, 30, vsync120))
+    fun `with «Save battery» the picture stands still in Battery Saver and under severe heat`() {
+        assertEquals(15, fps(active = true, savesBattery = true, powerSave = true))
+        assertEquals(FramePacing.STILL, fps(savesBattery = true, powerSave = true))
+        assertEquals(FramePacing.STILL, fps(active = true, savesBattery = true, thermal = ThermalLevel.SEVERE))
     }
 
     @Test
-    fun `a hot or hidden wallpaper expects no frames, on any API level`() {
-        val severe = FramePacing.targetFps(
-            active = true, powerSave = false, thermal = ThermalLevel.SEVERE, frames = frames, quality = QualityLevel.HIGH,
-        )
-
-        assertFalse(FramePacing.expectsFrames(visible = true, targetFps = severe))
-        assertFalse(FramePacing.expectsFrames(visible = false, targetFps = 30))
-        assertTrue(FramePacing.expectsFrames(visible = true, targetFps = 30))
+    fun `without «Save battery» nothing stops the picture`() {
+        assertEquals(30, fps(powerSave = true))
+        assertEquals(60, fps(active = true, powerSave = true))
+        assertEquals(15, fps(powerSave = true, thermal = ThermalLevel.SEVERE))
     }
 
-    @Test
-    fun `a 120 Hz display draws every second vsync at 60 fps`() {
-        val vsync = 8_333_333L
-        var last = Long.MIN_VALUE
-        var drawn = 0
-        for (i in 0 until 120) {
-            val t = i * vsync
-            if (FramePacing.isDue(t, last, 60, vsync)) { drawn++; last = t }
-        }
-
-        assertEquals(60, drawn)
-    }
-
-    @Test
-    fun `a rate that doesn't divide the display's keeps an even gap, whatever the timestamp jitter`() {
-        fun gaps(targetFps: Int, hz: Double): Set<Int> {
-            val vsync = (1e9 / hz).toLong()
-            val random = java.util.Random(1)
-            var last = Long.MIN_VALUE
-            var lastIndex = 0
-            val gaps = mutableSetOf<Int>()
-            for (i in 0 until 600) {
-                val t = (i * 1e9 / hz).toLong() + random.nextInt(100_001) - 50_000 // ±50 µs
-                if (FramePacing.isDue(t, last, targetFps, vsync)) {
-                    if (last != Long.MIN_VALUE) gaps += i - lastIndex
-                    last = t
-                    lastIndex = i
-                }
-            }
-            return gaps
-        }
-
-        assertEquals(setOf(2), gaps(60, 90.0)) // 45 fps, never above the target
-        assertEquals(setOf(3), gaps(24, 60.0)) // 20 fps
-        assertEquals(setOf(2), gaps(30, 60.0))
-        assertEquals(setOf(4), gaps(30, 120.0))
-        assertEquals(setOf(1), gaps(60, 60.0))
-    }
-
-    @Test
-    fun `a 60 Hz display draws every second vsync at 30 fps`() {
-        val vsync = 16_666_667L
-        assertTrue(FramePacing.isDue(2 * vsync, 0, 30, vsync))
-        assertFalse(FramePacing.isDue(vsync, 0, 30, vsync))
-    }
+    private fun fps(
+        active: Boolean = false,
+        savesBattery: Boolean = false,
+        powerSave: Boolean = false,
+        thermal: ThermalLevel = ThermalLevel.NORMAL,
+        quality: QualityLevel = QualityLevel.MEDIUM,
+    ) = FramePacing.targetFps(active, savesBattery, powerSave, thermal, frames, quality)
 
     @Test
     fun `a GPU that keeps up stays on High, however long its frames take at a low rate`() {

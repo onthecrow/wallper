@@ -6,6 +6,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.unit.IntSize
+import com.onthecrow.wallper.core.designsystem.component.crop.FramingState
 import com.onthecrow.wallper.core.model.Framing
 import com.onthecrow.wallper.editor.domain.model.PreparedMedia
 import kotlinx.coroutines.CoroutineScope

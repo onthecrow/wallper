@@ -147,12 +147,18 @@ internal fun SettingsScreen(
                     hasPicker = state.hasWallpaperPicker,
                     onSetClick = { onEvent(SettingsEvent.OnSetWallpaperClick) },
                 )
-                // Every wallpaper follows it, not only videos: it sits with the wallpaper, above the sections.
+                // Every wallpaper follows these two, not only videos: they sit with the wallpaper, above the sections.
                 SwitchItem(
                     title = stringResource(R.string.settings_scroll_with_pages),
                     summary = stringResource(R.string.settings_scroll_with_pages_summary),
                     checked = state.settings.scrollVideoWithPages,
                     onCheckedChange = { onEvent(SettingsEvent.OnScrollWithPagesChange(it)) },
+                )
+                SwitchItem(
+                    title = stringResource(R.string.settings_save_battery),
+                    summary = stringResource(R.string.settings_save_battery_summary),
+                    checked = state.settings.pauseVideoToSaveBattery,
+                    onCheckedChange = { onEvent(SettingsEvent.OnSaveBatteryChange(it)) },
                 )
                 VideoSection(state.settings, onEvent)
                 ListSection(state.settings, state.storageBytes, onEvent)
@@ -232,12 +238,6 @@ private fun VideoSection(settings: AppSettings, onEvent: (SettingsEvent) -> Unit
         title = stringResource(R.string.settings_playback),
         summary = stringResource(settings.videoPlayback.labelRes),
         onClick = { onEvent(SettingsEvent.OnPlaybackClick) },
-    )
-    SwitchItem(
-        title = stringResource(R.string.settings_save_battery),
-        summary = stringResource(R.string.settings_save_battery_summary),
-        checked = settings.pauseVideoToSaveBattery,
-        onCheckedChange = { onEvent(SettingsEvent.OnSaveBatteryChange(it)) },
     )
 }
 

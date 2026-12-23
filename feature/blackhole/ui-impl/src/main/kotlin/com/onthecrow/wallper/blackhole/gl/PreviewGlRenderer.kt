@@ -12,8 +12,8 @@ import kotlin.math.tanh
 /**
  * The black hole [renderer] and a [BlackHoleScene] behind a [GLSurfaceView.Renderer].
  *
- * Every member runs on the GL thread: the renderer callbacks by contract, [setConfig], [setGyroTarget]
- * and [orbitBy] through [GLSurfaceView.queueEvent]. Queued events also run while the view is paused
+ * Every member runs on the GL thread: the renderer callbacks by contract, [setConfig], [setGyroTarget],
+ * [orbitBy] and [letGoOfOrbit] through [GLSurfaceView.queueEvent]. Queued events also run while the view is paused
  * and has no context, so they only record what to draw; the renderer picks it up at the next frame,
  * when a context is current.
  *
@@ -34,7 +34,7 @@ internal class PreviewGlRenderer(
     private var hadContext = false
     private var failureReported = false
 
-    // The orbit the user dragged to; it stays after the finger lifts.
+    // How far the finger has dragged the orbit; the camera goes back once it lifts.
     private var orbitElevationDeg = 0.0
     private var orbitAzimuthDeg = 0.0
 
@@ -74,6 +74,13 @@ internal class PreviewGlRenderer(
         scene.setOrbitOffset(orbitElevationDeg, orbitAzimuthDeg)
     }
 
+    /** The finger is off: the camera goes back to where the settings have it. */
+    fun letGoOfOrbit() {
+        orbitElevationDeg = 0.0
+        orbitAzimuthDeg = 0.0
+        scene.letGoOfOrbit()
+    }
+
     override fun onSurfaceCreated(gl: GL10?, eglConfig: EGLConfig?) {
         // GLSurfaceView makes a new context after a pause: the old GPU names died with the previous one.
         if (hadContext) renderer.onContextLost()
@@ -110,7 +117,6 @@ internal class PreviewGlRenderer(
         scene.params = config.params.copy(input = config.params.input.copy(gyroEnabled = true))
         scene.manualElevationDeg = config.manualElevationDeg
         scene.manualAzimuthDeg = config.manualAzimuthDeg
-        scene.setOrbitOffset(orbitElevationDeg, orbitAzimuthDeg)
         freezeTime(config.isTimeFrozen)
     }
 

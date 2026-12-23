@@ -21,11 +21,19 @@ dependencies {
     implementation(libs.timber)
 }
 
-// Compiles the shaders for every quality level without a device (scripts/validate_blackhole_shaders.py).
+// BundledPreviewTest sums the sources and the assets of the black hole's look: a change to them that leaves the classes
+// as they were (a comment, a shader) has to run it again, not take its last result.
+tasks.withType<Test>().configureEach {
+    inputs.files(fileTree("src/main"), fileTree("../logic-api/src/main"))
+        .withPropertyName("lookSources")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
+// Compiles the shaders for every quality level without a device (scripts/validate_shaders.py).
 val validateShaders = tasks.register<Exec>("validateBlackHoleShaders") {
     group = "verification"
     description = "Compiles the black hole shaders as GLSL ES 3.00 for every quality level."
     workingDir = rootDir
-    commandLine("python3", "scripts/validate_blackhole_shaders.py")
+    commandLine("python3", "scripts/validate_shaders.py", "blackhole")
 }
 tasks.named("check") { dependsOn(validateShaders) }

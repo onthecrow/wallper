@@ -9,6 +9,7 @@ import com.onthecrow.wallper.wallpapers.domain.ActivateWallpaperUseCase
 import com.onthecrow.wallper.wallpapers.domain.SaveWallpaperGroupUseCase
 import com.onthecrow.wallper.wallpapers.mapper.isGroup
 import javax.inject.Inject
+import timber.log.Timber
 
 internal class SaveWallpaperGroupUseCaseImpl @Inject constructor(
     private val wallpapersRepository: WallpapersRepository,
@@ -26,6 +27,7 @@ internal class SaveWallpaperGroupUseCaseImpl @Inject constructor(
         require(memberIds.isNotEmpty()) { "A group needs members" }
         if (id == null) {
             val newId = wallpapersRepository.insertGroup(memberIds, slideDuration, transition, shuffle, tint)
+            Timber.i("Series %d is new: %s, each for %s, %s, shuffle=%b, %s", newId, memberIds, slideDuration, transition, shuffle, tint)
             // Like a new wallpaper from the editor.
             if (appSettings.settings.value.activateNewWallpapers) activateWallpaperUseCase(newId)
             return newId
@@ -33,6 +35,7 @@ internal class SaveWallpaperGroupUseCaseImpl @Inject constructor(
         val old = checkNotNull(wallpapersRepository.get(id)) { "No wallpaper $id" }
         check(old.isGroup) { "Wallpaper $id isn't a group" }
         wallpapersRepository.updateGroup(id, memberIds, slideDuration, transition, isActive = old.isActive, shuffle = shuffle, tint = tint)
+        Timber.i("Series %d is edited: %s, each for %s, %s, shuffle=%b, %s", id, memberIds, slideDuration, transition, shuffle, tint)
         return id
     }
 }

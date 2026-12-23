@@ -69,6 +69,7 @@ internal class TransformerVideoExporter @Inject constructor(
         val startedAt = SystemClock.elapsedRealtime()
         val transformer = getTransformer(
             onCompleted = {
+                Timber.i("Exported in %d ms", SystemClock.elapsedRealtime() - startedAt)
                 trySend(ExportStatus.Success)
                 close()
             },
@@ -84,6 +85,7 @@ internal class TransformerVideoExporter @Inject constructor(
                 output = output.after(fallback)
             },
         )
+        Timber.i("Exports %s out of %s: %s", output, inputPath, metadata)
         transformer.start(item, outputPath)
         trySend(ExportStatus.InProgress(output = output))
         val progressJob = launch {
@@ -214,7 +216,7 @@ internal class TransformerVideoExporter @Inject constructor(
     private fun MediaMetadataRetriever.extractFloatMetadata(metadataKey: Int): Float =
         extractMetadata(metadataKey)?.toFloat() ?: throw IllegalStateException("Can't retrieve metadata!")
 
-    private class VideoMetadata(val width: Float, val height: Float, val rotation: Float, val durationMs: Long) {
+    private data class VideoMetadata(val width: Float, val height: Float, val rotation: Float, val durationMs: Long) {
         val displayWidth: Float get() = if (rotation % 180f == 0f) width else height
         val displayHeight: Float get() = if (rotation % 180f == 0f) height else width
     }

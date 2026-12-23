@@ -1,5 +1,10 @@
 package com.onthecrow.wallper.core.designsystem.component
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -80,6 +85,26 @@ fun EditorListButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
             contentDescription = stringResource(R.string.editor_list),
             tint = MaterialTheme.colorScheme.primary,
         )
+    }
+}
+
+/** Undoes every change made on the screen, or what else [description] says. Appears once there is one. */
+@Composable
+fun ResetButton(
+    visible: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    description: String = stringResource(R.string.reset),
+) {
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = fadeIn() + scaleIn(initialScale = 0.5f),
+        exit = fadeOut() + scaleOut(targetScale = 0.5f),
+    ) {
+        IconButton(onClick = onClick) {
+            Icon(painter = painterResource(R.drawable.ic_reset), contentDescription = description)
+        }
     }
 }
 

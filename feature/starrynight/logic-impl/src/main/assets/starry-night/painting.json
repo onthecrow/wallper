@@ -1,0 +1,26 @@
+{
+  "aspect": 1.246377,
+  "pictureWidth": 3072,
+  "pictureHeight": 2464,
+  "pictureLevels": 8,
+  "maskWidth": 2048,
+  "maskHeight": 1643,
+  "glowWidth": 512,
+  "glowHeight": 411,
+  "fieldWidth": 1024,
+  "fieldHeight": 822,
+  "driftWidth": 512,
+  "driftHeight": 411,
+  "cellRows": 822,
+  "moon": {
+    "x": 1.139125,
+    "y": 0.1721,
+    "radius": 0.147813
+  },
+  "cypress": {
+    "x": 0.316463,
+    "halfWidth": 0.27,
+    "top": 0.047937,
+    "base": 0.920031
+  }
+}

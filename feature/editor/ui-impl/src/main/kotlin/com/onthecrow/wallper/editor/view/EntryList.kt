@@ -69,6 +69,7 @@ import com.onthecrow.nimbus.NimbusEffect
 import com.onthecrow.nimbus.NimbusLayer
 import com.onthecrow.nimbus.NimbusMotion
 import com.onthecrow.nimbus.nimbus
+import com.onthecrow.wallper.core.designsystem.component.PicturePlaceholder
 import com.onthecrow.wallper.editor.EditorEntry
 import com.onthecrow.wallper.editor.ui.R
 
@@ -191,16 +192,20 @@ internal fun EntryList(
             verticalArrangement = Arrangement.spacedBy(MediaListDefaults.Padding),
         ) {
             items(entries, key = { it.key }) { entry ->
+                val isCurrent = entry.key == currentKey
                 MediaCard(
                     item = entry,
-                    isCurrent = entry.key == currentKey,
+                    isCurrent = isCurrent,
                     glows = isOpen,
                     onClick = { onEntryClick(entry.key) },
                     onRemoveClick = { onRemoveClick(entry.key) }.takeIf { canRemove },
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(1f)
-                        .animateItem(),
+                        // The glow of a card that fades would be cut to the card's bounds, as in the main list.
+                        .then(
+                            if (isCurrent) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null) else Modifier.animateItem()
+                        ),
                 )
             }
             if (onAddClick != null) {
@@ -246,7 +251,9 @@ private fun MediaCard(
                 if (isCurrent) contentDescription = currentDescription
             },
     ) {
-        Box(Modifier.fillMaxSize().background(PlaceholderColor)) {
+        Box(Modifier.fillMaxSize()) {
+            // A media still being copied has its progress in the middle.
+            PicturePlaceholder(Modifier.matchParentSize(), showsIcon = item.picturePath == null && item.isReady)
             if (item.picturePath != null) {
                 AsyncImage(
                     model = item.picturePath,
@@ -256,7 +263,11 @@ private fun MediaCard(
                 )
             }
             if (!item.isReady) {
-                CircularProgressIndicator(Modifier.align(Alignment.Center).size(32.dp), color = LabelColor, strokeWidth = 3.dp)
+                CircularProgressIndicator(
+                    modifier = Modifier.align(Alignment.Center).size(32.dp),
+                    color = if (item.picturePath == null) MaterialTheme.colorScheme.onSecondaryContainer else LabelColor,
+                    strokeWidth = 3.dp,
+                )
             }
             if (onRemoveClick != null) {
                 Box(Modifier.align(Alignment.TopEnd).cornerShade(Alignment.TopEnd)) {
@@ -405,7 +416,6 @@ internal object MediaListDefaults {
 
 /** The main list's card shape and colours. */
 private val CardShape = RoundedCornerShape(12.dp)
-private val PlaceholderColor = Color(0xFF050507)
 private val ActionColor = Color(0xFFBDBDBD)
 private val LabelColor = Color(0xFFF5F5F5)
 private val LabelOnFilledColor = Color(0xFF212121)

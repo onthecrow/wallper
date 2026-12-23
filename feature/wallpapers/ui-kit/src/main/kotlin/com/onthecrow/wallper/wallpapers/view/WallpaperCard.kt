@@ -24,7 +24,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -51,6 +53,7 @@ import com.onthecrow.nimbus.NimbusLayer
 import com.onthecrow.nimbus.NimbusMotion
 import com.onthecrow.nimbus.nimbus
 import com.onthecrow.wallper.core.designsystem.R as DesignR
+import com.onthecrow.wallper.core.designsystem.component.PicturePlaceholder
 import com.onthecrow.wallper.core.model.BuiltInWallpaper
 import com.onthecrow.wallper.wallpapers.model.WallpaperItem
 import com.onthecrow.wallper.wallpapers.kit.R
@@ -114,13 +117,9 @@ fun WallpaperCard(
     }
 }
 
-/**
- * The pencil of a wallpaper: its editor, or a built-in's settings. An optimised video keeps no original to edit:
- * it has none.
- */
+/** The pencil of a wallpaper: its editor, or a built-in's settings. */
 @Composable
 private fun EditButton(wallpaper: WallpaperItem, onClick: () -> Unit) {
-    if (wallpaper.isOptimised) return
     IconButton(onClick = onClick, colors = IconButtonDefaults.iconButtonColors(contentColor = ActionColor)) {
         Icon(
             painter = painterResource(DesignR.drawable.ic_edit),
@@ -129,10 +128,10 @@ private fun EditButton(wallpaper: WallpaperItem, onClick: () -> Unit) {
     }
 }
 
-/** The card's pencil alone, top right over its corner's shade: a series' member row. */
+/** The pencil top right over its corner's shade, for what can be edited: a series' member row. */
 @Composable
 fun BoxScope.CornerEditButton(wallpaper: WallpaperItem, onClick: () -> Unit) {
-    if (wallpaper.isOptimised) return
+    if (!wallpaper.isEditable) return
     Box(
         modifier = Modifier
             .align(Alignment.TopEnd)
@@ -143,18 +142,30 @@ fun BoxScope.CornerEditButton(wallpaper: WallpaperItem, onClick: () -> Unit) {
 }
 
 /**
- * The wallpaper's picture, scaled to fill and cut evenly on the sides that don't fit. Until a built-in's
- * preview or a series' picture is made there is no picture, only the colour behind it.
+ * The wallpaper's picture, scaled to fill and cut evenly on the sides that don't fit. Until it is there (a
+ * built-in's preview or a series' picture is made in the background) or where it can't be read, the
+ * [PicturePlaceholder].
  */
 @Composable
 fun WallpaperPicture(wallpaper: WallpaperItem, modifier: Modifier = Modifier) {
-    Box(modifier = modifier.then(if (wallpaper.isPictureMade) Modifier.background(BuiltInPlaceholderColor) else Modifier)) {
-        wallpaper.picturePath?.let { picturePath ->
+    val picturePath = wallpaper.picturePath
+    // A file that is there already is read in a frame or two, which the icon would only flash in; one that was
+    // waited for takes the icon's place when it is drawn.
+    var isDrawn by remember { mutableStateOf(picturePath != null) }
+    val showsPlaceholder = picturePath == null || !isDrawn
+    Box(modifier = modifier) {
+        if (showsPlaceholder || wallpaper.isPictureMade) {
+            // A video not downloaded has its download icon in the middle.
+            PicturePlaceholder(Modifier.matchParentSize(), showsIcon = showsPlaceholder && wallpaper.isDownloaded)
+        }
+        if (picturePath != null) {
             AsyncImage(
                 modifier = Modifier.fillMaxSize(),
                 model = picturePath,
                 contentScale = ContentScale.Crop,
                 contentDescription = null,
+                onSuccess = { isDrawn = true },
+                onError = { isDrawn = false },
             )
         }
     }
@@ -284,6 +295,7 @@ private fun Color.vivid(): Color {
 private fun WallpaperItem.labelRes(): Int = when {
     isGroup -> R.string.series
     builtIn == BuiltInWallpaper.BLACK_HOLE -> R.string.animation_3d
+    builtIn == BuiltInWallpaper.STARRY_NIGHT -> R.string.animation_2d
     isOptimised -> R.string.optimised
     else -> R.string.original
 }
@@ -309,9 +321,6 @@ private fun WallpaperLabel(text: String, isOutlined: Boolean, modifier: Modifier
         style = MaterialTheme.typography.labelSmall,
     )
 }
-
-/** Shown until a built-in's preview is rendered. */
-private val BuiltInPlaceholderColor = Color(0xFF050507)
 
 /**
  * Material palette, muted: grey 400 for the actions, grey 100 for the label and grey 900 for the text on the

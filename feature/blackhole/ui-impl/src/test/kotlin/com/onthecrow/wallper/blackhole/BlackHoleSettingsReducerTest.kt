@@ -172,11 +172,12 @@ class BlackHoleSettingsReducerTest {
     }
 
     @Test
-    fun `the sheet opens and closes`() = runTest {
-        val closed = reducer.reduce(BlackHoleSettingsState(), BlackHoleSettingsEvent.OnPanelToggle)
+    fun `the gear's settings are closed at first, open and close`() = runTest {
+        assertFalse(BlackHoleSettingsState().isPanelExpanded)
+        val open = reducer.reduce(BlackHoleSettingsState(), BlackHoleSettingsEvent.OnPanelToggle)
 
-        assertFalse(closed.isPanelExpanded)
-        assertTrue(reducer.reduce(closed, BlackHoleSettingsEvent.OnPanelToggle).isPanelExpanded)
+        assertTrue(open.isPanelExpanded)
+        assertFalse(reducer.reduce(open, BlackHoleSettingsEvent.OnPanelToggle).isPanelExpanded)
     }
 
     @Test

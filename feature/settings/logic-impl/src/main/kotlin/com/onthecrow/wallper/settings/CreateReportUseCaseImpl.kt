@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import androidx.core.content.pm.PackageInfoCompat
 import com.onthecrow.wallper.core.coroutines.DispatchersProvider
+import com.onthecrow.wallper.settings.domain.AppLog
 import com.onthecrow.wallper.settings.domain.CreateReportUseCase
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.withContext
@@ -14,11 +15,13 @@ import java.util.Date
 import javax.inject.Inject
 
 /**
- * The report goes to the cache; it's made only from the feedback form, after the first unlock. The log is the app's own: since Android 7 an app reads only
- * its own lines, the wallpaper service's included, as long as they are still in the log buffer.
+ * The report goes to the cache; it's made only from the feedback form, after the first unlock. First the app's own log
+ * ([AppLog]), days of it, then the system's: what the system's libraries said in the app's processes (codecs, drivers), as
+ * long as it is still in the log buffer. Since Android 7 an app reads only its own lines there.
  */
 internal class CreateReportUseCaseImpl @Inject constructor(
     @param:ApplicationContext private val context: Context,
+    private val appLog: AppLog,
     private val dispatchersProvider: DispatchersProvider,
 ) : CreateReportUseCase {
 
@@ -29,8 +32,10 @@ internal class CreateReportUseCaseImpl @Inject constructor(
         val file = File(dir, REPORT_FILE)
         file.bufferedWriter().use { writer ->
             writeAbout(writer)
-            writer.appendLine()
-            writeLog(writer)
+            writer.appendLine("\n--- Wallper's log")
+            writer.append(appLog.tail(MAX_APP_LOG_CHARS))
+            writer.appendLine("\n--- The system's log")
+            writer.append(systemLog().tailOfLines(MAX_SYSTEM_LOG_CHARS))
         }
         file.absolutePath
     }
@@ -41,24 +46,28 @@ internal class CreateReportUseCaseImpl @Inject constructor(
         writer.appendLine("Created ${Date()}")
     }
 
-    private fun writeLog(writer: Writer) {
-        runCatching {
-            val process = ProcessBuilder("logcat", "-d", "-v", "threadtime", "-t", LOG_LINES.toString())
-                .redirectErrorStream(true)
-                .start()
-            process.inputStream.bufferedReader().use { log -> log.copyTo(writer) }
-            process.waitFor()
-        }.onFailure { error ->
-            Timber.e(error, "Can't read the log for a report")
-            writer.appendLine("The log couldn't be read: $error")
-        }
+    private fun systemLog(): String = runCatching {
+        val process = ProcessBuilder("logcat", "-d", "-v", "threadtime", "-t", LOG_LINES.toString())
+            .redirectErrorStream(true)
+            .start()
+        process.inputStream.bufferedReader().use { it.readText() }.also { process.waitFor() }
+    }.getOrElse { error ->
+        Timber.e(error, "Can't read the log for a report")
+        "The log couldn't be read: $error"
     }
 
-    private companion object {
+    /** The end of it, [maxChars] at most, from the start of a line. */
+    private fun String.tailOfLines(maxChars: Int) = if (length <= maxChars) this else takeLast(maxChars).substringAfter('\n')
+
+    internal companion object {
         /** Shared with the FileProvider's paths in ui-impl. */
-        const val REPORTS_DIR = "reports"
-        const val REPORT_FILE = "wallper-report.txt"
-        const val LOG_LINES = 5_000
+        private const val REPORTS_DIR = "reports"
+        private const val REPORT_FILE = "wallper-report.txt"
+        private const val LOG_LINES = 5_000
+
+        /** Together, with the lines about the phone, less than a feedback takes ([SendFeedbackUseCaseImpl]). */
+        const val MAX_APP_LOG_CHARS = 120_000
+        const val MAX_SYSTEM_LOG_CHARS = 58_000
     }
 }
 

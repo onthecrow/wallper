@@ -7,6 +7,7 @@ import com.onthecrow.wallper.wallpapers.domain.UpdateWallpaperUseCase
 import com.onthecrow.wallper.wallpapers.domain.model.NewWallpaper
 import com.onthecrow.wallper.wallpapers.mapper.toEntity
 import javax.inject.Inject
+import timber.log.Timber
 
 internal class UpdateWallpaperUseCaseImpl @Inject constructor(
     private val mediaStorage: MediaStorage,
@@ -18,6 +19,7 @@ internal class UpdateWallpaperUseCaseImpl @Inject constructor(
         // A downloaded catalog video stays one, optimised or not.
         val new = wallpaper.toEntity(id = id, isActive = old.isActive).copy(remoteId = old.remoteId)
         wallpapersRepository.update(new)
+        Timber.i("Wallpaper %d is edited: %s", id, wallpaper)
         // Only now: until the update the wallpaper may still be showing them.
         (old.files - new.files).forEach(mediaStorage::delete)
     }

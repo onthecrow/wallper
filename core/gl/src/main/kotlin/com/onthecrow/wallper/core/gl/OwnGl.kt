@@ -2,6 +2,7 @@ package com.onthecrow.wallper.core.gl
 
 import android.os.Handler
 import android.view.SurfaceHolder
+import timber.log.Timber
 
 /**
  * A GL thread of its own for each renderer, replaced as a whole when it breaks or hangs ([RestartableGl]):
@@ -71,6 +72,12 @@ class OwnGl(
         override fun fail(renderer: R, error: Throwable) {
             val session = gl.current.takeIf { it.renderer === renderer } ?: return
             gl.fail(session, error)
+        }
+
+        override fun restart(renderer: R, error: Throwable) {
+            val session = gl.current.takeIf { it.renderer === renderer } ?: return
+            Timber.e(error, "The renderer failed: a new GL thread")
+            gl.restart(session, "the renderer failed")
         }
 
         override fun show() = gl.attach()

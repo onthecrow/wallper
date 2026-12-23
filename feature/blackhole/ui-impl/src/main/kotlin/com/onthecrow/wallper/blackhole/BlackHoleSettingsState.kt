@@ -26,7 +26,7 @@ internal data class BlackHoleSettingsState(
     /** [settings] on top of the defaults and the tables they need; the reducer keeps them in step. */
     val params: BlackHoleParams = settings.applyTo(BlackHoleParams()),
     val wantedTablesKey: LensTableKey = lensTableKey(params, settings.quality.startLevel),
-    /** Debuggable builds only: the frame stats over the preview and the button to the debug renderer. */
+    /** Debuggable builds only: the bar has a gear for the settings, the frame stats and the debug renderer. */
     val isDebugAvailable: Boolean = false,
     /** Stops the preview's animation; never stored, the wallpaper doesn't see it. */
     val isTimeFrozen: Boolean = false,
@@ -39,7 +39,8 @@ internal data class BlackHoleSettingsState(
     val gpuMs: Double? = null,
     /** The shaders don't build on this device. */
     val renderFailure: String? = null,
-    val isPanelExpanded: Boolean = true,
+    /** What the gear opens is there. */
+    val isPanelExpanded: Boolean = false,
     val isAdvancedExpanded: Boolean = false,
 ) : State {
 

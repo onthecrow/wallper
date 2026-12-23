@@ -37,7 +37,7 @@ internal class MediaInspector @Inject constructor(
                 }
             }?.any { it.contains(MIME_VIDEO) } ?: false
         } catch (error: Throwable) {
-            Timber.e(error)
+            Timber.e(error, "Can't tell whether the media is a video")
             false
         }
     }
@@ -96,7 +96,7 @@ internal class MediaInspector @Inject constructor(
         return try {
             context.contentResolver.openFileDescriptor(uri.toUri(), "r")
         } catch (error: Throwable) {
-            Timber.e(error)
+            Timber.e(error, "Can't open the media")
             null
         }
     }

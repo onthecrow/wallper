@@ -15,9 +15,9 @@
     <string name="settings_playback_once">Play once</string>
     <string name="settings_playback_once_description">From the start each time you turn on the screen, then stays on its last frame. Easiest on the battery</string>
     <string name="settings_save_battery">Save battery</string>
-    <string name="settings_save_battery_summary">Pause videos in Battery Saver and when the phone is hot</string>
+    <string name="settings_save_battery_summary">Pause videos and animations in Battery Saver and when the phone is hot</string>
     <string name="settings_scroll_with_pages">Move with home screen pages</string>
-    <string name="settings_scroll_with_pages_summary">Original videos pan and the black hole turns as you swipe between pages</string>
+    <string name="settings_scroll_with_pages_summary">Original videos and the painting pan, and the black hole turns, as you swipe between pages</string>
     <string name="settings_section_list">Wallpaper list</string>
     <string name="settings_activate_new">Use new wallpapers right away</string>
     <string name="settings_activate_new_summary">A wallpaper you add becomes the current one</string>

@@ -3,6 +3,7 @@
     <string name="original">Original</string>
     <string name="optimised">Optimised</string>
     <string name="animation_3d">3D animation</string>
+    <string name="animation_2d">2D animation</string>
     <string name="active_wallpaper">Active wallpaper</string>
     <string name="series">Series</string>
     <string name="group_picked">Chosen</string>
