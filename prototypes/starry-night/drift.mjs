@@ -2,7 +2,8 @@
 // each of them goes along the painted ones and ends at a corner. The scan is moved as a whole, so what it needs is an even flow: one that bends
 // and squeezes the paint as little as it can and is nowhere still, along the painted strokes. Which way it goes is the author's drawings (22.12.2026):
 // the great wave and both swirls are one stream, down into the big swirl, back up along its left side, over the top to the left, down, and under it
-// all to the right into the small swirl. What lies below goes the other way, out of the middle of both swirls to the left. Paint also goes under what stands before the sky, the stars, the cypress, the hills, and comes out from under it.
+// all to the right into the small swirl. What lies below goes the other way, out of the middle of both swirls to the left, and the light
+// band over the hills to the right again. Paint also goes under what stands before the sky, the stars, the cypress, the hills, and comes out from under it.
 
 // Ways to go, in heights of the picture; a stream is told what is written here and nothing else.
 export const WAYS = {
@@ -32,7 +33,8 @@ export const WAYS = {
     [[0.624, 0.36], [0.62, 0.344], [0.614, 0.325], [0.603, 0.305], [0.585, 0.287], [0.555, 0.273], [0.52, 0.275], [0.488, 0.297]],
     [[0.852, 0.55], [0.836, 0.544], [0.818, 0.537], [0.798, 0.535], [0.77, 0.541], [0.735, 0.55]], [[0.81, 0.455], [0.797, 0.468], [0.788, 0.485], [0.775, 0.503], [0.755, 0.52], [0.725, 0.535]],
     [[0.606, 0.357], [0.602, 0.341], [0.592, 0.319], [0.577, 0.298], [0.555, 0.284]], [[0.45, 0.338], [0.416, 0.4], [0.375, 0.454], [0.321, 0.487], [0.266, 0.492]], [[0.518, 0.584], [0.423, 0.597], [0.341, 0.573], [0.266, 0.57]]],
-  light: [[[1.317, 0.43], [1.247, 0.434], [1.152, 0.454], [1.084, 0.502], [1.016, 0.557], [0.914, 0.587], [0.764, 0.601], [0.573, 0.625], [0.389, 0.671], [0.26, 0.686], [0.158, 0.685], [0.082, 0.679], [0.014, 0.659], [-0.068, 0.638]]],
+  light: [ // the light band over the hills, to the right and up
+    [[-0.068, 0.638], [0.014, 0.659], [0.082, 0.679], [0.158, 0.685], [0.26, 0.686], [0.389, 0.671], [0.573, 0.625], [0.764, 0.601], [0.914, 0.587], [1.016, 0.557], [1.084, 0.502], [1.152, 0.454], [1.247, 0.434], [1.317, 0.43]]],
 };
 // Where a stream (`streams.mjs`) has a part that goes a way of its own: the part's name, and round it a line; only what is of that stream inside it.
 export const PARTS = [
