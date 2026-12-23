@@ -1,6 +1,6 @@
 // Places: x is 0..uAspect, y is 0..1 of the painting's height, y goes down.
-uniform highp sampler2D uField;   // the strokes' direction times their speed: sky xy, ground xy
-uniform highp sampler2D uMask;    // ground in front of the sky, trees, houses, lit windows
+uniform highp sampler2D uField;   // the strokes' direction times their speed: sky xy, and that of what is in uLayers
+uniform highp sampler2D uMask;    // the land in front of the sky, its trees, the land with the steeple, lit windows; the cypress and the village are in uCells
 uniform highp sampler2D uStarMap; // how much of a star's halo it is, which star
 uniform highp sampler2D uStir;    // how far a finger has pushed the paint
 uniform float uAspect;

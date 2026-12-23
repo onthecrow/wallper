@@ -1,6 +1,5 @@
-package com.onthecrow.wallper.media.crop
+package com.onthecrow.wallper.core.model
 
-import com.onthecrow.wallper.core.model.CropRect
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.test.Test

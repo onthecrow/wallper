@@ -10,6 +10,7 @@
     <string name="save">SAVE</string>
     <string name="editor_list">All wallpapers</string>
     <string name="back">Back</string>
+    <string name="reset">Undo all changes</string>
     <string name="show">Show</string>
     <string name="hide">Hide</string>
     <string name="leave">Leave</string>

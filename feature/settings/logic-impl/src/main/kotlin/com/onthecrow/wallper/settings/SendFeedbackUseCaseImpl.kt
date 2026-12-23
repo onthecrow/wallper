@@ -24,8 +24,7 @@ internal fun interface AboutApp {
  * The form goes to a server of its own ([FeedbackAddress]), which passes it on to the author. Only an https
  * address is used; with none the form can't send.
  *
- * With [Feedback.attachLog] the report ([CreateReportUseCase]) is made and its end sent along, as much as the
- * server takes.
+ * With [Feedback.attachLog] the report ([CreateReportUseCase]) is made and sent along.
  */
 internal class SendFeedbackUseCaseImpl @Inject constructor(
     private val address: FeedbackAddress,
@@ -61,7 +60,10 @@ internal class SendFeedbackUseCaseImpl @Inject constructor(
             log?.let { put("log", it) }
         }
         return when (val status = http.post(url, body.toString())) {
-            in 200..299 -> FeedbackResult.SENT
+            in 200..299 -> {
+                Timber.i("Feedback sent, %s", if (log != null) "${log.length} characters of the log with it" else "without the log")
+                FeedbackResult.SENT
+            }
             STATUS_TOO_MANY -> FeedbackResult.TOO_MANY
             else -> {
                 Timber.e("The server refused the feedback: %d", status)
@@ -70,7 +72,7 @@ internal class SendFeedbackUseCaseImpl @Inject constructor(
         }
     }
 
-    /** The end of the report, where the latest lines are; null if it can't be made: the message goes without it. */
+    /** The report, which is made to fit; null if it can't be made: the message goes without it. */
     private suspend fun readLog(): String? = try {
         val path = createReportUseCase()
         withContext(dispatchersProvider.io) { File(path).readText().takeLast(MAX_LOG_CHARS) }
@@ -81,8 +83,8 @@ internal class SendFeedbackUseCaseImpl @Inject constructor(
         null
     }
 
-    private companion object {
-        const val STATUS_TOO_MANY = 429
+    internal companion object {
+        private const val STATUS_TOO_MANY = 429
 
         /** The server takes 256 KB of log in a body of 300 KB: this leaves room for what JSON adds to line ends. */
         const val MAX_LOG_CHARS = 180_000

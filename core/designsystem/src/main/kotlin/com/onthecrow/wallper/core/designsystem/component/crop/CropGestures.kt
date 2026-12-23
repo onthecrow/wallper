@@ -1,4 +1,4 @@
-package com.onthecrow.wallper.media.crop
+package com.onthecrow.wallper.core.designsystem.component.crop
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown

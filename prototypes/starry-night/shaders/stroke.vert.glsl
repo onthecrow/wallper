@@ -45,19 +45,12 @@ void main() {
             float soft = min(2.4 * speed / way, 0.5); start = room * age; vThere = smoothstep(0.0, soft, age) * smoothstep(0.0, soft, 1.0 - age); // It comes and goes in its place, slowly.
         } else if (kind == 3 || kind == 4) // Like grass in the wind: forward and back along its line, less where the line ends.
             start += min(kind == 3 ? LEAVES : GRASS, min(home, room - home) * total * 0.6) / total * breeze(point(stroke, int(aShape.w * 15.0 + 0.5)), kind == 3 ? uClock.z : uClock.w, (aRandom.z - 0.5) * 0.8);
-#ifdef CELLS
-        start = home; // where it was painted
-#endif
         start = clamp(start + thrown / total, 0.0, room);
         if (kind == 0) { line(stroke, home + 0.5 * len, end, p, left); vShift = aColor.rgb - textureLod(uSky, toUv(p), 2.5).rgb; } // From its own paint's colour to its way's.
         line(stroke, home + k * len, end, p, left); vPaint = p + left * edge * half_;
         line(stroke, start + k * len, end, p, left); p += left * (edge * width + aside);
     }
-#ifdef CELLS
-    vShift = vec3(hash(vec2(float(stroke), 5.0)), kind == 2 ? 1.0 : 0.0, kind == 1 ? 1.0 : 0.0); vThere = 1.0;
-#else
     p += stir(p); if (kind > 1 && kind < 6) p += sway(p);
-#endif
 
     vColor = aColor.rgb * (1.0 + r.w * 0.22 * boil);
     vAt = vec2(k, edge); vSeed = aRandom.w * 7.0 + aRandom.z;

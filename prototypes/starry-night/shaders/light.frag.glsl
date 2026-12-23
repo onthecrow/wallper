@@ -1,7 +1,7 @@
 // Light on the paint's relief, the stars' and the windows' glow.
 in vec2 vUv;
 layout(location = 0) out vec4 oColor;
-uniform sampler2D uPicture, uHeight;
+uniform sampler2D uPicture, uHeight, uCells;
 uniform vec2 uPixel;    // one pixel of the picture
 uniform float uRelief;  // 0 none, 1 strong
 uniform vec2 uLight;    // where the light comes from, across the picture
@@ -19,12 +19,12 @@ void main() {
         c += max(shine, 0.0) * uRelief * 0.26 * (0.05 + c * 1.2);
     }
     vec2 screen = uView.xy + vUv * uView.zw, p = screen - stir(screen);
-    vec4 star = texture(uStarMap, toUv(p));
+    vec4 star = texture(uStarMap, toUv(p)); float open = (1.0 - texture(uMask, toUv(p)).r) * (1.0 - texture(uCells, toUv(p - sway(p))).b); // the sky, where nothing stands before it
     float beat = sin(uStarTime * (0.7 + star.g * 0.8) + star.g * 40.0) * 0.6 + sin(uStarTime * (1.9 + star.g) + star.g * 90.0) * 0.4;
-    float glow = star.b * uOn.y * (1.0 - texture(uMask, toUv(p - sway(p))).r);
+    float glow = star.b * uOn.y * open;
     c *= 1.0 + glow * beat * 0.16; c += glow * (0.5 + 0.5 * beat) * vec3(0.10, 0.085, 0.03);
     // The moon: rings of light go out from it, a gleam runs along the crescent the way its paint goes.
-    vec2 m = p - uMoon.xy; float far = length(m) / uMoon.z, up = uOn.y * (1.0 - texture(uMask, toUv(p - sway(p))).r);
+    vec2 m = p - uMoon.xy; float far = length(m) / uMoon.z, up = uOn.y * open;
     if (far < 1.7 && up > 0.0) {
         float ring = sin(far * 13.0 - uStarTime * 1.3) * 0.65 + sin(far * 21.0 - uStarTime * 1.9 + 1.7) * 0.35, near = smoothstep(1.7, 0.8, far) * smoothstep(0.30, 0.55, far);
         c *= 1.0 + up * near * ring * (ring > 0.0 ? 0.17 : 0.07); c += up * near * max(ring, 0.0) * vec3(0.07, 0.065, 0.025);

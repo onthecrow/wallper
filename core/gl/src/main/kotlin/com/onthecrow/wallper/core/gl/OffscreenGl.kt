@@ -12,6 +12,7 @@ import androidx.core.graphics.createBitmap
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Executors
@@ -34,7 +35,8 @@ class OffscreenGl(threadName: String) {
     /**
      * [draw] draws [width] x [height] into the framebuffer it is given, which is bound, in a context of its own,
      * and frees what it made there. The picture is written to [file] if it returns true, scaled down to
-     * [savedWidth]. Throws when this device has no OpenGL ES 3.0, and whatever [draw] throws.
+     * [savedWidth]. Throws when this device has no OpenGL ES 3.0, when the file can't be written, and whatever [draw]
+     * throws.
      *
      * @return what [draw] did.
      */
@@ -109,9 +111,13 @@ class OffscreenGl(threadName: String) {
         raw.recycle()
         file.parentFile?.mkdirs()
         val temp = File(file.path + ".tmp")
-        temp.outputStream().use { flipped.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        // Neither says why, and a full disk may be it.
+        val isWritten = temp.outputStream().use { flipped.compress(Bitmap.CompressFormat.PNG, 100, it) }
         flipped.recycle()
-        temp.renameTo(file)
+        if (!isWritten || !temp.renameTo(file)) {
+            temp.delete()
+            throw IOException("Can't write ${file.name}")
+        }
     }
 
     private fun chooseConfig(display: EGLDisplay): EGLConfig {

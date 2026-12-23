@@ -37,13 +37,16 @@ class BundledPreviewTest {
         val LOOK_SOURCES = listOf(
             "logic-impl/$SOURCES/renderer/StarryNightRenderer",
             "logic-impl/$SOURCES/renderer/PaintingOnGpu",
+            "logic-impl/$SOURCES/scene/PaintedScreen",
             "logic-impl/$SOURCES/scene/StarryNightFrame",
+            "logic-api/$SOURCES/scene/PaintingCrop",
             "logic-api/$SOURCES/scene/PaintingFit",
+            "logic-api/$SOURCES/scene/PaintingSpeedups",
             "logic-api/$SOURCES/scene/PaintingView",
             "logic-api/$SOURCES/scene/StarryNightSettings",
         )
 
         /** Of what the bundled picture was drawn from. */
-        const val LOOK_CRC = 318180414L
+        const val LOOK_CRC = 196356939L
     }
 }

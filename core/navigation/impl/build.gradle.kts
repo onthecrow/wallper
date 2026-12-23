@@ -11,6 +11,7 @@ android {
 dependencies {
     api(projects.core.navigation.api)
     implementation(libs.androidx.navigation3.ui)
+    implementation(libs.timber)
     // Per-entry ViewModelStore with a default factory, so hiltViewModel() and SavedStateHandle work.
     implementation(libs.androidx.lifecycle.viewmodel.navigation3)
 }

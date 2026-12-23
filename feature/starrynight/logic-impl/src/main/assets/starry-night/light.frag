@@ -2,28 +2,36 @@
 // Light on the paint's relief, the stars', the moon's and the windows' glow.
 in vec2 vUv;
 layout(location = 0) out vec4 oColor;
-uniform sampler2D uPicture, uHeight;
-uniform sampler2D uMasks; // the ground, the lit windows
+uniform sampler2D uPicture, uHeight; // as painted, of the screen's part of the painting or of a little more
+uniform sampler2D uMasks; // the land, the lit windows
+uniform sampler2D uCells; // the third: how much the cypress covers
 uniform sampler2D uGlow;  // which star, how much of its halo it is
 uniform vec2 uPixel;      // one pixel of the picture
+uniform vec2 uPaintedAt;  // where in the picture the screen's top left corner is
+uniform vec4 uPaintedBy;  // the way over it from there along the screen's top edge, xy, and down its side, zw
+uniform vec2 uPainted;    // how much of the picture is painted, from its corner
 uniform vec2 uLight;      // where the light comes from, across the picture
 uniform float uSharp;     // pixels the slope is taken over
 uniform vec3 uMoon;       // its middle and its halo's radius
 uniform float uLevel;     // how much of it all is there: 0 black, 1 the whole picture
+uniform vec3 uBeyond;     // what is past the painting's edges, where the settings' screen shows it
+
+// Past what is painted there are pixels of another time.
+vec2 inside(vec2 q) { return min(q, uPainted - uPixel * 0.5); }
 
 void main() {
-    vec2 q = vec2(vUv.x, 1.0 - vUv.y), d = uPixel * uSharp;
+    vec2 q = inside(uPaintedAt + uPaintedBy.xy * vUv.x + uPaintedBy.zw * vUv.y), d = uPixel * uSharp;
     vec3 c = texture(uPicture, q).rgb;
-    float right = texture(uHeight, q + vec2(d.x, 0)).r, left = texture(uHeight, q - vec2(d.x, 0)).r;
-    float above = texture(uHeight, q + vec2(0, d.y)).r, below = texture(uHeight, q - vec2(0, d.y)).r;
+    float right = texture(uHeight, inside(q + vec2(d.x, 0))).r, left = texture(uHeight, q - vec2(d.x, 0)).r;
+    float above = texture(uHeight, inside(q + vec2(0, d.y))).r, below = texture(uHeight, q - vec2(0, d.y)).r;
     vec3 n = normalize(vec3(left - right, below - above, 0.357)), to = normalize(vec3(uLight, 0.9));
     vec3 h = normalize(to + vec3(0, 0, 1));
     float lit = dot(n, to) / to.z, shine = pow(max(dot(n, h), 0.0), 28.0) - pow(h.z, 28.0);
     c *= clamp(mix(1.0, lit, 0.75), 0.45, 1.6);
     c += max(shine, 0.0) * 0.26 * (0.05 + c * 1.2);
 
-    vec2 p = uView.xy + vUv * uView.zw;
-    float sky = 1.0 - texture(uMasks, toUv(p - sway(p))).r;
+    vec2 p = onPainting(vUv);
+    float sky = (1.0 - texture(uMasks, toUv(p)).r) * (1.0 - texture(uCells, toUv(p - sway(p))).b);
     vec2 star = texture(uGlow, toUv(p)).rg;
     float beat = sin(phase(0.7 + star.r * 0.8) + star.r * 40.0) * 0.6 + sin(phase(1.9 + star.r) + star.r * 90.0) * 0.4;
     float glow = star.g * sky;
@@ -55,5 +63,7 @@ void main() {
         c += window * flame * vec3(0.38, 0.20, 0.0);
         c += min(wall, 0.85) * flame * vec3(0.95, 0.50, 0.08) * (0.30 + c);
     }
-    oColor = vec4(c * uLevel, 1.0);
+    vec2 edge = min(p, vec2(uAspect, 1.0) - p);
+    float within = clamp(min(edge.x, edge.y) / (abs(dFdy(vUv.y)) * length(uScreen.zw)) + 0.5, 0.0, 1.0);
+    oColor = vec4(mix(uBeyond, c * uLevel, within), 1.0);
 }

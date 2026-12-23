@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import javax.inject.Inject
+import timber.log.Timber
 
 /**
  * Whether the phone asks apps to save power: Battery Saver is on, or it is hot (severe thermal status
@@ -29,7 +30,13 @@ internal class PowerSaving @Inject constructor(@param:ApplicationContext private
 
     val isSaving: Flow<Boolean> = callbackFlow {
         val powerManager = context.getSystemService(PowerManager::class.java)
-        fun current() = powerManager.isPowerSaveMode || isHot(powerManager)
+        fun current(): Boolean {
+            val batterySaver = powerManager.isPowerSaveMode
+            val hot = isHot(powerManager)
+            // The first thing to look for when a video stands still.
+            Timber.i("Battery Saver is %s, the phone %s", if (batterySaver) "on" else "off", if (hot) "too hot" else "isn't hot")
+            return batterySaver || hot
+        }
 
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {

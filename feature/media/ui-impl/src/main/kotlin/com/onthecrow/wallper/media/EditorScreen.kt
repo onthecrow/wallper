@@ -92,9 +92,10 @@ import com.onthecrow.wallper.core.designsystem.component.trimbar.TrimBar
 import com.onthecrow.wallper.core.designsystem.component.wallpaperTint
 import com.onthecrow.wallper.core.model.ClipRange
 import com.onthecrow.wallper.core.model.MediaType
-import com.onthecrow.wallper.media.crop.CropEditor
-import com.onthecrow.wallper.media.crop.CropEditorDefaults
-import com.onthecrow.wallper.media.crop.FramingState
+import com.onthecrow.wallper.core.designsystem.component.ResetButton
+import com.onthecrow.wallper.core.designsystem.component.crop.CropEditor
+import com.onthecrow.wallper.core.designsystem.component.crop.CropEditorDefaults
+import com.onthecrow.wallper.core.designsystem.component.crop.FramingState
 import com.onthecrow.wallper.editor.domain.model.ExportStatus
 import com.onthecrow.wallper.media.preview.EditorPlayer
 import com.onthecrow.wallper.media.preview.PictureImage
@@ -712,26 +713,8 @@ private fun TintPanel(
     }
 }
 
-/** The same as the crop frame's ([com.onthecrow.wallper.media.crop.CropEditorDefaults.FramePadding]). */
+/** The same as the crop frame's ([CropEditorDefaults.FramePadding]). */
 private val TintPanelPadding = 24.dp
-
-/** Undoes every change: crop, trim, tint and the original / optimised choice. Appears once there is one. */
-@Composable
-private fun ResetButton(visible: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    AnimatedVisibility(
-        visible = visible,
-        modifier = modifier,
-        enter = fadeIn() + scaleIn(initialScale = 0.5f),
-        exit = fadeOut() + scaleOut(targetScale = 0.5f),
-    ) {
-        IconButton(onClick = onClick) {
-            Icon(
-                painter = painterResource(R.drawable.ic_reset),
-                contentDescription = stringResource(R.string.editor_reset),
-            )
-        }
-    }
-}
 
 /** Fades between its enabled and disabled colours instead of switching. */
 @Composable

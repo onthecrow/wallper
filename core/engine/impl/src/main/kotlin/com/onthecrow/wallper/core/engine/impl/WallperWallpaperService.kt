@@ -56,18 +56,18 @@ class WallperWallpaperService : WallpaperService() {
     internal lateinit var wallpaperSettings: WallpaperSettingsSource
 
     override fun onCreateEngine(): Engine {
-        Timber.d("onCreateEngine")
+        Timber.i("The system asks for the wallpaper")
         return GLEngine()
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        Timber.d("onDestroy")
+        Timber.i("The wallpaper service is destroyed")
     }
 
     override fun onLowMemory() {
         super.onLowMemory()
-        Timber.d("onLowMemory")
+        Timber.w("The phone runs out of memory")
     }
 
     private companion object {
@@ -150,7 +150,7 @@ class WallperWallpaperService : WallpaperService() {
                 val retry = retryRequested && failedWallpaper != null && wallpaper == failedWallpaper
                 retryRequested = false
                 if (wallpaper == currentWallpaper && !retry) return@onEach
-                Timber.d("New selected wallpaper: $wallpaper, retry=$retry")
+                if (retry) Timber.i("%s: picked again after it failed", name())
                 if (retry) failedWallpaper = null
                 createEngine(wallpaper)
             }
@@ -198,6 +198,7 @@ class WallperWallpaperService : WallpaperService() {
 
         override fun onVisibilityChanged(visible: Boolean) {
             super.onVisibilityChanged(visible)
+            Timber.d("%s %s", name(), if (visible) "is visible" else "is hidden")
             // Whatever broke it (heat, a driver hiccup) may have passed by now.
             if (visible && failedWallpaper != null && SystemClock.elapsedRealtime() - failedAtMs > PLACEHOLDER_RETRY_MS) {
                 Timber.i("Retrying $failedWallpaper")
@@ -214,7 +215,7 @@ class WallperWallpaperService : WallpaperService() {
 
         override fun onDestroy() {
             super.onDestroy()
-            Timber.d("onDestroy()")
+            Timber.i("%s is destroyed", name())
             destroyed = true
             mainHandler.removeCallbacksAndMessages(null)
             wallpaperEngine?.release()
@@ -224,13 +225,14 @@ class WallperWallpaperService : WallpaperService() {
 
         override fun onSurfaceDestroyed(holder: SurfaceHolder?) {
             super.onSurfaceDestroyed(holder)
-            Timber.d("onSurfaceDestroyed()")
+            Timber.d("%s has no surface any more", name())
             wallpaperEngine?.pause()
             wallpaperEngine?.onSurfaceDestroyed()
         }
 
         override fun onSurfaceChanged(holder: SurfaceHolder?, format: Int, width: Int, height: Int) {
             super.onSurfaceChanged(holder, format, width, height)
+            Timber.i("%s is %d x %d", name(), width, height)
             wallpaperEngine?.onSurfaceChanged(width, height)
         }
 
@@ -246,6 +248,9 @@ class WallperWallpaperService : WallpaperService() {
             launcherOffsets = xOffset to xOffsetStep
             dispatchOffsets()
         }
+
+        /** Which of the two the log is about: they are there side by side while the user sets the wallpaper. */
+        private fun name() = if (isPreview) "The system's preview" else "The wallpaper"
 
         /** The launcher's offset, or none with the setting off: every engine stays where it is then. */
         private fun dispatchOffsets() {
@@ -278,7 +283,7 @@ class WallperWallpaperService : WallpaperService() {
 
         override fun onSurfaceCreated(holder: SurfaceHolder?) {
             super.onSurfaceCreated(holder)
-            Timber.d("onSurfaceCreated()")
+            Timber.d("%s has a surface", name())
             surfaceHolder = holder
             createEngine()
         }
@@ -287,7 +292,6 @@ class WallperWallpaperService : WallpaperService() {
             wallpaper: WallpaperSpec? = activeWallpaper.value,
             surfaceHolder: SurfaceHolder? = this.surfaceHolder
         ) {
-            Timber.d("createEngine()")
             if (surfaceHolder == null || !loaded) return
             wallpaperEngine?.release()
             if (wallpaper != currentWallpaper) {
@@ -295,6 +299,7 @@ class WallperWallpaperService : WallpaperService() {
                 failedWallpaper = null
             }
             val shownWallpaper = wallpaper?.takeIf { it != failedWallpaper }
+            Timber.i("%s shows %s", name(), shownWallpaper ?: "the placeholder")
             wallpaperEngine = wallpaperEngineFactory
                 // The picker's preview lives beside the wallpaper itself, which has decoders of its own: it cuts.
                 .create(baseContext, { surfaceHolder }, shownWallpaper, isPreview, this, if (isPreview) SeriesSwitch.CUT else seriesSwitch)

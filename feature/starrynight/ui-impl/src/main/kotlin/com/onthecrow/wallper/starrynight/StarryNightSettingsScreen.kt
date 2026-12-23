@@ -3,64 +3,69 @@
 package com.onthecrow.wallper.starrynight
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import com.onthecrow.wallper.core.designsystem.component.ChoiceRow
-import com.onthecrow.wallper.core.designsystem.component.ControlsSheet
 import com.onthecrow.wallper.core.designsystem.component.EditorListButton
 import com.onthecrow.wallper.core.designsystem.component.LeaveWithoutSavingDialog
-import com.onthecrow.wallper.core.designsystem.component.SHEET_HEIGHT_FRACTION
+import com.onthecrow.wallper.core.designsystem.component.ResetButton
 import com.onthecrow.wallper.core.designsystem.component.SaveBar
+import com.onthecrow.wallper.core.designsystem.component.SwitchRow
+import com.onthecrow.wallper.core.designsystem.component.crop.CropEditor
+import com.onthecrow.wallper.core.designsystem.component.phoneframe.rememberScreenAspectRatio
+import com.onthecrow.wallper.core.designsystem.component.suggest.SuggestState
+import com.onthecrow.wallper.core.designsystem.component.suggest.suggest
 import com.onthecrow.wallper.editor.EditorHost
+import com.onthecrow.wallper.starrynight.scene.PaintingCrop
 import com.onthecrow.wallper.starrynight.scene.PaintingFit
 import com.onthecrow.wallper.starrynight.scene.PaintingFrame
+import com.onthecrow.wallper.starrynight.scene.PaintingSpeedups
 import com.onthecrow.wallper.starrynight.scene.StarryNightSettings
 import com.onthecrow.wallper.starrynight.ui.R
 import com.onthecrow.wallper.starrynight.view.LivePainting
+import com.onthecrow.wallper.starrynight.view.PaintingUnderFrame
 import com.onthecrow.wallper.starrynight.view.PositionRow
 import com.onthecrow.wallper.core.designsystem.R as DesignR
 
 /**
- * Which part of the painting the screen shows: the painting itself on the whole screen, as the wallpaper will have
- * it, dragged to its place, under a clear bar; and in a bottom sheet over it the place as a number, for the way the
- * wallpaper stays and for the ends of the way it goes with the launcher's pages. Another of the three slides the
- * painting there: between the two ends that is what a swipe over all the pages shows.
+ * Which part of the painting the screen shows, chosen as in the editor of a photo or a video: the painting itself,
+ * moving, under the phone's frame of the crop editor, where the fingers drag, zoom and turn it. Below it only the
+ * reset and Save. What is in the frame is what the wallpaper shows, on the launcher's first page when it moves with
+ * the pages. The bar of a debuggable build has a gear for the rest ([DebugControls]).
  *
  * In the editor ([host]) the bar has its list and Save is its save of everything; with several wallpapers open
  * there, leaving is the editor's too.
@@ -74,7 +79,7 @@ internal fun StarryNightSettingsScreen(
 ) {
     val leavesWithEditor = host?.isBatch == true
     val onCloseClick = {
-        if (leavesWithEditor) host?.onCloseClick() ?: Unit else onEvent(StarryNightSettingsEvent.OnCloseClick)
+        if (leavesWithEditor) host.onCloseClick() else onEvent(StarryNightSettingsEvent.OnCloseClick)
     }
     // Alone, back with changes asks first; without any it just leaves.
     BackHandler(enabled = !leavesWithEditor && state.hasChanges) { onEvent(StarryNightSettingsEvent.OnCloseClick) }
@@ -86,96 +91,125 @@ internal fun StarryNightSettingsScreen(
         )
     }
 
-    BoxWithConstraints(modifier = modifier.background(Color.Black)) {
-        PaintingToDrag(state, onEvent, Modifier.fillMaxSize())
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .fillMaxWidth()
-                .background(BarShade),
-        ) {
-            SettingsBar(onCloseClick, onListClick = host?.takeIf { it.hasList }?.let { it::onListClick })
-            Text(
-                text = stringResource(if (state.fit.canMove) R.string.starry_night_drag_hint else R.string.starry_night_no_room),
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White,
-                modifier = Modifier
-                    .padding(start = 8.dp, end = 8.dp, bottom = 24.dp)
-                    .background(HintBackground, RoundedCornerShape(8.dp))
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
+    // The slider's painting goes with the finger; anything else takes it on its way.
+    var isStepped by remember { mutableStateOf(false) }
+    Scaffold(
+        modifier = modifier,
+        topBar = {
+            SettingsBar(
+                onCloseClick = onCloseClick,
+                onDebugClick = {
+                    isStepped = false
+                    onEvent(StarryNightSettingsEvent.OnDebugClick)
+                }.takeIf { state.isDebugBuild },
+                showsDebug = state.showsDebug,
+                onListClick = host?.takeIf { it.hasList }?.let { it::onListClick },
             )
-        }
-        if (state.isPreviewFailed) {
-            Text(
-                text = stringResource(R.string.starry_night_failed),
-                color = Color.White,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(32.dp),
-            )
-        }
-        ControlsSheet(
-            title = stringResource(R.string.starry_night_sheet),
-            isExpanded = state.isPanelExpanded,
-            onToggle = { onEvent(StarryNightSettingsEvent.OnPanelToggle) },
-            maxContentHeight = maxHeight * SHEET_HEIGHT_FRACTION,
-            modifier = Modifier.align(Alignment.BottomCenter),
-            footer = {
+        },
+    ) { padding ->
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+            val mostOfControls = maxHeight * CONTROLS_HEIGHT_FRACTION
+            Column(Modifier.fillMaxSize()) {
+                FramedPainting(state, isStepped, onEvent, Modifier.fillMaxWidth().weight(1f))
+                if (state.showsDebug) {
+                    Column(
+                        Modifier
+                            .heightIn(max = mostOfControls)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        DebugControls(
+                            state = state,
+                            onEvent = { event ->
+                                isStepped = event is StarryNightSettingsEvent.OnPositionChange ||
+                                    event is StarryNightSettingsEvent.OnPositionStep
+                                onEvent(event)
+                            },
+                        )
+                    }
+                }
                 SaveBar(
                     // The editor saves all it has open; alone, the draft is stored and the screen closes.
                     onSaveClick = {
                         host?.onSaveClick() ?: onEvent(StarryNightSettingsEvent.OnSaveClick(state.settings))
                     },
                     canSave = host?.canSave ?: true,
-                )
-            },
-        ) {
-            PlaceControls(state, onEvent)
+                ) {
+                    ResetButton(
+                        visible = state.hasOwnCrops,
+                        onClick = {
+                            isStepped = false
+                            onEvent(StarryNightSettingsEvent.OnResetClick)
+                        },
+                        description = stringResource(R.string.starry_night_reset),
+                        modifier = Modifier.offset(x = ResetButtonShift),
+                    )
+                    Spacer(Modifier.weight(1f))
+                }
+            }
         }
     }
 }
 
-/** The painting where the draft has it, going with the finger. */
+/** The painting under the phone's frame, where the draft has it. */
 @Composable
-private fun PaintingToDrag(
+private fun FramedPainting(
     state: StarryNightSettingsState,
+    isStepped: Boolean,
     onEvent: (StarryNightSettingsEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shown = remember { Animatable(state.position) }
-    var shownFrame by remember { mutableStateOf(state.frame) }
-    LaunchedEffect(state.frame, state.position) {
-        if (state.frame == shownFrame) {
-            shown.snapTo(state.position)
-        } else {
-            shownFrame = state.frame
-            shown.animateTo(state.position, tween(FRAME_CHANGE_MS))
+    val proportions = rememberScreenAspectRatio()
+    LaunchedEffect(proportions) { onEvent(StarryNightSettingsEvent.OnFitChanged(PaintingFit(proportions))) }
+    val painting = remember(state.fit) { PaintingUnderFrame(state.fit, state.crop) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(painting, state.crop) { painting.follow(state.crop, isStepped, scope) }
+
+    Box(modifier) {
+        var area by remember { mutableStateOf(Size.Zero) }
+        // Of this renderer: the next one, once the screen is turned or opened again, may do better.
+        var isFailed by remember { mutableStateOf(false) }
+        CropEditor(
+            state = painting.cropState,
+            onSnap = { onEvent(StarryNightSettingsEvent.OnCropSnapped) },
+            onGestureEnd = { onEvent(StarryNightSettingsEvent.OnCropChange(painting.onGestureEnd())) },
+            // Not lifted: a surface of its own is in it. The touch that closes it is the painting's own.
+            modifier = Modifier
+                .fillMaxSize()
+                .suggest(
+                    SuggestState(
+                        key = "starry_night_frame",
+                        title = stringResource(R.string.suggest_starry_night_frame_title),
+                        text = stringResource(R.string.suggest_starry_night_frame_text),
+                        priority = 1,
+                        lifts = false,
+                    ),
+                ),
+        ) { screen ->
+            LivePainting(
+                view = { if (area.width > 0 && area.height > 0) painting.view(screen, area) else null },
+                speedups = state.settings.speedups,
+                beyond = MaterialTheme.colorScheme.background,
+                onFailure = { isFailed = true },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onSizeChanged { area = it.toSize() },
+            )
+        }
+        if (isFailed) {
+            Text(
+                text = stringResource(R.string.starry_night_failed),
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(48.dp),
+            )
         }
     }
-    var size by remember { mutableStateOf(IntSize.Zero) }
-    val fit by rememberUpdatedState(state.fit)
-    val drag = rememberDraggableState { pixels ->
-        // The painting goes with the finger, so the screen goes over it the other way.
-        if (size.width > 0) onEvent(StarryNightSettingsEvent.OnDrag(-fit.way(pixels, size.width)))
-    }
-    LivePainting(
-        position = { shown.value },
-        onFailure = { onEvent(StarryNightSettingsEvent.OnPreviewFailed) },
-        modifier = modifier
-            .onSizeChanged { next ->
-                size = next
-                if (next.width > 0 && next.height > 0) {
-                    onEvent(StarryNightSettingsEvent.OnFitChanged(PaintingFit(next.width, next.height)))
-                }
-            }
-            .draggable(drag, Orientation.Horizontal, enabled = state.fit.canMove),
-    )
 }
 
-/** Clear, over the painting, with white content whatever the theme. */
 @Composable
-private fun SettingsBar(onCloseClick: () -> Unit, onListClick: (() -> Unit)?) {
+private fun SettingsBar(onCloseClick: () -> Unit, onDebugClick: (() -> Unit)?, showsDebug: Boolean, onListClick: (() -> Unit)?) {
     CenterAlignedTopAppBar(
         title = { Text(stringResource(R.string.starry_night_settings_title)) },
         navigationIcon = {
@@ -184,60 +218,96 @@ private fun SettingsBar(onCloseClick: () -> Unit, onListClick: (() -> Unit)?) {
             }
         },
         actions = {
+            if (onDebugClick != null) {
+                IconButton(onClick = onDebugClick) {
+                    Icon(
+                        painter = painterResource(DesignR.drawable.ic_settings),
+                        contentDescription = stringResource(R.string.starry_night_debug),
+                        tint = if (showsDebug) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                    )
+                }
+            }
             if (onListClick != null) EditorListButton(onClick = onListClick)
         },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = Color.Transparent,
-            titleContentColor = Color.White,
-            navigationIconContentColor = Color.White,
-        ),
     )
 }
 
+/**
+ * A debuggable build's only: what the part in the frame is for (an end of the way the wallpaper goes with the
+ * launcher's pages, or the one that stays), the place across the painting to a tenth of a percent, and the ways to
+ * draw it with less work. Another frame takes the painting there: between the two ends that is what a swipe over all
+ * the pages shows.
+ */
 @Composable
-private fun PlaceControls(state: StarryNightSettingsState, onEvent: (StarryNightSettingsEvent) -> Unit) {
-    val moves = state.frame.movesWithPages
+private fun DebugControls(state: StarryNightSettingsState, onEvent: (StarryNightSettingsEvent) -> Unit) {
     ChoiceRow(
-        options = listOf(false, true),
-        selected = moves,
-        label = { stringResource(if (it) R.string.starry_night_moves else R.string.starry_night_stays) },
-        onSelect = {
-            if (it != moves) {
-                onEvent(StarryNightSettingsEvent.OnFrameClick(if (it) PaintingFrame.FIRST_PAGE else PaintingFrame.STILL))
-            }
+        options = PaintingFrame.entries,
+        selected = state.frame,
+        label = {
+            stringResource(
+                when (it) {
+                    PaintingFrame.STILL -> R.string.starry_night_stays
+                    PaintingFrame.FIRST_PAGE -> R.string.starry_night_first_page
+                    PaintingFrame.LAST_PAGE -> R.string.starry_night_last_page
+                },
+            )
         },
+        onSelect = { onEvent(StarryNightSettingsEvent.OnFrameClick(it)) },
     )
     Text(
         text = stringResource(
             when {
                 state.isInUse != false -> R.string.starry_night_in_use
-                moves -> R.string.starry_night_moves_unused
+                state.frame.movesWithPages -> R.string.starry_night_moves_unused
                 else -> R.string.starry_night_stays_unused
             },
         ),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(vertical = 8.dp),
+        // As high either way: the frame above takes what is left.
+        minLines = 2,
     )
-    AnimatedVisibility(visible = moves) {
-        ChoiceRow(
-            options = listOf(PaintingFrame.FIRST_PAGE, PaintingFrame.LAST_PAGE),
-            selected = state.frame,
-            label = {
-                stringResource(
-                    if (it == PaintingFrame.LAST_PAGE) R.string.starry_night_last_page else R.string.starry_night_first_page,
-                )
-            },
-            onSelect = { onEvent(StarryNightSettingsEvent.OnFrameClick(it)) },
-        )
-    }
     PositionRow(
         position = state.position,
-        canReset = state.settings != StarryNightSettings(),
         onPositionChange = { onEvent(StarryNightSettingsEvent.OnPositionChange(it)) },
         onStep = { onEvent(StarryNightSettingsEvent.OnPositionStep(it)) },
-        onResetClick = { onEvent(StarryNightSettingsEvent.OnResetClick) },
-        enabled = state.fit.canMove,
+        enabled = state.canMove,
+    )
+    SpeedupControls(state.settings.speedups, onChange = { onEvent(StarryNightSettingsEvent.OnSpeedupsChange(it)) })
+}
+
+/** The painting above shows each at once, the wallpaper once it is saved. */
+@Composable
+private fun SpeedupControls(speedups: PaintingSpeedups, onChange: (PaintingSpeedups) -> Unit) {
+    Text(
+        text = stringResource(R.string.starry_night_speedups),
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
+    )
+    SwitchRow(
+        text = stringResource(R.string.starry_night_skips_unseen),
+        supportingText = stringResource(R.string.starry_night_skips_unseen_text),
+        checked = speedups.skipsUnseen,
+        onCheckedChange = { onChange(speedups.copy(skipsUnseen = it)) },
+    )
+    SwitchRow(
+        text = stringResource(R.string.starry_night_slides_painted),
+        supportingText = stringResource(R.string.starry_night_slides_painted_text),
+        checked = speedups.slidesPainted,
+        onCheckedChange = { onChange(speedups.copy(slidesPainted = it)) },
+    )
+    SwitchRow(
+        text = stringResource(R.string.starry_night_paints_smaller),
+        supportingText = stringResource(R.string.starry_night_paints_smaller_text),
+        checked = speedups.paintsSmaller,
+        onCheckedChange = { onChange(speedups.copy(paintsSmaller = it)) },
+    )
+    SwitchRow(
+        text = stringResource(R.string.starry_night_flow_table),
+        supportingText = stringResource(R.string.starry_night_flow_table_text),
+        checked = speedups.usesFlowTable,
+        onCheckedChange = { onChange(speedups.copy(usesFlowTable = it)) },
     )
 }
 
@@ -245,14 +315,22 @@ private fun PlaceControls(state: StarryNightSettingsState, onEvent: (StarryNight
 @Composable
 private fun StarryNightSettingsScreenPreview() {
     StarryNightSettingsScreen(
-        state = StarryNightSettingsState(frame = PaintingFrame.FIRST_PAGE, movesWithPages = true),
+        state = StarryNightSettingsState(settings = StarryNightSettings(firstPage = PaintingCrop(0.6f))),
         onEvent = {},
     )
 }
 
-/** From one end of the pages' way to the other, about as a few swipes go. */
-private const val FRAME_CHANGE_MS = 700
-private val HintBackground = Color.Black.copy(alpha = 0.55f)
+@Preview
+@Composable
+private fun StarryNightSettingsScreenDebugPreview() {
+    StarryNightSettingsScreen(
+        state = StarryNightSettingsState(movesWithPages = true, isDebugBuild = true, showsDebug = true),
+        onEvent = {},
+    )
+}
 
-/** The painting's sky is light in places: the white of the bar needs something darker under it. */
-private val BarShade = Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent))
+/** Its icon as far from the screen's edge as Save is from the other one. */
+private val ResetButtonShift = (-12).dp
+
+/** How much of the screen the debug controls may take: on a low one they scroll, and the frame keeps its half. */
+private const val CONTROLS_HEIGHT_FRACTION = 0.45f

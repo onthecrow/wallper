@@ -121,7 +121,7 @@ function drawArrows() {
   for (let y = Math.floor(v[1] / gap) * gap; y < v[1] + v[3] + gap; y += gap) for (let x = Math.floor(v[0] / gap) * gap; x < v[0] + v[2] + gap; x += gap) {
     if (x < 0 || y < 0 || x >= meta.aspect || y >= 1) continue; const i = ((y * fh | 0) * fw + (x / meta.aspect * fw | 0)) * 4, m = ((y * meta.mask[1] | 0) * meta.mask[0] + (x / meta.aspect * meta.mask[0] | 0)) * 4;
     const [dw, dh, way] = flowField.drift, k = (Math.min(y * dh | 0, dh - 1) * dw + Math.min(x / meta.aspect * dw | 0, dw - 1)) * 4, own = state.paint === 'scan' && way[k + 3] <= 0; // the scan's own flow, but for the stars
-    const dx = own ? way[k] : flowField.dir[i] / 127 - 1, dy = own ? way[k + 1] : flowField.dir[i + 1] / 127 - 1, n = Math.hypot(dx, dy); if (n < 0.25 || flowField.mask[m] > 100) continue;
+    const dx = own ? way[k] : flowField.dir[i] / 127 - 1, dy = own ? way[k + 1] : flowField.dir[i + 1] / 127 - 1, n = Math.hypot(dx, dy); if (n < 0.25 || flowField.mask[m] > 100 || flowField.cells[m + 2] > 100) continue;
     const a = dx / n, b = dy / n, along = (now.time * 0.35 + Math.abs(Math.sin(x * 127.1 + y * 311.7) * 43758.5)) % 1, l = 0.011 * scale, shift = (along - 0.5) * 0.016 * scale, X = (x - v[0]) * scale + a * shift, Y = (y - v[1]) * scale + b * shift;
     arrowPen.globalAlpha = Math.sin(along * Math.PI); arrowPen.beginPath(); arrowPen.moveTo(X - a * l, Y - b * l); arrowPen.lineTo(X + a * l, Y + b * l);
     arrowPen.moveTo(X + a * l - (a - b * 0.8) * l * 0.7, Y + b * l - (b + a * 0.8) * l * 0.7); arrowPen.lineTo(X + a * l, Y + b * l); arrowPen.lineTo(X + a * l - (a + b * 0.8) * l * 0.7, Y + b * l - (b - a * 0.8) * l * 0.7);
@@ -155,15 +155,16 @@ function texture(unit, { inner, w, h, format, type, data, image, min = gl.LINEAR
   return t;
 }
 show();
-const [common, full, scanF, baseF, strokeV, strokeF, lightF, cellsF] = await Promise.all(['common', 'full.vert', 'scan.frag', 'base.frag', 'stroke.vert', 'stroke.frag', 'light.frag', 'cells.frag'].map((n) => text(`shaders/${n}.glsl`)));
-const [metaText, field, mask, paths, strokes, drift, sky, ground] = await Promise.all([text('data/meta.json'), bytes('data/field.bin'), bytes('data/mask.bin'), bytes('data/paths.bin'), bytes('data/strokes.bin'), bytes('data/drift.bin'), picture('data/sky.jpg'), picture('data/ground.jpg')]);
-meta = JSON.parse(metaText); flowField = { dir: new Uint8Array(field), mask: new Uint8Array(mask) }; $('screen').style.setProperty('--whole', meta.aspect);
-const scan = program(full, scanF, 'scan'), base = program(full, baseF, 'base'), stroke = program(strokeV, strokeF, 'stroke'), lit = program(full, lightF, 'light'), cells = program(`#define CELLS\n${strokeV}`, cellsF, 'cells');
+const [common, full, scanF, baseF, strokeV, strokeF, lightF] = await Promise.all(['common', 'full.vert', 'scan.frag', 'base.frag', 'stroke.vert', 'stroke.frag', 'light.frag'].map((n) => text(`shaders/${n}.glsl`)));
+const [metaText, field, mask, paths, strokes, drift, cells, sky, ground, layers] = await Promise.all([text('data/meta.json'), bytes('data/field.bin'), bytes('data/mask.bin'), bytes('data/paths.bin'), bytes('data/strokes.bin'), bytes('data/drift.bin'), bytes('data/cells.bin'), picture('data/sky.jpg'), picture('data/ground.jpg'), picture('data/layers.jpg')]);
+meta = JSON.parse(metaText); flowField = { dir: new Uint8Array(field), mask: new Uint8Array(mask), cells: new Uint8Array(cells) }; $('screen').style.setProperty('--whole', meta.aspect);
+const scan = program(full, scanF, 'scan'), base = program(full, baseF, 'base'), stroke = program(strokeV, strokeF, 'stroke'), lit = program(full, lightF, 'light');
 
-const UNIT = { uField: 0, uMask: 1, uStarMap: 2, uStir: 3, uSky: 4, uGround: 5, uPaths: 6, uBristles: 7, uPicture: 8, uHeight: 9, uCells: 10, uDrift: 11, uFrom: 12, uSide: 13 };
+const UNIT = { uField: 0, uMask: 1, uStarMap: 2, uStir: 3, uSky: 4, uGround: 5, uPaths: 6, uBristles: 7, uPicture: 8, uHeight: 9, uCells: 10, uDrift: 11, uFrom: 12, uSide: 13, uLayers: 14 };
 const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
 texture(0, { inner: gl.RGBA8, w: meta.field[0], h: meta.field[1], format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: new Uint8Array(field) });
 texture(1, { inner: gl.RGBA8, w: meta.mask[0], h: meta.mask[1], format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: new Uint8Array(mask), min: gl.LINEAR_MIPMAP_LINEAR, mips: true });
+texture(10, { inner: gl.RGBA8, w: meta.mask[0], h: meta.mask[1], format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: new Uint8Array(cells) });
 { // The stars: how much of a halo it is, which star, how much it glows; and the halo again for the scan, whose own flow goes round the moon as well: nearer to it.
   const w = 512, h = 411, d = new Uint8Array(w * h * 4), step = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
@@ -179,7 +180,7 @@ texture(1, { inner: gl.RGBA8, w: meta.mask[0], h: meta.mask[1], format: gl.RGBA,
   texture(13, { inner: gl.R16F, w, h, format: gl.RED, type: gl.FLOAT, data: Float32Array.from(d.subarray(n * 8), (v) => v / 32767) });
 }
 texture(3, { inner: gl.RG16F, w: STIR[0], h: STIR[1], format: gl.RG, type: gl.FLOAT, data: stirred });
-for (const [unit, image] of [[4, sky], [5, ground]]) { texture(unit, { inner: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, image, min: gl.LINEAR_MIPMAP_LINEAR, wrap: gl.MIRRORED_REPEAT, mips: true }); if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4); image.close(); }
+for (const [unit, image] of [[4, sky], [5, ground], [14, layers]]) { texture(unit, { inner: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, image, min: gl.LINEAR_MIPMAP_LINEAR, wrap: gl.MIRRORED_REPEAT, mips: true }); if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4); image.close(); }
 texture(6, { inner: gl.RG16UI, w: 2048, h: meta.pathRows, format: gl.RG_INTEGER, type: gl.UNSIGNED_SHORT, data: new Uint16Array(paths), min: gl.NEAREST, mag: gl.NEAREST });
 { // Bristles: streaks along the stroke that change slowly on their way.
   const w = 128, h = 256, d = new Uint8Array(w * h); let s = 5; const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
@@ -214,15 +215,6 @@ function drawStrokes(pr, isGround, amount) {
     for (let i = 0; i < 3; i++) gl.vertexAttribPointer(i, 4, gl.UNSIGNED_BYTE, true, meta.stroke, r.start * meta.stroke + i * 4);
     gl.uniform1i(pr.u('uFirst'), r.start); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 16, Math.round(r.count * amount));
   }
-}
-{ // Which stroke of the painting a place belongs to, for the scan's paint: drawn once, the sky's into red and alpha, the ground's into green and blue.
-  const [w, h] = meta.mask, fbo = gl.createFramebuffer(), t = texture(10, { inner: gl.RGBA8, w, h, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: null });
-  gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, null); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
-  gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.clearColor(0.5, 0.5, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-  // Upside down, as the pictures are: a place's row in a texture goes down with the painting.
-  use(cells, [0, 1, meta.aspect, -1]); for (const isGround of [false, true]) { gl.colorMask(!isGround, isGround, isGround, !isGround); drawStrokes(cells, isGround, 1); }
-  gl.colorMask(true, true, true, true); gl.bindTexture(gl.TEXTURE_2D, t);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fbo);
 }
 function step(dt) {
   const near = (a, b, rate) => a + (b - a) * (1 - Math.exp(-dt * rate));

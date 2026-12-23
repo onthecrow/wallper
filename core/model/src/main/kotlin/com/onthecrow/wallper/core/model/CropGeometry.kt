@@ -1,6 +1,5 @@
-package com.onthecrow.wallper.media.crop
+package com.onthecrow.wallper.core.model
 
-import com.onthecrow.wallper.core.model.CropRect
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
@@ -12,7 +11,7 @@ import kotlin.math.sin
  * Where the picture lies under the crop frame: turned clockwise by [rotation] degrees about its centre,
  * [scale] view pixels per media pixel, its centre [offsetX], [offsetY] view pixels from the frame's centre.
  */
-internal data class Placement(
+data class Placement(
     val scale: Float,
     val rotation: Float,
     val offsetX: Float,
@@ -20,7 +19,7 @@ internal data class Placement(
 )
 
 /** Which snaps hold [placement]: its angle level, its centre on the frame's vertical or horizontal middle. */
-internal data class Snaps(val level: Boolean, val centerX: Boolean, val centerY: Boolean) {
+data class Snaps(val level: Boolean, val centerX: Boolean, val centerY: Boolean) {
     /** Whether any snap here wasn't in [before]: the moment for a tick. */
     fun gainedSince(before: Snaps): Boolean =
         (level && !before.level) || (centerX && !before.centerX) || (centerY && !before.centerY)
@@ -34,18 +33,21 @@ internal data class Snaps(val level: Boolean, val centerX: Boolean, val centerY:
  * The maths between a [Placement] and the crop it makes, for upright media of [mediaWidth] x [mediaHeight]
  * pixels under a frame opening of [frameWidth] x [frameHeight] view pixels. Angles are clockwise on the screen,
  * which is y-down, so a turn by θ is (x cos θ - y sin θ, x sin θ + y cos θ).
+ *
+ * @param maxZoom how far in the user can zoom, from [baseScale].
  */
-internal class CropGeometry(
+class CropGeometry(
     private val mediaWidth: Float,
     private val mediaHeight: Float,
     private val frameWidth: Float,
     private val frameHeight: Float,
+    maxZoom: Float = MAX_ZOOM,
 ) {
 
     /** The scale at which the unturned picture just covers the frame. */
     val baseScale: Float = max(frameWidth / mediaWidth, frameHeight / mediaHeight)
 
-    private val maxScale = baseScale * MAX_ZOOM
+    private val maxScale = baseScale * maxZoom
 
     /** The picture centred and unturned, just covering the frame. */
     val initial: Placement get() = Placement(baseScale, 0f, 0f, 0f)
@@ -103,14 +105,12 @@ internal class CropGeometry(
      * frame's centre only as much as it must be (or down to the zoom limit), then moved as little as it must be.
      */
     fun covering(placement: Placement): Placement {
-        val (halfBoundsX, halfBoundsY) = frameHalfBounds(placement.rotation)
         val minScale = minScale(placement.rotation)
         val scale = placement.scale.coerceIn(minScale, max(maxScale, minScale))
         val zoom = scale / placement.scale
         // The frame's centre in media pixels from the picture's centre, along the picture's own axes.
         val (centerX, centerY) = turn(-placement.offsetX * zoom / scale, -placement.offsetY * zoom / scale, -placement.rotation)
-        val roomX = (mediaWidth / 2 - halfBoundsX / scale).coerceAtLeast(0f)
-        val roomY = (mediaHeight / 2 - halfBoundsY / scale).coerceAtLeast(0f)
+        val (roomX, roomY) = room(scale, placement.rotation)
         val (offsetX, offsetY) = turn(
             -centerX.coerceIn(-roomX, roomX) * scale,
             -centerY.coerceIn(-roomY, roomY) * scale,
@@ -119,11 +119,33 @@ internal class CropGeometry(
         return Placement(scale, placement.rotation, offsetX, offsetY)
     }
 
+    /**
+     * How far from the media's middle, along its width and along its height, the frame's centre can go with the
+     * media still covering the frame, at [scale] and turned by [rotation].
+     */
+    fun room(scale: Float, rotation: Float): Pair<Float, Float> {
+        val (halfBoundsX, halfBoundsY) = frameHalfBounds(rotation)
+        return Pair(
+            (mediaWidth / 2 - halfBoundsX / scale).coerceAtLeast(0f),
+            (mediaHeight / 2 - halfBoundsY / scale).coerceAtLeast(0f),
+        )
+    }
+
+    /** The point of the media under the frame's centre at [placement]. */
+    fun centerOf(placement: Placement): Pair<Float, Float> {
+        val (dx, dy) = turn(-placement.offsetX / placement.scale, -placement.offsetY / placement.scale, -placement.rotation)
+        return Pair(mediaWidth / 2 + dx, mediaHeight / 2 + dy)
+    }
+
+    /** The placement with the media's [centerX], [centerY] under the frame's centre, whether it covers the frame or not. */
+    fun centeredAt(centerX: Float, centerY: Float, scale: Float, rotation: Float): Placement {
+        val (offsetX, offsetY) = turn(-(centerX - mediaWidth / 2) * scale, -(centerY - mediaHeight / 2) * scale, rotation)
+        return Placement(scale, rotation, offsetX, offsetY)
+    }
+
     /** The part of the media the frame shows at [placement], rounded to pixels, the rotation within ±180°. */
     fun toCrop(placement: Placement): CropRect {
-        val (dx, dy) = turn(-placement.offsetX / placement.scale, -placement.offsetY / placement.scale, -placement.rotation)
-        val centerX = mediaWidth / 2 + dx
-        val centerY = mediaHeight / 2 + dy
+        val (centerX, centerY) = centerOf(placement)
         val halfWidth = frameWidth / placement.scale / 2
         val halfHeight = frameHeight / placement.scale / 2
         return CropRect(
@@ -142,12 +164,7 @@ internal class CropGeometry(
     fun fromCrop(crop: CropRect): Placement {
         if (crop.width <= 0 || crop.height <= 0) return initial
         val scale = max(frameWidth / crop.width, frameHeight / crop.height)
-        val (offsetX, offsetY) = turn(
-            -(crop.centerX - mediaWidth / 2) * scale,
-            -(crop.centerY - mediaHeight / 2) * scale,
-            crop.rotation,
-        )
-        return covering(Placement(scale, crop.rotation, offsetX, offsetY))
+        return covering(centeredAt(crop.centerX, crop.centerY, scale, crop.rotation))
     }
 
     /** The smallest scale at which the media, turned by [rotation], can cover the frame. */
@@ -168,7 +185,7 @@ internal class CropGeometry(
     }
 
     companion object {
-        /** How far in the user can zoom, from [baseScale]. */
+        /** How far in the user can zoom their own media. */
         const val MAX_ZOOM = 8f
 
         /** How close to level (a multiple of 90°) the fingers' angle snaps to it. */
@@ -184,7 +201,7 @@ internal class CropGeometry(
         private const val GESTURE_OVERSHOOT = 1.5f
 
         /** [x], [y] turned clockwise on the screen by [degrees]. */
-        private fun turn(x: Float, y: Float, degrees: Float): Pair<Float, Float> {
+        fun turn(x: Float, y: Float, degrees: Float): Pair<Float, Float> {
             val radians = Math.toRadians(degrees.toDouble())
             val cos = cos(radians).toFloat()
             val sin = sin(radians).toFloat()
@@ -203,6 +220,6 @@ internal class CropGeometry(
         private const val LEVEL_EPSILON = 1e-3f
 
         /** [degrees] in -180 until 180. */
-        private fun normalized(degrees: Float): Float = ((degrees % 360f) + 540f) % 360f - 180f
+        fun normalized(degrees: Float): Float = ((degrees % 360f) + 540f) % 360f - 180f
     }
 }

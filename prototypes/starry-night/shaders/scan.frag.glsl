@@ -4,14 +4,15 @@
 in vec2 vUv;
 layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oHeight;
-uniform sampler2D uSky, uGround;
-uniform sampler2D uCells; // a number of its own for every stroke where it was painted, the sky's and the ground's; whether it is the cypress, a star
+uniform sampler2D uSky, uLayers; // the sky and, under the hills, the village; the cypress, partly aside the land, and apart the steeple
+uniform sampler2D uCells; // a number of its own for every stroke where it was painted, the sky's and the one's in uLayers; how much the cypress covers; whether it is a star's, and under LOW how much the village covers
 uniform highp sampler2D uDrift; // the sky's even flow (`drift.mjs`): the way xy, whether the paint can only go a short one z, how deep it is under something w: over 0 it is hidden
 uniform highp sampler2D uFrom;  // the sky's paint for a place that a star, the cypress or the hills hide, how far off it is: for paint that comes from there xy, for paint that goes there zw
 uniform highp sampler2D uSide;  // near where one stream comes out from under another: on which side of that line, over or under 0; from the other side uFrom is what is seen here
 
 const int COPIES = 4;
 const float SKY = 0.0085, CYPRESS = 0.0026; // how fast the paint goes, in heights of the picture a second: as the strokes'
+const float GRASS = 0.0085, LEAVES = 0.005; // how far the hills' paint and the trees' go forward and back
 const float LONG = 12.0, SHORT = 4.0;       // seconds a copy is there for, and where the flow would stretch it; whole times in 5040
 const float OWN = 0.8;                      // how much sooner or later than its copy a stroke comes and goes: under 1, or some would still be there when their copy starts over
 const float SHARP = 8.0;                    // how quickly one gives way to another
@@ -42,16 +43,15 @@ vec4 paint(sampler2D t, vec2 p, float lod) { // colour, height: a stroke's ridge
     vec3 c = textureLod(t, toUv(p), lod).rgb; float l = light(textureLod(t, toUv(p), lod + 1.3).rgb) - light(textureLod(t, toUv(p), 4.5).rgb);
     return vec4(c, clamp(0.45 + l * 0.9, 0.0, 1.0));
 }
-float cell(vec2 p, bool ground) { vec4 c = textureLod(uCells, toUv(p), 0.0); return ground ? c.g : c.r; }
-float starry(vec2 p) { return textureLod(uCells, toUv(p), 0.0).a; }
 
 const int STREAM = 0, STAR = 1, TREE = 2;
 void copies(sampler2D t, vec2 p, float speed, float boil, int what, float lod, float life, float less, float rim, inout vec4 sum, inout float all) {
     for (int i = 0; i < COPIES; i++) {
         float x = uFlowTime / life + float(i) / float(COPIES), a = fract(x), dist = -(a - 0.5) * speed * life * uFlow + boil, there = 1.0 - abs(a * 2.0 - 1.0) - less;
         vec2 q = what == STREAM ? ride(p, dist) : along(p, dist, what == TREE);
-        float own = abs(fract(cell(q, what == TREE) + hash(vec2(floor(x), float(i) + 0.5))) * 2.0 - 1.0); // another one in each life
-        if (what == STAR) there -= textureLod(uMask, toUv(q), 2.0).r * 1.5 + rim * (1.0 - starry(q)); // A halo's part behind the cypress was made up: it stays there. And at its edge there are only its own strokes.
+        vec4 cell = textureLod(uCells, toUv(q), 0.0);
+        float own = abs(fract((what == TREE ? cell.g : cell.r) + hash(vec2(mod(floor(x), 5040.0 / life), float(i) + 0.5))) * 2.0 - 1.0); // another one in each life
+        if (what == STAR) there -= max(textureLod(uMask, toUv(q), 2.0).r, cell.b) * 1.5 + rim * (1.0 - cell.a); // A halo's part behind the cypress was made up: it stays there. And at its edge there are only its own strokes.
         float w = exp((there + (own - 0.5) * OWN) * SHARP) * smoothstep(0.0, 0.06, 0.5 - abs(a - 0.5));
         sum += paint(t, q, lod) * w; all += w;
     }
@@ -66,28 +66,37 @@ vec4 flowing(sampler2D t, vec2 p, float speed, float boil, int what, float lod, 
     if (halo > 0.02) copies(t, p, speed, boil, STAR, lod, LONG, max(1.0 - 3.0 * halo, -0.5), 2.0 * (1.0 - halo), sum, all);
     return sum / all;
 }
+// The land in the picture of the layers (`layers.mjs`): left of the middle it lies over there, so that it goes on beneath the cypress.
+const float MIDDLE = 0.5; const vec2 ASIDE = vec2(0.4375, -0.6494218);
+// The village (`layers.mjs`) stands still before the land. There are no stars under LOW and no village over it, and the steeple, over STEEPLE, lies APART.
+const float LOW = 0.632, STEEPLE = 0.7948874; const vec2 APART = vec2(0.0, -0.2130250);
+vec4 village(vec2 p, float lod) { return p.y < STEEPLE ? paint(uLayers, p + APART, lod) : paint(uSky, p, lod); }
+// The hills and their trees go forward and back like grass, each stroke a little apart from its neighbours.
+vec4 hills(vec2 p, vec2 wild, float j2, float boil, float lod) {
+    vec4 m = textureLod(uMask, toUv(p), 0.0); float on = mix(uOn.w, uOn.z, m.g), reach = mix(GRASS, LEAVES, m.g) * uFlow * on, clock = m.g > 0.5 ? uClock.z : uClock.w;
+    vec2 b = p + (p.x < MIDDLE * uAspect ? ASIDE * vec2(uAspect, 1.0) : vec2(0.0)) + wild * 0.002 * on;
+    float own = textureLod(uCells, toUv(along(b, -breeze(p, clock, 0.0) * reach, true)), 0.0).g;
+    vec4 c = paint(uLayers, along(b, -breeze(p, clock, (own - 0.5) * 1.6) * reach + boil * 0.6 * on, true), lod);
+    c.rgb *= 1.0 + j2 * 0.10 * uBoil * on; return c;
+}
 void main() {
     vec2 screen = uView.xy + vUv * uView.zw, p = screen - stir(screen);
     float lod = max(0.0, log2(abs(dFdy(vUv.y)) * uView.w * float(textureSize(uSky, 0).y)));
     vec2 seed = vec2(hash(vec2(uTick, 3.0)), hash(vec2(uTick, 7.0))) * 60.0;
     float j = noise(p * 38.0 + seed) - 0.5, j2 = noise(p * 90.0 - seed) - 0.5, boil = j * 0.02 * uBoil;
-    vec2 g = p - sway(p); float front = textureLod(uMask, toUv(g), 0.0).r; vec4 sky = vec4(0.0), ground = vec4(0.0);
-    if (front < 0.996) {
-        vec4 star = textureLod(uStarMap, toUv(p), 0.0); float halo = star.a, gain = mix(uOn.x, uOn.y, star.r);
-        sky = flowing(uSky, p + vec2(j2, j) * 0.0035 * uBoil * gain, SKY * gain, boil * gain, halo > 0.98 ? STAR : STREAM, lod, halo);
-        sky.rgb *= 1.0 + j2 * 0.10 * uBoil * gain;
-    }
-    if (front > 0.004) {
-        vec4 m = textureLod(uMask, toUv(g), 0.0), c = textureLod(uCells, toUv(g), 0.0); float still = 1.0 - m.b, on = mix(uOn.w, uOn.z, m.g);
-        vec2 b = g + vec2(j2, j) * 0.002 * uBoil * on * (1.0 - 0.8 * m.b);
-        if (c.b > 0.5) ground = flowing(uGround, b, CYPRESS * uOn.z, boil * 0.6 * on, TREE, lod, 0.0);
-        else { // The hills and their trees go forward and back like grass, each stroke a little apart from its neighbours.
-            float reach = mix(0.0085, 0.005, m.g) * still * uFlow * on, clock = m.g > 0.5 ? uClock.z : uClock.w, lean = breeze(b, clock, 0.0);
-            float own = cell(along(b, -lean * reach, true), true); lean = breeze(b, clock, (own - 0.5) * 1.6);
-            ground = paint(uGround, along(b, -lean * reach + boil * 0.6 * on * still, true), lod);
+    // The cypress leans over what is behind it, and that stays where it is.
+    vec2 g = p - sway(p), wild = vec2(j2, j) * uBoil; float cypress = textureLod(uCells, toUv(g), 0.0).b, land = textureLod(uMask, toUv(p), 0.0).r, house = p.y > LOW ? textureLod(uCells, toUv(p), 0.0).a : 0.0; vec4 c = vec4(0.0);
+    if (cypress < 0.996) {
+        if (max(land, house) < 0.996) {
+            vec4 star = textureLod(uStarMap, toUv(p), 0.0); float halo = star.a, gain = mix(uOn.x, uOn.y, star.r);
+            c = flowing(uSky, p + wild * 0.0035 * gain, SKY * gain, boil * gain, halo > 0.98 ? STAR : STREAM, lod, halo); c.rgb *= 1.0 + j2 * 0.10 * uBoil * gain;
         }
-        ground.rgb *= 1.0 + j2 * 0.10 * uBoil * on * (1.0 - 0.8 * m.b);
+        if (land > 0.004 && house < 0.996) c = mix(c, hills(p, wild, j2, boil, lod), land);
+        if (house > 0.004) c = mix(c, village(p, lod), house);
     }
-    vec4 c = mix(sky, ground, front);
+    if (cypress > 0.004) {
+        vec4 tree = flowing(uLayers, g + wild * 0.002 * uOn.z, CYPRESS * uOn.z, boil * 0.6 * uOn.z, TREE, lod, 0.0); tree.rgb *= 1.0 + j2 * 0.10 * uBoil * uOn.z;
+        c = mix(c, tree, cypress);
+    }
     oColor = vec4(c.rgb, 1.0); oHeight = vec4(c.a, 0.0, 0.0, 1.0);
 }

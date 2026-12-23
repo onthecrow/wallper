@@ -5,6 +5,7 @@ import com.onthecrow.wallper.core.gl.OffscreenGl
 import com.onthecrow.wallper.core.model.BuiltInWallpaper
 import com.onthecrow.wallper.starrynight.data.PaintingLoader
 import com.onthecrow.wallper.starrynight.renderer.StarryNightRenderer
+import com.onthecrow.wallper.starrynight.scene.PaintingSpeedups
 import com.onthecrow.wallper.starrynight.scene.StarryNightFrame
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -96,19 +97,23 @@ internal class StarryNightPreviews @Inject constructor(
     private suspend fun render(place: PreviewPlace, file: File): Boolean {
         val metrics = context.resources.displayMetrics
         val height = DRAWN_WIDTH * metrics.heightPixels / metrics.widthPixels.coerceAtLeast(1)
+        val startedNanos = System.nanoTime()
         return offscreen.drawTo(file, DRAWN_WIDTH, height, savedWidth = PREVIEW_WIDTH) {
             var failure: Throwable? = null
             val renderer = StarryNightRenderer(context.assets, onFailure = { failure = it })
-            for (read in loader.parts) {
+            // First, so that only the shaders it needs are compiled.
+            renderer.submit(place.put(StarryNightFrame.at(movedNanos = 0), PaintingSpeedups.NONE))
+            renderer.onSurfaceChanged(DRAWN_WIDTH, height)
+            for (read in loader.parts()) {
                 renderer.give(read())
                 renderer.onDrawFrame()
+                failure?.let { throw it }
             }
-            renderer.submit(place.put(StarryNightFrame.at(movedNanos = 0)))
-            renderer.onSurfaceChanged(DRAWN_WIDTH, height)
-            renderer.onDrawFrame()
-            renderer.dispose()
-            failure?.let { throw it }
-            true
+            // The last piece's frame is the picture.
+            renderer.hasPicture.also { renderer.dispose() }
+        }.also { drawn ->
+            val tookMs = (System.nanoTime() - startedNanos) / 1_000_000
+            Timber.i("The Starry Night's picture for the list: %s in %d ms", if (drawn) "drawn" else "nothing to show", tookMs)
         }
     }
 

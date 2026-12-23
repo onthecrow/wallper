@@ -1,19 +1,28 @@
 <resources>
     <string name="starry_night_settings_title">The Starry Night</string>
     <string name="starry_night_kind">2D animation</string>
-    <string name="starry_night_sheet">Position on the painting</string>
-    <string name="starry_night_drag_hint">Drag the painting to move it</string>
-    <string name="starry_night_stays">Stays in place</string>
-    <string name="starry_night_moves">Moves with pages</string>
+    <string name="starry_night_debug">Debug settings</string>
+    <string name="starry_night_stays">In place</string>
+    <string name="starry_night_first_page">First page</string>
+    <string name="starry_night_last_page">Last page</string>
     <string name="starry_night_in_use">Your wallpaper works this way now.</string>
     <string name="starry_night_moves_unused">Not in use now: turn on «Move with home screen pages» in the app\'s settings.</string>
     <string name="starry_night_stays_unused">Not in use now: turn off «Move with home screen pages» in the app\'s settings.</string>
-    <string name="starry_night_first_page">First page</string>
-    <string name="starry_night_last_page">Last page</string>
     <string name="starry_night_position">Position: %1$.1f%%</string>
+    <string name="starry_night_percent">%1$.1f%%</string>
     <string name="starry_night_position_left">A little to the left</string>
     <string name="starry_night_position_right">A little to the right</string>
-    <string name="starry_night_no_room">The whole width of the painting is on the screen: there is nowhere to move it.</string>
     <string name="starry_night_reset">Reset to defaults</string>
+    <string name="starry_night_speedups">Drawing with less work</string>
+    <string name="starry_night_skips_unseen">Skip hidden paint</string>
+    <string name="starry_night_skips_unseen_text">Nothing should look different.</string>
+    <string name="starry_night_slides_painted">Slide the painted picture</string>
+    <string name="starry_night_slides_painted_text">While the pages move. Look at the launcher, after Save.</string>
+    <string name="starry_night_paints_smaller">Paint at 75% resolution</string>
+    <string name="starry_night_paints_smaller_text">The strokes get softer.</string>
+    <string name="starry_night_flow_table">Flow from a table</string>
+    <string name="starry_night_flow_table_text">Look where the sky\'s streams meet.</string>
     <string name="starry_night_failed">This device can\'t show the painting.</string>
+    <string name="suggest_starry_night_frame_title">Frame the painting</string>
+    <string name="suggest_starry_night_frame_text">Drag the painting to move it, pinch to zoom, and twist with two fingers to turn it. The frame shows what your screen will.</string>
 </resources>

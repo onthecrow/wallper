@@ -8,6 +8,8 @@ android {
 }
 
 dependencies {
+    // The crop editor works on the crop the wallpapers keep.
+    api(projects.core.model)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.window)
     // The suggests close on the system's back.

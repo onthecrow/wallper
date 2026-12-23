@@ -1,5 +1,8 @@
 package com.onthecrow.wallper.starrynight.renderer
 
+import com.onthecrow.wallper.starrynight.scene.PaintingSpeedups
+import com.onthecrow.wallper.starrynight.scene.PaintingView
+
 /**
  * The painting drawn by the wallpaper's own renderer, for a live preview hosted elsewhere (a `GLSurfaceView`). It
  * loads the painting by itself and is black until then. Every call but [release] on the GL thread, with an ES 3.0
@@ -12,8 +15,11 @@ interface PaintingPreview {
 
     fun onSurfaceChanged(width: Int, height: Int)
 
-    /** Draws the painting [movedNanos] into its motion, the screen at [position] (`PaintingFit`) of the way over it. */
-    fun draw(movedNanos: Long, position: Float)
+    /**
+     * Draws the painting [movedNanos] into its motion: [view] of it on the whole surface, which may reach past the
+     * painting's edges. There it is [beyond], a colour as Android packs it.
+     */
+    fun draw(movedNanos: Long, view: PaintingView, speedups: PaintingSpeedups, beyond: Int)
 
     /** Any thread. Stops what is still being loaded; what is on the GPU goes with its context. */
     fun release()
@@ -22,6 +28,9 @@ interface PaintingPreview {
 /** A preview for each GL context owner. */
 fun interface PaintingPreviewFactory {
 
-    /** @param onFailure this device can't draw it, or the painting can't be loaded. Any thread. */
-    fun create(onFailure: (Throwable) -> Unit): PaintingPreview
+    /**
+     * @param onChanged it waits to be drawn: while the painting is loaded a piece of it is taken with each frame. Any thread.
+     * @param onFailure this device can't draw it, or the painting can't be loaded. Any thread.
+     */
+    fun create(onChanged: () -> Unit, onFailure: (Throwable) -> Unit): PaintingPreview
 }

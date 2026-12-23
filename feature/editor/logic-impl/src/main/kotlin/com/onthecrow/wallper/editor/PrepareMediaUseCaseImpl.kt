@@ -32,8 +32,10 @@ internal class PrepareMediaUseCaseImpl @Inject constructor(
                 // A picture is its own; a video's first frame, where one could be written.
                 thumbnailPath = if (type == MediaType.VIDEO) thumbnail.takeIf { it.length() > 0 }?.absolutePath else path,
             )
+        }.onSuccess { media ->
+            Timber.i("Media %d is a %s: %s", slot, media.type, media.mediaInfo)
         }.onFailure { error ->
-            Timber.e(error)
+            Timber.e(error, "The media can't be opened")
             // Whatever of it was written: it never reaches the editor.
             mediaStorage.clearTemp(slot)
         }

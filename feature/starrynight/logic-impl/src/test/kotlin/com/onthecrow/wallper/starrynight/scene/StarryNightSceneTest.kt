@@ -25,12 +25,24 @@ class StarryNightSceneTest {
     }
 
     @Test
+    fun `a frame that waits shows the moment before it, and the next one makes up for its time`() {
+        val scene = StarryNightScene()
+        scene.frame(0)
+        scene.frame(50 * MS)
+        scene.pageOffset = 0.5f
+        val waiting = scene.frame(67 * MS, waits = true)
+        assertEquals(0.05f, waiting.seconds, 1e-5f)
+        assertEquals(0.5f, waiting.pageOffset)
+        assertEquals(0.1f, scene.frame(100 * MS).seconds, 1e-5f)
+    }
+
+    @Test
     fun `a still picture keeps its strokes and its light but goes with the pages`() {
         val scene = StarryNightScene()
         scene.frame(0)
         scene.light.onUp(9.81f, 0f, 0f, 0)
         scene.pageOffset = 0.8f
-        scene.settings = StarryNightSettings(lastPagePlace = 0.7f)
+        scene.settings = StarryNightSettings(lastPage = PaintingCrop(0.7f))
         val frame = scene.frame(40 * MS, moves = false)
         assertEquals(StarryNightFrame(seconds = 0f, settings = scene.settings, pageOffset = 0.8f), frame)
         // The time that stood still isn't made up for.

@@ -18,7 +18,7 @@ import com.onthecrow.wallper.core.designsystem.theme.ThemeRevealHost
 import com.onthecrow.wallper.core.designsystem.theme.WallperTheme
 import com.onthecrow.wallper.core.designsystem.theme.rememberThemeRevealState
 import com.onthecrow.wallper.core.navigation.NavigationProvider
-import com.onthecrow.wallper.diagnostics.DebugFileTree
+import com.onthecrow.wallper.diagnostics.copyToExternal
 import com.onthecrow.wallper.settings.domain.AppSettingsSource
 import com.onthecrow.wallper.splash.SplashScreenDelegate
 import com.onthecrow.wallper.splash.SplashScreenDelegateImpl
@@ -45,7 +45,7 @@ class MainActivity : ComponentActivity(), SplashScreenDelegate by SplashScreenDe
         super.onCreate(savedInstanceState)
         if (BuildConfig.DEBUG) {
             lifecycleScope.launch(Dispatchers.IO) {
-                runCatching { DebugFileTree.copyToExternal(this@MainActivity) }
+                runCatching { (application as WallperApplication).logFile.copyToExternal(this@MainActivity) }
                     .onFailure { Timber.w(it, "Can't copy the log") }
             }
         }
@@ -87,6 +87,16 @@ class MainActivity : ComponentActivity(), SplashScreenDelegate by SplashScreenDe
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        Timber.i("The app is on the screen")
+    }
+
+    override fun onStop() {
+        super.onStop()
+        Timber.i("The app left the screen")
     }
 
     private companion object {

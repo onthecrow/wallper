@@ -10,23 +10,27 @@ internal class StarryNightScene {
 
     /** Null when the picture doesn't move with the launcher's pages. */
     var pageOffset: Float? = null
+    var pagesGoLeft = false
 
     private var movedNanos = 0L
     private var lastNanos = Long.MIN_VALUE
 
     /**
      * The frame at [nowNanos]. The painting moves by the time since the last one, and no more than a slow frame's
-     * after a pause: it goes on from where it was. With [moves] false it stays as it was, the light too.
+     * after a pause: it goes on from where it was. With [moves] false it stays as it was, the light too; with
+     * [waits] only this frame does, and the next one makes up for its time.
      */
-    fun frame(nowNanos: Long, moves: Boolean = true): StarryNightFrame {
-        val since = if (lastNanos == Long.MIN_VALUE) 0L else (nowNanos - lastNanos).coerceIn(0L, LONGEST_STEP_NANOS)
-        lastNanos = nowNanos
-        if (moves) {
-            movedNanos += since
-            light.advance(since / 1e9f)
+    fun frame(nowNanos: Long, moves: Boolean = true, waits: Boolean = false): StarryNightFrame {
+        if (!waits) {
+            val since = if (lastNanos == Long.MIN_VALUE) 0L else (nowNanos - lastNanos).coerceIn(0L, LONGEST_STEP_NANOS)
+            lastNanos = nowNanos
+            if (moves) {
+                movedNanos += since
+                light.advance(since / 1e9f)
+            }
         }
         return StarryNightFrame.at(movedNanos)
-            .copy(settings = settings, pageOffset = pageOffset, lightX = light.x, lightY = light.y)
+            .copy(settings = settings, pageOffset = pageOffset, pagesGoLeft = pagesGoLeft, lightX = light.x, lightY = light.y)
     }
 
     private companion object {

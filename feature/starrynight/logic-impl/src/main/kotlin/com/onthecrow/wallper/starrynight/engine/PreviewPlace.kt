@@ -2,6 +2,8 @@ package com.onthecrow.wallper.starrynight.engine
 
 import com.onthecrow.wallper.core.engine.WallpaperSettingsSource
 import com.onthecrow.wallper.starrynight.data.StarryNightSettingsStore
+import com.onthecrow.wallper.starrynight.scene.PaintingCrop
+import com.onthecrow.wallper.starrynight.scene.PaintingSpeedups
 import com.onthecrow.wallper.starrynight.scene.StarryNightFrame
 import com.onthecrow.wallper.starrynight.scene.StarryNightSettings
 import kotlinx.coroutines.flow.Flow
@@ -12,24 +14,19 @@ import javax.inject.Inject
 
 /**
  * The part of the painting a picture of the wallpaper shows, which has no launcher's pages: the one that stays in
- * place, or, when the wallpaper moves with the pages, halfway over them.
+ * place, or, when the wallpaper moves with the pages, the first one's: what the user put in the frame, either way.
  */
-internal data class PreviewPlace(private val settings: StarryNightSettings, private val pageOffset: Float?) {
+internal data class PreviewPlace(private val crop: PaintingCrop) {
 
     /** The user has chosen nothing about it. */
-    val isDefault: Boolean get() = settings == StarryNightSettings()
+    val isDefault: Boolean get() = crop == PaintingCrop()
 
-    fun put(frame: StarryNightFrame) = frame.copy(settings = settings, pageOffset = pageOffset)
+    fun put(frame: StarryNightFrame, speedups: PaintingSpeedups = PaintingSpeedups()) =
+        frame.copy(settings = StarryNightSettings(firstPage = crop, speedups = speedups), pageOffset = null)
 
     companion object {
-        private const val HALFWAY = 0.5f
-
-        /** Only what the picture shows of [settings] is in it: another place changes nothing. */
-        fun of(settings: StarryNightSettings, movesWithPages: Boolean) = if (movesWithPages) {
-            PreviewPlace(settings.copy(stillPlace = StarryNightSettings.DEFAULT_PLACE), HALFWAY)
-        } else {
-            PreviewPlace(StarryNightSettings(stillPlace = settings.stillPlace), pageOffset = null)
-        }
+        fun of(settings: StarryNightSettings, movesWithPages: Boolean) =
+            PreviewPlace(if (movesWithPages) settings.firstPage else settings.still ?: settings.firstPage)
     }
 }
 

@@ -43,17 +43,22 @@ export const PARTS = [
 ];
 // Where a stream comes out from under another, not along the border but across it.
 export const SOURCES = [{ part: 'aside', line: [[0.822, 0.1], [0.834, 0.1035], [0.849, 0.106], [0.868, 0.11], [0.885, 0.119], [0.901, 0.131], [0.916, 0.143], [0.93, 0.153]] }, { part: 'aside', line: [[0.89, -0.01], [0.87, 0.001], [0.848, 0.011], [0.828, 0.021], [0.805, 0.031]] }];
-const STREAMS = ['upper', 'light', 'lower', 'band', 'lobe', 'rise', 'aside']; // the first five as `streams.mjs` numbers them
+export const NAMES = ['upper', 'light', 'lower', 'band', 'lobe', 'rise', 'aside']; // the first five as `streams.mjs` numbers them
+const inside = (l, x, y) => { let c = false; for (let i = 0, k = l.length - 1; i < l.length; k = i++) { const [a, b] = l[i], [d, e] = l[k]; if (b > y !== e > y && x < (d - a) * (y - b) / (e - b) + a) c = !c; } return c; };
+// The stream or the part of one a place is in, of [stream] by the borders alone.
+export const partOf = (stream, x, y) => { let n = stream; for (const p of PARTS) if (n === NAMES.indexOf(p.of) && inside(p.area, x, y)) n = NAMES.indexOf(p.name); return n; };
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+
+// Every line that parts two streams, those of the parts too.
+export const borders = (curves) => [...Object.values(curves), ...PARTS.map((p) => p.area.slice(0, p.edge)).filter((l) => l.length)];
 
 export function drift({ FW, FH, ASPECT, label, curves, stars, jxx, jxy, jyy, blur, hidden, log = () => {} }) {
   const W = FW >> 1, H = FH >> 1, N = W * H, at = (x, y) => clamp(Math.round(y * 2 + 0.5), 0, FH - 1) * FW + clamp(Math.round(x * 2 + 0.5), 0, FW - 1), X = (x) => (x + 0.5) / W * ASPECT, Y = (y) => (y + 0.5) / H;
-  const inside = (l, x, y) => { let c = false; for (let i = 0, k = l.length - 1; i < l.length; k = i++) { const [a, b] = l[i], [d, e] = l[k]; if (b > y !== e > y && x < (d - a) * (y - b) / (e - b) + a) c = !c; } return c; };
   // How far a place is from a line, over 0 on its left going along it, and the line's nearest point; nothing where that is an end of it.
   const beside = (l, x, y) => { let best = null; for (let i = 0; i + 1 < l.length; i++) { const [a, b] = l[i], dx = l[i + 1][0] - a, dy = l[i + 1][1] - b, n = dx * dx + dy * dy, t = ((x - a) * dx + (y - b) * dy) / n, k = clamp(t), u = a + dx * k, v = b + dy * k, far = Math.hypot(x - u, y - v); if (!best || far < best.far) best = { far, at: [u, v], side: Math.sign(dx * (y - b) - dy * (x - a)) || 1, end: i === 0 && t < 0 || i === l.length - 2 && t > 1 }; } return best.end ? null : best; };
-  const outside = stars.filter((s) => !s.inMoon), moon = stars.find((s) => s.still), own = new Uint8Array(N); for (let i = 0; i < N; i++) { own[i] = label[at(i % W, i / W | 0)]; for (const p of PARTS) if (own[i] === STREAMS.indexOf(p.of) && inside(p.area, X(i % W), Y(i / W | 0))) own[i] = STREAMS.indexOf(p.name); }
+  const outside = stars.filter((s) => !s.inMoon), moon = stars.find((s) => s.still), own = new Uint8Array(N); for (let i = 0; i < N; i++) own[i] = partOf(label[at(i % W, i / W | 0)], X(i % W), Y(i / W | 0));
   // The way each stream is told to go, here and there.
-  const gx = new Float32Array(N), gy = new Float32Array(N), ways = STREAMS.map((n) => { const l = []; for (const w of WAYS[n]) { const p = w; for (let i = 0; i + 1 < p.length; i++) { const [a, b] = p[i], [c, d] = p[i + 1], far = Math.hypot(c - a, d - b) + 1e-9, n2 = Math.ceil(far / 0.01); for (let k = 0; k < n2; k++) { const t = (k + 0.5) / n2, m = 1 / n2 / 0.01; l.push(a + (c - a) * t, b + (d - b) * t, (c - a) * m, (d - b) * m); } } } return l; });
+  const gx = new Float32Array(N), gy = new Float32Array(N), ways = NAMES.map((n) => { const l = []; for (const w of WAYS[n]) { const p = w; for (let i = 0; i + 1 < p.length; i++) { const [a, b] = p[i], [c, d] = p[i + 1], far = Math.hypot(c - a, d - b) + 1e-9, n2 = Math.ceil(far / 0.01); for (let k = 0; k < n2; k++) { const t = (k + 0.5) / n2, m = 1 / n2 / 0.01; l.push(a + (c - a) * t, b + (d - b) * t, (c - a) * m, (d - b) * m); } } } return l; });
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = y * W + x, l = ways[own[i]], px = X(x), py = Y(y); let a = 0, b = 0; for (let k = 0; k < l.length; k += 4) { const q = (l[k] - px) ** 2 + (l[k + 1] - py) ** 2 + 0.0003, w = 1 / (q * Math.sqrt(q)); a += l[k + 2] * w; b += l[k + 3] * w; }
     const m = Math.hypot(a, b) + 1e-9; gx[i] = a / m; gy[i] = b / m;
@@ -66,8 +71,8 @@ export function drift({ FW, FH, ASPECT, label, curves, stars, jxx, jxy, jyy, blu
     bx[i] = gx[i] * 0.006 + tx * k * 0.012; by[i] = gy[i] * 0.006 + ty * k * 0.012; weight[i] = 0.006 + 0.012 * k;
   }
   // Where two streams go by each other nothing is carried over: the border's own way is all that counts there.
-  const right = new Uint8Array(N), below = new Uint8Array(N), edges = [...Object.values(curves), ...PARTS.map((p) => p.area.slice(0, p.edge)).filter((l) => l.length)].flatMap((c) => c.slice(1).map((p, i) => [(p[0] + c[i][0]) / 2, (p[1] + c[i][1]) / 2, p[0] - c[i][0], p[1] - c[i][1]])), rim = new Uint8Array(N);
-  const parts = (i, j) => own[i] !== own[j] && gx[i] * gx[j] + gy[i] * gy[j] < -0.1, source = (i, j) => own[i] !== own[j] && SOURCES.some((s) => (own[i] === STREAMS.indexOf(s.part) || own[j] === STREAMS.indexOf(s.part)) && (beside(s.line, X(i % W), Y(i / W | 0))?.far ?? 1) < 0.006); // There one goes under the other: nothing in common either, but it isn't turned aside.
+  const right = new Uint8Array(N), below = new Uint8Array(N), edges = borders(curves).flatMap((c) => c.slice(1).map((p, i) => [(p[0] + c[i][0]) / 2, (p[1] + c[i][1]) / 2, p[0] - c[i][0], p[1] - c[i][1]])), rim = new Uint8Array(N);
+  const parts = (i, j) => own[i] !== own[j] && gx[i] * gx[j] + gy[i] * gy[j] < -0.1, source = (i, j) => own[i] !== own[j] && SOURCES.some((s) => (own[i] === NAMES.indexOf(s.part) || own[j] === NAMES.indexOf(s.part)) && (beside(s.line, X(i % W), Y(i / W | 0))?.far ?? 1) < 0.006); // There one goes under the other: nothing in common either, but it isn't turned aside.
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (x + 1 < W) { const p = parts(i, i + 1), u = source(i, i + 1); right[i] = !p && !u; if (p && !u) rim[i] = rim[i + 1] = 1; } if (y + 1 < H) { const p = parts(i, i + W), u = source(i, i + W); below[i] = !p && !u; if (p && !u) rim[i] = rim[i + W] = 1; } }
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = y * W + x; let near = 0; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const p = x + a, q = y + b; if (p >= 0 && q >= 0 && p < W && q < H && rim[q * W + p] && own[q * W + p] === own[i]) near = Math.max(near, Math.max(Math.abs(a), Math.abs(b)) < 2 ? 1 : 0.4); }
@@ -134,5 +139,5 @@ export function drift({ FW, FH, ASPECT, label, curves, stars, jxx, jxy, jyy, blu
   log('drift: how far');
   // The way xy (speed 1 is the strokes' own), how short, how deep under something (-1 to 1, over 0 is hidden; it goes on evenly over a star's edge, and so does what follows, so that the edge is as fine as the screen), where a hidden place has its paint from: coming, going. After them all: on which side of a source every place is.
   const data = new Int16Array(N * 9); for (let i = 0; i < N; i++) data[N * 8 + i] = Math.round(side[i] * 32767); for (let i = 0; i < N; i++) [vx[i] / 2, vy[i] / 2, short[i], depth[i] / 2, ...from.subarray(i * 4, i * 4 + 4).map((v) => v * 2)].forEach((v, c) => { data[i * 8 + c] = Math.round(clamp(v, -1, 1) * 32767); });
-  return { W, H, data, vx, vy, short, from };
+  return { W, H, data, vx, vy, short, from, own, gx, gy, parts, source }; // and for the strokes: the stream of every place and the way it was told to go, where two part, where one comes from under another
 }

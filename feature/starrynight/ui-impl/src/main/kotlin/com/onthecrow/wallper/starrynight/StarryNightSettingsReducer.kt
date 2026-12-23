@@ -18,35 +18,34 @@ internal class StarryNightSettingsReducer @Inject constructor() :
             // Until something is changed here the draft is what is stored, whoever stores it.
             is StarryNightSettingsEvent.OnSettingsChanged ->
                 state.copy(settings = if (state.hasChanges) state.settings else event.settings, saved = event.settings)
-            is StarryNightSettingsEvent.OnMovesWithPagesChanged -> state.copy(
-                movesWithPages = event.movesWithPages,
-                frame = when {
-                    state.isFrameChosen || state.frame.movesWithPages == event.movesWithPages -> state.frame
-                    event.movesWithPages -> PaintingFrame.FIRST_PAGE
-                    else -> PaintingFrame.STILL
-                },
-            )
+            is StarryNightSettingsEvent.OnMovesWithPagesChanged -> state.copy(movesWithPages = event.movesWithPages)
             is StarryNightSettingsEvent.OnFitChanged -> state.copy(fit = event.fit)
-            is StarryNightSettingsEvent.OnFrameClick -> state.copy(frame = event.frame, isFrameChosen = true)
-            is StarryNightSettingsEvent.OnDrag -> state.moveTo(state.position + event.by)
+            is StarryNightSettingsEvent.OnFrameClick -> state.copy(frame = event.frame)
+            is StarryNightSettingsEvent.OnSpeedupsChange -> state.copy(settings = state.settings.copy(speedups = event.speedups))
+            // A touch that moved nothing chooses nothing: a frame that follows from the first page's goes on following.
+            is StarryNightSettingsEvent.OnCropChange ->
+                if (event.crop.isNear(state.crop)) state else state.copy(settings = state.settings.with(state.frame, event.crop))
             is StarryNightSettingsEvent.OnPositionChange -> state.moveTo(event.position)
             // From one whole step to the next, so that the number on the screen is the exact one.
             is StarryNightSettingsEvent.OnPositionStep ->
                 state.moveTo(((state.position * STEPS).roundToInt() + event.steps) / STEPS)
-            StarryNightSettingsEvent.OnResetClick -> state.copy(settings = StarryNightSettings())
+            StarryNightSettingsEvent.OnResetClick ->
+                state.copy(settings = StarryNightSettings(speedups = state.settings.speedups))
+            // Without its panel nothing says that another frame is on the screen.
+            StarryNightSettingsEvent.OnDebugClick ->
+                state.copy(showsDebug = !state.showsDebug, frame = PaintingFrame.FIRST_PAGE)
             is StarryNightSettingsEvent.OnSaveClick -> state.copy(saved = event.settings, isClosed = true)
             is StarryNightSettingsEvent.OnStore -> state.copy(saved = event.settings)
             StarryNightSettingsEvent.OnCloseClick ->
                 if (state.hasChanges) state.copy(asksLeave = true) else state.copy(isClosed = true)
             StarryNightSettingsEvent.OnLeaveConfirm -> state.copy(asksLeave = false, isClosed = true)
             StarryNightSettingsEvent.OnLeaveDismiss -> state.copy(asksLeave = false)
-            StarryNightSettingsEvent.OnPanelToggle -> state.copy(isPanelExpanded = !state.isPanelExpanded)
-            StarryNightSettingsEvent.OnPreviewFailed -> state.copy(isPreviewFailed = true)
+            StarryNightSettingsEvent.OnCropSnapped -> state
         }
 
     /** A screen that shows the painting from edge to edge has nowhere to move it. */
     private fun StarryNightSettingsState.moveTo(position: Float): StarryNightSettingsState =
-        if (fit.canMove) copy(settings = settings.with(frame, fit.placeAt(position))) else this
+        if (canMove) copy(settings = settings.with(frame, fit.at(crop, position))) else this
 
     private companion object {
         /** On the way over the painting: a tenth of a percent each, about two pixels of a phone's screen. */

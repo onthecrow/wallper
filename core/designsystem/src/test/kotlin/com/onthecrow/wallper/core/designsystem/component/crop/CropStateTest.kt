@@ -1,8 +1,10 @@
-package com.onthecrow.wallper.media.crop
+package com.onthecrow.wallper.core.designsystem.component.crop
 
 import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.ui.unit.IntSize
 import com.onthecrow.wallper.core.model.CropRect
+import com.onthecrow.wallper.core.model.Placement
+import com.onthecrow.wallper.core.model.Snaps
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -201,6 +203,33 @@ class CropStateTest {
 
         assertEquals(saved, state.crop())
         assertFalse(state.isChanged)
+    }
+
+    @Test
+    fun `a crop chosen elsewhere is where the picture goes, and comes back exactly`() = runTest {
+        val state = laidOut()
+        val chosen = CropRect(left = 100, top = 3, right = 586, bottom = 1077, rotation = 350f)
+
+        state.moveTo(chosen, animationScope())
+        assertEquals(chosen, state.crop())
+        assertEquals(0f, state.placement!!.rotation, 1e-4f)
+        advanceUntilIdle()
+
+        assertEquals(chosen, state.crop())
+        // The short way round.
+        assertEquals(-10f, state.placement!!.rotation, 1e-3f)
+    }
+
+    @Test
+    fun `the zoom ends where it is told to`() = runTest {
+        val state = CropState(media, screenAspectRatio = 0.45f, startCrop = null, maxZoom = 2f)
+        state.onFrameSize(450f, 1000f)
+        state.onGestureStart()
+        state.onGesture(0f, 0f, panX = 0f, panY = 0f, zoom = 10f, rotation = 0f)
+        state.onGestureEnd(animationScope())
+        advanceUntilIdle()
+
+        assertEquals(540f, state.crop().height.toFloat(), 1f)
     }
 
     private fun laidOut() = CropState(media, screenAspectRatio = 0.45f, startCrop = null).apply { onFrameSize(450f, 1000f) }

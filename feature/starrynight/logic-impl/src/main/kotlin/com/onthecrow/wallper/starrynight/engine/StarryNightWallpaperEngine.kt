@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Resources
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -18,6 +19,7 @@ import android.view.Choreographer
 import android.view.Display
 import android.view.Surface
 import android.view.SurfaceHolder
+import android.view.View
 import androidx.core.content.ContextCompat
 import com.onthecrow.wallper.core.engine.EngineHost
 import com.onthecrow.wallper.core.engine.FadeIn
@@ -28,6 +30,7 @@ import com.onthecrow.wallper.core.engine.WallpaperEngine
 import com.onthecrow.wallper.core.gl.GlClient
 import com.onthecrow.wallper.core.gl.GlLink
 import com.onthecrow.wallper.core.gl.OwnGl
+import com.onthecrow.wallper.core.gl.ShaderException
 import com.onthecrow.wallper.starrynight.data.PaintingLoader
 import com.onthecrow.wallper.starrynight.data.StarryNightSettingsStore
 import com.onthecrow.wallper.starrynight.renderer.StarryNightRenderer
@@ -106,6 +109,9 @@ internal class StarryNightWallpaperEngine(
     private var heat = Heat.NONE
     private var lastDrawnNanos = Long.MIN_VALUE
 
+    /** The strokes last moved then: while the pages move they keep to their own pace, and the frames between move only the picture. */
+    private var strokesMovedNanos = Long.MIN_VALUE
+
     /** The pages count as moving until then. */
     private var swipedUntilNanos = Long.MIN_VALUE
 
@@ -140,6 +146,7 @@ internal class StarryNightWallpaperEngine(
     private val powerReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             savesPower = powerManager?.isPowerSaveMode == true
+            Timber.tag(TAG).i("Battery Saver is %s", if (savesPower) "on: the picture stands still" else "off")
             redraw()
         }
     }
@@ -154,7 +161,7 @@ internal class StarryNightWallpaperEngine(
     private val gl: GlLink<StarryNightRenderer> = (slide?.gl ?: OwnGl(holder)).open(handler, Renderers())
 
     init {
-        Timber.tag(TAG).d("created")
+        Timber.tag(TAG).d("created%s%s", if (slide != null) " as a slide" else "", if (savesPower) ", Battery Saver is on" else "")
         gl.start()
         handler.post {
             ContextCompat.registerReceiver(
@@ -168,6 +175,8 @@ internal class StarryNightWallpaperEngine(
             settingsStore.settings
                 .onEach { settings ->
                     if (settings == scene.settings) return@onEach
+                    // It compiles a shader of its own, and may fill a table.
+                    if (settings.speedups != scene.settings.speedups) gl.expectSlowFrame()
                     scene.settings = settings
                     redraw()
                 }
@@ -210,8 +219,10 @@ internal class StarryNightWallpaperEngine(
 
     override fun onOffsetsChanged(xOffset: Float, xOffsetStep: Float) {
         handler.post {
+            // The launcher counts from the left also where its first page is the rightmost one.
+            scene.pagesGoLeft = isWrittenFromTheRight()
             // No step: there are no pages, or the user doesn't want the picture to go with them.
-            val page = xOffset.takeIf { xOffsetStep != 0f }
+            val page = (if (scene.pagesGoLeft) 1 - xOffset else xOffset).takeIf { xOffsetStep != 0f }
             if (page == scene.pageOffset) return@post
             scene.pageOffset = page
             swipedUntilNanos = System.nanoTime() + SWIPE_NANOS
@@ -247,6 +258,7 @@ internal class StarryNightWallpaperEngine(
             gl.setVisible(true)
             stillDrawn = false
             lastDrawnNanos = Long.MIN_VALUE
+            strokesMovedNanos = Long.MIN_VALUE
             draw(System.nanoTime()) // a fresh frame right away, never a stale one
             pace(targetFps(System.nanoTime()))
             scheduleFrame()
@@ -259,33 +271,38 @@ internal class StarryNightWallpaperEngine(
     }
 
     private fun onThermalStatus(status: Int) {
+        val before = heat
         heat = when {
             Build.VERSION.SDK_INT < Build.VERSION_CODES.Q -> Heat.NONE
             status >= PowerManager.THERMAL_STATUS_SEVERE -> Heat.HOT
             status >= PowerManager.THERMAL_STATUS_MODERATE -> Heat.WARM
             else -> Heat.NONE
         }
-        Timber.tag(TAG).i("Heat: $heat")
+        if (heat != before) Timber.tag(TAG).i("The phone's heat is %s (%d)", heat, status)
         redraw()
     }
 
     /**
      * Reads the painting and hands it to the renderer: at the start, and again when the GPU has lost it or another
-     * GL thread took over. A hidden wallpaper needs it too: it shows a frame as soon as it is back.
+     * GL thread took over. Hidden too: the wallpaper was picked in the app, and is to be there once that is closed.
      */
     private fun loadPainting() {
+        val reason = if (loading == null) "" else ", again: the GPU has lost it"
         hasPainting = false
         val before = loading
         loading = scope.launch {
             // Nothing of it may come between this one's pieces.
             before?.cancelAndJoin()
-            // The first frame compiles the shaders too.
-            gl.expectSlowFrame()
             loader.load { part ->
+                // The frame that takes the last one compiles its shaders too.
+                gl.expectSlowFrame()
                 val taken = gl.renderer.give(part)
-                gl.requestRender()
+                // Not with a frame: hidden, none is drawn. A slide draws for it, also while it warms up, and what it
+                // does between the frames another slide would find in the context.
+                if (slide == null) gl.post { it.takeGiven() } else gl.requestRender()
                 taken.await()
             }
+            Timber.tag(TAG).i("The painting is there%s%s", if (visible) "" else ", hidden", reason)
             hasPainting = true
             stillDrawn = false
             // Hidden, no frame is coming: a slide that warms up draws the one that has its picture.
@@ -339,7 +356,11 @@ internal class StarryNightWallpaperEngine(
     }
 
     private fun draw(frameNanos: Long) {
-        val frame = scene.frame(frameNanos, moves = !savesPower && heat != Heat.HOT)
+        val pace = PaintingPace.fps(isSwiped = false, savesPower, heat)
+        val waits = pace != VsyncPacing.STILL && scene.settings.speedups.slidesPainted &&
+            !VsyncPacing.isDue(frameNanos, strokesMovedNanos, pace, vsyncNanos())
+        if (!waits) strokesMovedNanos = frameNanos
+        val frame = scene.frame(frameNanos, moves = pace != VsyncPacing.STILL, waits = waits)
         // A still frame can't fade in: it would be black until something changes.
         val level = when {
             fade == null || !hasPainting -> 1f
@@ -382,6 +403,10 @@ internal class StarryNightWallpaperEngine(
         runCatching { holder.surface.setFrameRate(fps.toFloat(), Surface.FRAME_RATE_COMPATIBILITY_DEFAULT) }
     }
 
+    /** The phone's language, as the launcher has it: the app's own resources may have settled for another. */
+    private fun isWrittenFromTheRight(): Boolean =
+        Resources.getSystem().configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+
     private fun vsyncNanos(): Long = (1e9 / (display?.refreshRate?.takeIf { it > 0f } ?: 60f)).toLong()
 
     private fun displayRotationDeg(): Int = when (display?.rotation) {
@@ -400,7 +425,10 @@ internal class StarryNightWallpaperEngine(
             renderer = StarryNightRenderer(
                 context.assets,
                 onPaintingLost = { handler.post { if (gl.isCurrent(renderer)) loadPainting() } },
-                onFailure = { error -> gl.fail(renderer, error) },
+                onFailure = { error ->
+                    // These would only come again; anything else may be a context the driver took away.
+                    if (error is ShaderException || error is OutOfMemoryError) gl.fail(renderer, error) else gl.restart(renderer, error)
+                },
             )
             return renderer
         }

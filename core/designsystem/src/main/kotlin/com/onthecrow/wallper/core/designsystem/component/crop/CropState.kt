@@ -1,19 +1,20 @@
-package com.onthecrow.wallper.media.crop
+package com.onthecrow.wallper.core.designsystem.component.crop
 
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.AnimationVector4D
 import androidx.compose.animation.core.TwoWayConverter
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.Saver
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.IntSize
+import com.onthecrow.wallper.core.model.CropGeometry
 import com.onthecrow.wallper.core.model.CropRect
+import com.onthecrow.wallper.core.model.Placement
+import com.onthecrow.wallper.core.model.Snaps
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -29,15 +30,17 @@ import kotlin.math.abs
  * @param startCrop the crop the editor opened with, null for the middle of the media: [reset] goes back to it.
  * @param currentCrop where the frame starts, if not at [startCrop]: a crop restored after the activity was
  *     recreated.
+ * @param maxZoom how far in the user can zoom ([CropGeometry]).
  */
 @Stable
-internal class CropState(
+class CropState(
     /** The media's upright size in pixels. */
     val mediaSize: IntSize,
     /** The frame's opening has the proportions of the screen the wallpaper is drawn on. */
     val screenAspectRatio: Float,
     private val startCrop: CropRect?,
     currentCrop: CropRect? = startCrop,
+    private val maxZoom: Float = CropGeometry.MAX_ZOOM,
 ) {
     private var geometry: CropGeometry? = null
     private var frameWidth = 0f
@@ -92,7 +95,7 @@ internal class CropState(
         val geometry = geometry
         val placement = placement
         if (geometry != null && placement != null) return geometry.toCrop(geometry.covering(placement))
-        return CropGeometry(mediaSize.width.toFloat(), mediaSize.height.toFloat(), screenAspectRatio, 1f)
+        return CropGeometry(mediaSize.width.toFloat(), mediaSize.height.toFloat(), screenAspectRatio, 1f, maxZoom)
             .run { toCrop(initial) }
     }
 
@@ -104,7 +107,7 @@ internal class CropState(
         frameHeight = height
         val crop = if (placement != null) crop() else untouchedCrop
         settling?.cancel()
-        val newGeometry = CropGeometry(mediaSize.width.toFloat(), mediaSize.height.toFloat(), width, height)
+        val newGeometry = CropGeometry(mediaSize.width.toFloat(), mediaSize.height.toFloat(), width, height, maxZoom)
         geometry = newGeometry
         startPlacement = startCrop?.let(newGeometry::fromCrop) ?: newGeometry.initial
         placement = crop?.let(newGeometry::fromCrop) ?: newGeometry.initial
@@ -113,7 +116,8 @@ internal class CropState(
 
     /**
      * Puts the picture where [crop] shows it, as if the editor had opened with it, without springing: a crop
-     * derived from the other way the screen can be turned, until the user moves it.
+     * derived from the other way the screen can be turned, until the user moves it, or one chosen by other means
+     * than the fingers.
      */
     fun seat(crop: CropRect) {
         settling?.cancel()
@@ -169,15 +173,26 @@ internal class CropState(
         settleTo(start.copy(rotation = from.rotation + shortestTurn(from.rotation, start.rotation)), scope)
     }
 
-    private fun settleTo(to: Placement, scope: CoroutineScope) {
+    /** The same with the picture going there, the short way round, as [animation] says. */
+    fun moveTo(crop: CropRect, scope: CoroutineScope, animation: AnimationSpec<Placement> = spring(stiffness = SETTLE_STIFFNESS)) {
+        val from = placement
+        val target = geometry?.fromCrop(crop)
+        if (from == null || target == null) return seat(crop)
+        untouchedCrop = crop
+        settleTo(target.copy(rotation = from.rotation + shortestTurn(from.rotation, target.rotation)), scope, animation)
+    }
+
+    private fun settleTo(
+        to: Placement,
+        scope: CoroutineScope,
+        animation: AnimationSpec<Placement> = spring(stiffness = SETTLE_STIFFNESS),
+    ) {
         settling?.cancel()
         val from = placement ?: return
         settleTarget = to
         if (to == from) return
         settling = scope.launch {
-            animate(PlacementConverter, from, to, animationSpec = spring(stiffness = SETTLE_STIFFNESS)) { value, _ ->
-                placement = value
-            }
+            animate(PlacementConverter, from, to, animationSpec = animation) { value, _ -> placement = value }
         }
     }
 
@@ -198,33 +213,5 @@ internal class CropState(
                 abs(shortestTurn(rotation, other.rotation)) < 0.01f &&
                 abs(offsetX - other.offsetX) < 0.5f &&
                 abs(offsetY - other.offsetY) < 0.5f
-
-        private fun CropRect?.toSaveable(): ArrayList<Any>? = this?.let { arrayListOf(left, top, right, bottom, rotation) }
-
-        private fun Any?.toCropRect(): CropRect? = (this as? List<*>)?.let { values ->
-            CropRect(
-                left = values[0] as Int,
-                top = values[1] as Int,
-                right = values[2] as Int,
-                bottom = values[3] as Int,
-                rotation = values[4] as Float,
-            )
-        }
-
-        /** Keeps the crop, and the one to reset to, across configuration changes and process death. */
-        fun saver(mediaSize: IntSize, screenAspectRatio: Float): Saver<CropState, Any> = Saver(
-            save = { state -> arrayListOf(state.crop().toSaveable(), state.startCrop.toSaveable()) },
-            restore = { saved ->
-                val values = saved as List<*>
-                CropState(mediaSize, screenAspectRatio, startCrop = values[1].toCropRect(), currentCrop = values[0].toCropRect())
-            },
-        )
     }
 }
-
-/** A new state for each media; [initialCrop] is where the frame starts, null for the middle of the media. */
-@Composable
-internal fun rememberCropState(mediaSize: IntSize, screenAspectRatio: Float, initialCrop: CropRect?): CropState =
-    rememberSaveable(mediaSize, screenAspectRatio, saver = CropState.saver(mediaSize, screenAspectRatio)) {
-        CropState(mediaSize, screenAspectRatio, initialCrop)
-    }

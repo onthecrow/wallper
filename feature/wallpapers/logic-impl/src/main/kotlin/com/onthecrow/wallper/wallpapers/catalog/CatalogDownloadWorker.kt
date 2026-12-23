@@ -49,6 +49,7 @@ internal class CatalogDownloadWorker @AssistedInject constructor(
         val target = files.download(wallpaper)
         val attempts = DownloadAttempts(files.attempts(wallpaper.id))
         val bytesBefore = target.length()
+        Timber.i("Catalog video %s: start %d, %d of %d bytes are here", wallpaper.id, runAttemptCount + 1, bytesBefore, wallpaper.videoBytes)
         val bytes = MutableStateFlow(bytesBefore)
         // For the notifications only, which show it while the app is away.
         val picture = lazy { notifications.pictureOf(files.preview(wallpaper)) }
@@ -64,10 +65,12 @@ internal class CatalogDownloadWorker @AssistedInject constructor(
                 // Its folder, empty now.
                 files.downloadsOf(wallpaper.id).deleteRecursively()
             }
+            Timber.i("Catalog video %s is downloaded", wallpaper.id)
             if (!isAppOnScreen()) notifications.showDownloaded(wallpaper.id, picture.value)
             Result.success()
         } catch (error: CatalogDownloadException) {
             if (error.retry && attempts.triesAgain(error.error, progressed = target.length() > bytesBefore)) {
+                Timber.w(error, "Catalog video %s: %s with %d bytes here, to be tried again", wallpaper.id, error.error, target.length())
                 Result.retry()
             } else {
                 // What came stays: the user's next start goes on from it.
@@ -78,6 +81,7 @@ internal class CatalogDownloadWorker @AssistedInject constructor(
         } catch (error: CancellationException) {
             // Stopped by the system, what came stays to go on from; the user's Stop, in the list or the notification,
             // deletes it (CatalogDownloads.cancel).
+            Timber.i("Catalog video %s: stopped with %d bytes here", wallpaper.id, target.length())
             throw error
         } catch (error: Exception) {
             Timber.e(error, "Catalog video %s not installed", wallpaper.id)

@@ -1,4 +1,4 @@
-package com.onthecrow.wallper.media.crop
+package com.onthecrow.wallper.core.designsystem.component.crop
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -47,6 +47,8 @@ import com.onthecrow.wallper.core.designsystem.component.phoneframe.placedAt
 import com.onthecrow.wallper.core.designsystem.component.phoneframe.rememberScreenShape
 import com.onthecrow.wallper.core.designsystem.component.phoneframe.screenCornerRadius
 import com.onthecrow.wallper.core.designsystem.component.phoneframe.toRect
+import com.onthecrow.wallper.core.model.Placement
+import com.onthecrow.wallper.core.model.Snaps
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -66,82 +68,35 @@ import kotlin.math.roundToInt
  * [picture] fills the media's upright proportions; [state] places it.
  */
 @Composable
-internal fun CropEditor(
+fun CropEditor(
     state: FramingState,
     onSnap: () -> Unit,
     modifier: Modifier = Modifier,
     framePadding: PaddingValues = CropEditorDefaults.FramePadding,
     picture: @Composable () -> Unit,
 ) {
-    val density = LocalDensity.current
-    val layoutDirection = LocalLayoutDirection.current
-    val scope = rememberCoroutineScope()
-    val background = MaterialTheme.colorScheme.background
-    val frameColor = MaterialTheme.colorScheme.primary
     // 0 shows the base crop, 1 the turned one; the frame and the picture go the way between them together.
     val turnProgress by animateFloatAsState(
         targetValue = if (state.isTurned) 1f else 0f,
         animationSpec = tween(CropEditorDefaults.TURN_MS, easing = FastOutSlowInEasing),
         label = "crop turn",
     )
-    val isResting = turnProgress == 0f || turnProgress == 1f
-    val active = state.active
-    val gridAlpha by animateFloatAsState(
-        targetValue = if (active.isInteracting) 1f else 0f,
-        animationSpec = tween(CropEditorDefaults.GRID_FADE_MS),
-        label = "crop grid",
-    )
-    val guides = if (isResting) active.guides else Snaps.NONE
-    val horizontalGuideAlpha by animateFloatAsState(
-        targetValue = if (guides.level || guides.centerY) 1f else 0f,
-        animationSpec = tween(CropEditorDefaults.GUIDE_FADE_MS),
-        label = "crop horizontal guide",
-    )
-    val verticalGuideAlpha by animateFloatAsState(
-        targetValue = if (guides.centerX) 1f else 0f,
-        animationSpec = tween(CropEditorDefaults.GUIDE_FADE_MS),
-        label = "crop vertical guide",
-    )
-    val currentOnSnap by rememberUpdatedState(onSnap)
-    val currentIsResting by rememberUpdatedState(isResting)
-    val screenShape = rememberScreenShape()
-
-    BoxWithConstraints(modifier.clipToBounds()) {
-        val areaWidth = constraints.maxWidth.toFloat()
-        val areaHeight = constraints.maxHeight.toFloat()
-        val area = Size(areaWidth, areaHeight)
-        val padding = with(density) { framePadding.toRect(this, layoutDirection) }
-        val bounds = remember(area, padding, density, state.screenAspectRatio) {
-            FrameBounds.fit(area, padding, with(density) { PhoneFrameDefaults.BorderWidth.toPx() }, state.screenAspectRatio)
-        }
-        val turnedBounds = remember(bounds, area, padding) { bounds.turned(area, padding) }
-        val turnScale = remember(bounds, area, padding) { bounds.turnScale(area, padding) }
-        val screen = bounds.screen
-        SideEffect {
+    CropArea(
+        key = state,
+        active = { state.active },
+        screenAspectRatio = state.screenAspectRatio,
+        isTurned = state.isTurned,
+        turnProgress = turnProgress,
+        onFrameSize = { screen, turned ->
             state.base.onFrameSize(screen.width, screen.height)
-            state.turned.onFrameSize(turnedBounds.screen.width, turnedBounds.screen.height)
-        }
-
-        // Both frames have the same centre: the placements of both crops are from it.
-        val frameCenter by rememberUpdatedState(screen.center)
-        val gestures = Modifier.pointerInput(state) {
-            // A gesture that starts while the frame turns is ignored to its end.
-            var isFollowed = false
-            detectCropGestures(
-                onStart = {
-                    isFollowed = currentIsResting
-                    if (isFollowed) state.onGestureStart()
-                },
-                onGesture = { centroid, pan, zoom, rotation ->
-                    if (isFollowed) {
-                        val fromCenter = centroid - frameCenter
-                        if (state.active.onGesture(fromCenter.x, fromCenter.y, pan.x, pan.y, zoom, rotation)) currentOnSnap()
-                    }
-                },
-                onEnd = { if (isFollowed) state.active.onGestureEnd(scope) },
-            )
-        }
-
+            state.turned.onFrameSize(turned.width, turned.height)
+        },
+        onGestureStart = state::onGestureStart,
+        onGestureEnd = {},
+        onSnap = onSnap,
+        framePadding = framePadding,
+        modifier = modifier,
+    ) { screen ->
         // The picture is laid out once at the scale that just covers the base frame; gestures and turns only
         // change its layer.
         val media = state.base.mediaSize
@@ -154,27 +109,152 @@ internal fun CropEditor(
         val pictureHeight = (media.height * baseScale).roundToInt()
         val pictureLeft = (screen.center.x - pictureWidth / 2f).roundToInt()
         val pictureTop = (screen.center.y - pictureHeight / 2f).roundToInt()
-        Box(Modifier.fillMaxSize()) {
-            Box(
-                Modifier
-                    .placedAt(pictureLeft.toFloat(), pictureTop.toFloat(), pictureWidth.toFloat(), pictureHeight.toFloat())
-                    .graphicsLayer {
-                        val placement = placementBetween(state.base.placement, state.turned.placement, turnProgress)
-                        if (placement == null || baseScale <= 0f) {
-                            alpha = 0f
-                        } else {
-                            val scale = placement.scale / baseScale
-                            scaleX = scale
-                            scaleY = scale
-                            rotationZ = placement.rotation
-                            // The rounding of the layout put its centre a little off the frame's.
-                            translationX = placement.offsetX + screen.center.x - (pictureLeft + pictureWidth / 2f)
-                            translationY = placement.offsetY + screen.center.y - (pictureTop + pictureHeight / 2f)
-                        }
+        Box(
+            Modifier
+                .placedAt(pictureLeft.toFloat(), pictureTop.toFloat(), pictureWidth.toFloat(), pictureHeight.toFloat())
+                .graphicsLayer {
+                    val placement = placementBetween(state.base.placement, state.turned.placement, turnProgress)
+                    if (placement == null || baseScale <= 0f) {
+                        alpha = 0f
+                    } else {
+                        val scale = placement.scale / baseScale
+                        scaleX = scale
+                        scaleY = scale
+                        rotationZ = placement.rotation
+                        // The rounding of the layout put its centre a little off the frame's.
+                        translationX = placement.offsetX + screen.center.x - (pictureLeft + pictureWidth / 2f)
+                        translationY = placement.offsetY + screen.center.y - (pictureTop + pictureHeight / 2f)
                     }
-            ) {
-                picture()
-            }
+                }
+        ) {
+            picture()
+        }
+    }
+}
+
+/**
+ * The same for a picture that draws itself wherever it is, sharp however near: [picture] fills the whole area, with
+ * the frame's opening at [Rect] of it, and puts there what [CropState.placement] says, from the opening's middle.
+ * One crop only, for the screen as it is now.
+ *
+ * @param onGestureEnd the fingers let go; [CropState.crop] is where the picture springs to.
+ */
+@Composable
+fun CropEditor(
+    state: CropState,
+    onSnap: () -> Unit,
+    onGestureEnd: () -> Unit,
+    modifier: Modifier = Modifier,
+    framePadding: PaddingValues = CropEditorDefaults.FramePadding,
+    picture: @Composable (screen: Rect) -> Unit,
+) {
+    CropArea(
+        key = state,
+        active = { state },
+        screenAspectRatio = state.screenAspectRatio,
+        isTurned = false,
+        turnProgress = 0f,
+        onFrameSize = { screen, _ -> state.onFrameSize(screen.width, screen.height) },
+        onGestureStart = state::onGestureStart,
+        onGestureEnd = onGestureEnd,
+        onSnap = onSnap,
+        framePadding = framePadding,
+        modifier = modifier,
+        picture = picture,
+    )
+}
+
+/**
+ * The frame, what the fingers do and what shows over the [picture]; [active] is the crop they move.
+ *
+ * @param key another one is another editor: a gesture on the last one ends.
+ * @param turnProgress how far the frame has turned to where [isTurned] has it, 0 to 1.
+ * @param onFrameSize the openings the crops are in: the screen's as it is, and turned.
+ */
+@Composable
+private fun CropArea(
+    key: Any,
+    active: () -> CropState,
+    screenAspectRatio: Float,
+    isTurned: Boolean,
+    turnProgress: Float,
+    onFrameSize: (screen: Rect, turned: Rect) -> Unit,
+    onGestureStart: () -> Unit,
+    onGestureEnd: () -> Unit,
+    onSnap: () -> Unit,
+    framePadding: PaddingValues,
+    modifier: Modifier = Modifier,
+    picture: @Composable (screen: Rect) -> Unit,
+) {
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val scope = rememberCoroutineScope()
+    val background = MaterialTheme.colorScheme.background
+    val frameColor = MaterialTheme.colorScheme.primary
+    val isResting = turnProgress == 0f || turnProgress == 1f
+    val gridAlpha by animateFloatAsState(
+        targetValue = if (active().isInteracting) 1f else 0f,
+        animationSpec = tween(CropEditorDefaults.GRID_FADE_MS),
+        label = "crop grid",
+    )
+    val guides = if (isResting) active().guides else Snaps.NONE
+    val horizontalGuideAlpha by animateFloatAsState(
+        targetValue = if (guides.level || guides.centerY) 1f else 0f,
+        animationSpec = tween(CropEditorDefaults.GUIDE_FADE_MS),
+        label = "crop horizontal guide",
+    )
+    val verticalGuideAlpha by animateFloatAsState(
+        targetValue = if (guides.centerX) 1f else 0f,
+        animationSpec = tween(CropEditorDefaults.GUIDE_FADE_MS),
+        label = "crop vertical guide",
+    )
+    val currentOnSnap by rememberUpdatedState(onSnap)
+    val currentOnGestureStart by rememberUpdatedState(onGestureStart)
+    val currentOnGestureEnd by rememberUpdatedState(onGestureEnd)
+    val currentActive by rememberUpdatedState(active)
+    val currentIsResting by rememberUpdatedState(isResting)
+    val screenShape = rememberScreenShape()
+
+    BoxWithConstraints(modifier.clipToBounds()) {
+        val areaWidth = constraints.maxWidth.toFloat()
+        val areaHeight = constraints.maxHeight.toFloat()
+        val area = Size(areaWidth, areaHeight)
+        val padding = with(density) { framePadding.toRect(this, layoutDirection) }
+        val bounds = remember(area, padding, density, screenAspectRatio) {
+            FrameBounds.fit(area, padding, with(density) { PhoneFrameDefaults.BorderWidth.toPx() }, screenAspectRatio)
+        }
+        val turnedBounds = remember(bounds, area, padding) { bounds.turned(area, padding) }
+        val turnScale = remember(bounds, area, padding) { bounds.turnScale(area, padding) }
+        val screen = bounds.screen
+        SideEffect { onFrameSize(screen, turnedBounds.screen) }
+
+        // Both frames have the same centre: the placements of both crops are from it.
+        val frameCenter by rememberUpdatedState(screen.center)
+        val gestures = Modifier.pointerInput(key) {
+            // A gesture that starts while the frame turns is ignored to its end.
+            var isFollowed = false
+            detectCropGestures(
+                onStart = {
+                    isFollowed = currentIsResting
+                    if (isFollowed) currentOnGestureStart()
+                },
+                onGesture = { centroid, pan, zoom, rotation ->
+                    if (isFollowed) {
+                        val fromCenter = centroid - frameCenter
+                        if (currentActive().onGesture(fromCenter.x, fromCenter.y, pan.x, pan.y, zoom, rotation)) currentOnSnap()
+                    }
+                },
+                onEnd = {
+                    if (isFollowed) {
+                        currentActive().onGestureEnd(scope)
+                        currentOnGestureEnd()
+                    }
+                },
+            )
+        }
+
+        Box(Modifier.fillMaxSize()) {
+            picture(screen)
 
             // Above the picture, so a video's view never sees the fingers.
             Canvas(
@@ -186,7 +266,7 @@ internal fun CropEditor(
                 val turn = turnOf(turnProgress, turnScale, screen.center)
                 dimAround(screen, screenCorner, turn, background.copy(alpha = CropEditorDefaults.DIM_ALPHA))
                 fadeAround(lerp(bounds.body, turnedBounds.body, turnProgress), background)
-                val shown = if (state.isTurned) turnedBounds.screen else screen
+                val shown = if (isTurned) turnedBounds.screen else screen
                 if (gridAlpha > 0f && isResting) {
                     drawThirds(shown, Color.White.copy(alpha = CropEditorDefaults.GRID_ALPHA * gridAlpha))
                 }
@@ -215,7 +295,7 @@ internal fun CropEditor(
     }
 }
 
-internal object CropEditorDefaults {
+object CropEditorDefaults {
     val FramePadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp)
 
     /** How much the picture is dimmed around the frame. */

@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.updateAndGet
 import javax.inject.Inject
 import javax.inject.Singleton
+import timber.log.Timber
 
 /**
  * [BlackHoleSettings] as one JSON string in device-protected SharedPreferences: the wallpaper reads them
@@ -28,11 +29,16 @@ internal class BlackHoleSettingsStore @Inject constructor(@ApplicationContext co
 
     override fun update(transform: (BlackHoleSettings) -> BlackHoleSettings) {
         val next = _settings.updateAndGet(transform)
-        preferences.edit { putString(KEY_SETTINGS, next.encode()) }
+        val text = next.encode()
+        Timber.i("The black hole's settings are now %s", text)
+        preferences.edit { putString(KEY_SETTINGS, text) }
     }
 
     private fun read(): BlackHoleSettings {
-        preferences.getString(KEY_SETTINGS, null)?.let { return BlackHoleSettings.decode(it) }
+        preferences.getString(KEY_SETTINGS, null)?.let { stored ->
+            // What can't be read is the defaults: then the log has what was there.
+            return BlackHoleSettings.decode(stored).also { Timber.i("The black hole's settings: %s, stored as %s", it.encode(), stored) }
+        }
         val legacy = preferences.all
         if (legacy.isEmpty()) return BlackHoleSettings()
         // The first versions stored one key per setting: move them to JSON once.

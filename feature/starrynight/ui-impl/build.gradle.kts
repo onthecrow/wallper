@@ -1,5 +1,5 @@
-// The settings of the built-in «The Starry Night»: which part of the painting the screen shows, chosen on a live
-// preview by the wallpaper's own renderer. A screen of its own and a page of the editor.
+// The settings of the built-in «The Starry Night»: how it moves and which part of it the screen shows, chosen in a
+// phone's frame on a live preview by the wallpaper's own renderer. A screen of its own and a page of the editor.
 plugins {
     id("wallper.android.library")
     id("wallper.android.compose")
@@ -14,7 +14,9 @@ dependencies {
     implementation(projects.feature.starrynight.uiApi)
     implementation(projects.feature.starrynight.logicApi)
     implementation(projects.feature.editor.uiApi)
+    implementation(projects.feature.settings.logicApi)
     implementation(projects.core.engine.api)
+    implementation(projects.core.haptics)
     implementation(projects.core.model)
     implementation(projects.core.mvi)
     implementation(projects.core.navigation.api)

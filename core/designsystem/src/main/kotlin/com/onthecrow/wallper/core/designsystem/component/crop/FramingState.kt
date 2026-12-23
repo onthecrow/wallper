@@ -1,4 +1,4 @@
-package com.onthecrow.wallper.media.crop
+package com.onthecrow.wallper.core.designsystem.component.crop
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -28,7 +28,7 @@ import kotlin.math.ln
  * @param start the crops the editor opened with, null for a new wallpaper.
  */
 @Stable
-internal class FramingState(
+class FramingState(
     private val mediaSize: IntSize,
     val screenAspectRatio: Float,
     start: Framing?,
@@ -110,7 +110,7 @@ internal class FramingState(
     private fun CropRect.reshapedTo(aspect: Float) = reshaped(aspect, mediaSize.width, mediaSize.height)
 
     /** What survives the activity's recreation: both crops, whose they are, and the way the editor shows. */
-    internal data class Restored(
+    data class Restored(
         val base: CropRect,
         val turned: CropRect,
         val ownBase: Boolean,
@@ -163,7 +163,7 @@ internal class FramingState(
 
 /** A new state for each media and screen; [start] is what the editor opened with, null for a new wallpaper. */
 @Composable
-internal fun rememberFramingState(mediaSize: IntSize, screenAspectRatio: Float, start: Framing?): FramingState =
+fun rememberFramingState(mediaSize: IntSize, screenAspectRatio: Float, start: Framing?): FramingState =
     rememberSaveable(mediaSize, screenAspectRatio, start, saver = FramingState.saver(mediaSize, screenAspectRatio, start)) {
         FramingState(mediaSize, screenAspectRatio, start)
     }

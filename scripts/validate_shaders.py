@@ -8,7 +8,8 @@ Either way this catches syntax, type and undeclared-name errors, not driver quir
 
 The black hole's are compiled for every quality level: the defines (K_MAX, STAR_LAYERS) are read from
 QualityLevel in BlackHoleParams.kt. Both its shader paths are checked: OPTIMIZED 1 (the default) and 0 (the
-original, kept to compare). The Starry Night's have no defines.
+original, kept to compare). The Starry Night's are compiled with each of its ways to do less (SKIP_UNSEEN,
+FLOW_TABLE).
 
 Usage: scripts/validate_shaders.py blackhole|starrynight   (exit code 1 on errors)
 With no compiler found it skips with exit code 0, unless WALLPER_REQUIRE_SHADER_COMPILER is set (CI).
@@ -62,7 +63,7 @@ def quality_defines():
 def define_sets(wallpaper):
     """Every set of defines the wallpaper's shaders are compiled with."""
     if wallpaper != 'blackhole':
-        return [{}]
+        return [{}, {'SKIP_UNSEEN': 1}, {'FLOW_TABLE': 17}, {'SKIP_UNSEEN': 1, 'FLOW_TABLE': 17}]
     return [{'K_MAX': k_max, 'STAR_LAYERS': star_layers, **LENS_DEFINES, 'HDR_TARGET': hdr, 'OPTIMIZED': optimized, 'MAG_POWER_8': 1}
             for k_max, star_layers in quality_defines() for hdr, optimized in ((1, 1), (0, 1), (1, 0), (0, 0))]
 

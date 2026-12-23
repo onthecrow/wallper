@@ -1,7 +1,9 @@
 package com.onthecrow.wallper.starrynight
 
+import com.onthecrow.wallper.starrynight.scene.PaintingCrop
 import com.onthecrow.wallper.starrynight.scene.PaintingFit
 import com.onthecrow.wallper.starrynight.scene.PaintingFrame
+import com.onthecrow.wallper.starrynight.scene.PaintingSpeedups
 import com.onthecrow.wallper.starrynight.scene.StarryNightSettings
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
@@ -15,27 +17,38 @@ class StarryNightSettingsReducerTest {
     private val reducer = StarryNightSettingsReducer()
 
     @Test
-    fun `a move changes the place of the frame on the screen only`() {
-        val moved = StarryNightSettingsState().after(StarryNightSettingsEvent.OnPositionChange(0.8f))
-        assertEquals(0.8f, moved.position, 1e-5f)
-        assertEquals(StarryNightSettings(stillPlace = moved.settings.stillPlace), moved.settings)
+    fun `what the fingers leave is the part of the frame on the screen only`() {
+        val crop = PaintingCrop(0.6f, 0.5f, 2f, 15f)
+        val moved = StarryNightSettingsState().after(StarryNightSettingsEvent.OnCropChange(crop))
+        assertEquals(StarryNightSettings(firstPage = crop), moved.settings)
+        assertTrue(moved.crop.isNear(crop))
+        assertTrue(moved.hasOwnCrops)
 
         val last = moved.after(
             StarryNightSettingsEvent.OnFrameClick(PaintingFrame.LAST_PAGE),
-            StarryNightSettingsEvent.OnPositionChange(0.2f),
+            StarryNightSettingsEvent.OnCropChange(PaintingCrop(0.4f)),
         )
-        assertEquals(0.2f, last.position, 1e-5f)
-        assertEquals(moved.settings.stillPlace, last.settings.stillPlace)
-        assertNull(last.settings.firstPagePlace)
+        assertEquals(moved.settings.copy(lastPage = PaintingCrop(0.4f)), last.settings)
     }
 
     @Test
-    fun `a drag goes on from where the last one was and stops at the painting's edges`() {
-        val state = StarryNightSettingsState().after(StarryNightSettingsEvent.OnPositionChange(0.5f))
-        val dragged = state.after(StarryNightSettingsEvent.OnDrag(0.1f), StarryNightSettingsEvent.OnDrag(0.05f))
-        assertEquals(0.65f, dragged.position, 1e-5f)
-        assertEquals(1f, dragged.after(StarryNightSettingsEvent.OnDrag(3f)).position, 1e-5f)
-        assertEquals(0f, dragged.after(StarryNightSettingsEvent.OnDrag(-3f)).position, 1e-5f)
+    fun `a touch that moves nothing chooses nothing`() {
+        val state = StarryNightSettingsState().after(StarryNightSettingsEvent.OnFrameClick(PaintingFrame.LAST_PAGE))
+        val touched = state.after(StarryNightSettingsEvent.OnCropChange(state.crop.copy(x = state.crop.x + 1e-5f)))
+        assertEquals(state, touched)
+        assertFalse(touched.hasChanges)
+    }
+
+    @Test
+    fun `a move across keeps the zoom, the turn and the other frames`() {
+        val state = StarryNightSettingsState().after(
+            StarryNightSettingsEvent.OnCropChange(PaintingCrop(0.6f, 0.5f, 2f, 15f)),
+            StarryNightSettingsEvent.OnPositionChange(0.8f),
+        )
+        assertEquals(0.8f, state.position, 1e-4f)
+        assertTrue(state.crop.copy(x = 0.6f).isNear(PaintingCrop(0.6f, 0.5f, 2f, 15f)))
+        assertNull(state.settings.lastPage)
+        assertNull(state.settings.still)
     }
 
     @Test
@@ -58,24 +71,41 @@ class StarryNightSettingsReducerTest {
     }
 
     @Test
-    fun `the screen opens on the way the wallpaper works, until the user picks another`() {
+    fun `the frame is the first page's, whichever way the wallpaper works`() {
         val state = StarryNightSettingsState()
+        assertEquals(PaintingFrame.FIRST_PAGE, state.frame)
         assertNull(state.isInUse)
 
-        val moving = state.after(StarryNightSettingsEvent.OnMovesWithPagesChanged(true))
-        assertEquals(PaintingFrame.FIRST_PAGE, moving.frame)
-        assertEquals(true, moving.isInUse)
+        for (moves in listOf(true, false)) {
+            val known = state.after(StarryNightSettingsEvent.OnMovesWithPagesChanged(moves))
+            assertEquals(PaintingFrame.FIRST_PAGE, known.frame)
+            // Without a place of its own, a picture that stays has the first page's.
+            assertEquals(true, known.isInUse)
+            val apart = known.copy(settings = known.settings.copy(still = PaintingCrop(x = 0.7f)))
+            assertEquals(moves, apart.isInUse)
+            val still = known.after(StarryNightSettingsEvent.OnFrameClick(PaintingFrame.STILL))
+            assertEquals(!moves, still.isInUse)
+            assertFalse(still.hasChanges)
+        }
+    }
 
-        val picked = moving.after(StarryNightSettingsEvent.OnFrameClick(PaintingFrame.STILL))
-        assertEquals(false, picked.isInUse)
-        assertEquals(PaintingFrame.STILL, picked.after(StarryNightSettingsEvent.OnMovesWithPagesChanged(true)).frame)
-        assertEquals(true, picked.after(StarryNightSettingsEvent.OnMovesWithPagesChanged(false)).isInUse)
-        assertFalse(picked.hasChanges)
+    @Test
+    fun `the gear's panel is closed at first and closing it leaves the first page in the frame`() {
+        val state = StarryNightSettingsState(isDebugBuild = true)
+        assertFalse(state.showsDebug)
+
+        val last = state.after(StarryNightSettingsEvent.OnDebugClick, StarryNightSettingsEvent.OnFrameClick(PaintingFrame.LAST_PAGE))
+        assertTrue(last.showsDebug)
+        assertEquals(PaintingFrame.LAST_PAGE, last.frame)
+
+        val closed = last.after(StarryNightSettingsEvent.OnDebugClick)
+        assertFalse(closed.showsDebug)
+        assertEquals(PaintingFrame.FIRST_PAGE, closed.frame)
     }
 
     @Test
     fun `the draft follows the store until something is changed in it`() {
-        val stored = StarryNightSettings(stillPlace = 0.6f)
+        val stored = StarryNightSettings(firstPage = PaintingCrop(0.6f))
         val followed = StarryNightSettingsState().after(StarryNightSettingsEvent.OnSettingsChanged(stored))
         assertEquals(stored, followed.settings)
         assertFalse(followed.hasChanges)
@@ -87,12 +117,27 @@ class StarryNightSettingsReducerTest {
     }
 
     @Test
-    fun `reset gives every frame its own place back`() {
-        val state = StarryNightSettingsState(settings = StarryNightSettings(0.6f, 0.2f, 0.8f), frame = PaintingFrame.LAST_PAGE)
+    fun `reset gives every frame its own part back`() {
+        val settings = StarryNightSettings(PaintingCrop(0.6f), PaintingCrop(0.2f), PaintingCrop(0.8f))
+        val state = StarryNightSettingsState(settings = settings, frame = PaintingFrame.LAST_PAGE)
+        assertTrue(state.hasOwnCrops)
         val reset = state.after(StarryNightSettingsEvent.OnResetClick)
         assertEquals(StarryNightSettings(), reset.settings)
         assertEquals(PaintingFrame.LAST_PAGE, reset.frame)
         assertTrue(reset.hasChanges)
+        assertFalse(reset.hasOwnCrops)
+    }
+
+    @Test
+    fun `how the painting is drawn is changed on its own, and reset leaves it too`() {
+        val smaller = PaintingSpeedups(paintsSmaller = true)
+        val state = StarryNightSettingsState(settings = StarryNightSettings(firstPage = PaintingCrop(0.6f)))
+            .after(StarryNightSettingsEvent.OnSpeedupsChange(smaller))
+        assertEquals(StarryNightSettings(firstPage = PaintingCrop(0.6f), speedups = smaller), state.settings)
+
+        val reset = state.after(StarryNightSettingsEvent.OnResetClick)
+        assertEquals(StarryNightSettings(speedups = smaller), reset.settings)
+        assertFalse(reset.hasOwnCrops)
     }
 
     private fun StarryNightSettingsState.after(vararg events: StarryNightSettingsEvent) = runBlocking {

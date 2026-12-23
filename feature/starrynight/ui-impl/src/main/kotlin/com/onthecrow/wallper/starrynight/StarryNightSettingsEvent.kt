@@ -1,18 +1,17 @@
 package com.onthecrow.wallper.starrynight
 
 import com.onthecrow.wallper.core.mvi.Event
+import com.onthecrow.wallper.starrynight.scene.PaintingCrop
 import com.onthecrow.wallper.starrynight.scene.PaintingFit
 import com.onthecrow.wallper.starrynight.scene.PaintingFrame
+import com.onthecrow.wallper.starrynight.scene.PaintingSpeedups
 import com.onthecrow.wallper.starrynight.scene.StarryNightSettings
 
 internal sealed interface StarryNightSettingsEvent : Event {
     // User actions on the draft
-    /** A drag took the screen [by] further on its way over the painting, to its right when positive. */
-    data class OnDrag(val by: Float) : StarryNightSettingsEvent
-    data class OnPositionChange(val position: Float) : StarryNightSettingsEvent
-    /** [steps] of the smallest there is, to the right when positive. */
-    data class OnPositionStep(val steps: Int) : StarryNightSettingsEvent
-    /** Back to the defaults; stored like any other change, with Save. */
+    /** The fingers let go of the painting: [crop] is where it comes to rest. */
+    data class OnCropChange(val crop: PaintingCrop) : StarryNightSettingsEvent
+    /** Back to the default part of the painting, for every frame; stored like any other change, with Save. */
     data object OnResetClick : StarryNightSettingsEvent
 
     /** Save on the screen alone: [settings] are stored and the screen closes. */
@@ -24,14 +23,19 @@ internal sealed interface StarryNightSettingsEvent : Event {
     data object OnLeaveConfirm : StarryNightSettingsEvent
     data object OnLeaveDismiss : StarryNightSettingsEvent
 
-    // The screen only, never stored
+    // A debuggable build's: the bar's gear, and what it shows
+    data object OnDebugClick : StarryNightSettingsEvent
     data class OnFrameClick(val frame: PaintingFrame) : StarryNightSettingsEvent
-    data object OnPanelToggle : StarryNightSettingsEvent
+    data class OnPositionChange(val position: Float) : StarryNightSettingsEvent
+    /** [steps] of the smallest there is, to the right when positive. */
+    data class OnPositionStep(val steps: Int) : StarryNightSettingsEvent
+    data class OnSpeedupsChange(val speedups: PaintingSpeedups) : StarryNightSettingsEvent
+
+    /** The painting snapped level or to the frame's middle under the fingers: a tick. */
+    data object OnCropSnapped : StarryNightSettingsEvent
 
     // Internal events
     data class OnSettingsChanged(val settings: StarryNightSettings) : StarryNightSettingsEvent
     data class OnMovesWithPagesChanged(val movesWithPages: Boolean) : StarryNightSettingsEvent
-    /** The preview's size, and so the screen's. */
     data class OnFitChanged(val fit: PaintingFit) : StarryNightSettingsEvent
-    data object OnPreviewFailed : StarryNightSettingsEvent
 }

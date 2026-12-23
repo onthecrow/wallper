@@ -65,6 +65,13 @@ interface GlLink<R : GLWallpaperRenderer> {
     fun fail(renderer: R, error: Throwable)
 
     /**
+     * [renderer] failed, and the context may be to blame: it is made anew on another GL thread if it is still the
+     * current one, and the client gives up once that didn't help a few times. A slide has no thread to itself: it
+     * fails.
+     */
+    fun restart(renderer: R, error: Throwable) = fail(renderer, error)
+
+    /**
      * For a link opened off the window: from now on its renderer draws there, and its first picture is
      * shown even while hidden. Whoever had the window has let go of it.
      */

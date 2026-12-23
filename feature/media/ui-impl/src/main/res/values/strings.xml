@@ -6,7 +6,6 @@
     <string name="editor_pause">Pause</string>
     <string name="editor_set_trim_start">Start here</string>
     <string name="editor_set_trim_end">End here</string>
-    <string name="editor_reset">Undo all changes</string>
     <string name="editor_tint">Tint</string>
     <string name="editor_turn_screen">Turn the screen</string>
     <string name="editor_turned_own_crop">The turned screen has a crop of its own</string>

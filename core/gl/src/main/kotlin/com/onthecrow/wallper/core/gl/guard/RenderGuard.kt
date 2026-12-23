@@ -13,7 +13,7 @@ class RenderGuard(
     private val repairs: RenderRepairs,
     private val listener: Listener,
     private val nowMs: () -> Long,
-    private val log: (String) -> Unit = {},
+    private val log: (RenderStall, String) -> Unit = { _, _ -> },
 ) {
     fun interface Listener {
         /** GL can't be repaired in place; recreate the GL thread. Called on the GL thread. */
@@ -37,7 +37,7 @@ class RenderGuard(
     fun onFramePresented() {
         lastFrameAtMs = nowMs()
         gaveUpOn = null
-        repair?.let { log("recovered from ${it.stall} by ${it.step.name}") }
+        repair?.let { log(it.stall, "recovered from ${it.stall} by ${it.step.name}") }
         repair = null
     }
 
@@ -80,12 +80,12 @@ class RenderGuard(
         if (step == null) {
             repair = null
             gaveUpOn = stall
-            log("unrecoverable $stall")
+            log(stall, "unrecoverable $stall")
             if (stall != RenderStall.NoFrames) listener.onRenderUnrecoverable(stall)
             return
         }
         repair = Repair(stall, index, step, nowMs() + step.verifyMs)
-        log("$stall: ${step.name}")
+        log(stall, "$stall: ${step.name}")
         step.action()
     }
 

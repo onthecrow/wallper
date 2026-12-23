@@ -8,6 +8,7 @@ import com.onthecrow.wallper.wallpapers.domain.DeleteWallpaperUseCase
 import com.onthecrow.wallper.wallpapers.domain.model.Wallpaper
 import com.onthecrow.wallper.wallpapers.series.SeriesPictures
 import javax.inject.Inject
+import timber.log.Timber
 
 internal class DeleteWallpaperUseCaseImpl @Inject constructor(
     private val mediaStorage: MediaStorage,
@@ -22,6 +23,7 @@ internal class DeleteWallpaperUseCaseImpl @Inject constructor(
         val heir = heirOfActiveSeries(id)
         wallpaper.files.forEach(mediaStorage::delete)
         wallpapersRepository.delete(wallpaper)
+        Timber.i("Wallpaper %d is deleted%s", id, if (heir != null) ", its series' place goes to $heir" else "")
         // Its rows in groups went with it: a group left with one member would only be that member now.
         wallpapersRepository.deleteTooSmallGroups()
         heir?.let { activateWallpaperUseCase(it) }

@@ -1,4 +1,4 @@
-package com.onthecrow.wallper.media.crop
+package com.onthecrow.wallper.core.designsystem.component.crop
 
 import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.ui.unit.IntSize

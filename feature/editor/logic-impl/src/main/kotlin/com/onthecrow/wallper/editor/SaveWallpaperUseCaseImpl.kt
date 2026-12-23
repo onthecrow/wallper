@@ -83,7 +83,8 @@ internal class SaveWallpaperUseCaseImpl @Inject constructor(
         } catch (failure: Exception) {
             error = failure
         }
-        return error ?: if (done) null else IllegalStateException("The export of ${draft.media.path} ended without a result")
+        if (error == null && !done) error = IllegalStateException("The export of ${draft.media.path} ended without a result")
+        return error?.also { Timber.e(it, "Can't export wallpaper %d of %d", index, total) }
     }
 
     /**

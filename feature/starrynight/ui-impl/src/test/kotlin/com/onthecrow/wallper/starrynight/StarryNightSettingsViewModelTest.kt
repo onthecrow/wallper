@@ -2,8 +2,10 @@ package com.onthecrow.wallper.starrynight
 
 import com.onthecrow.wallper.core.engine.WallpaperSettings
 import com.onthecrow.wallper.core.engine.WallpaperSettingsSource
+import com.onthecrow.wallper.core.haptics.Haptics
 import com.onthecrow.wallper.core.navigation.Destination
 import com.onthecrow.wallper.core.navigation.Navigator
+import com.onthecrow.wallper.starrynight.scene.PaintingCrop
 import com.onthecrow.wallper.starrynight.scene.PaintingFrame
 import com.onthecrow.wallper.starrynight.scene.StarryNightSettings
 import com.onthecrow.wallper.starrynight.source.StarryNightSettingsSource
@@ -25,10 +27,17 @@ import kotlin.test.assertTrue
 class StarryNightSettingsViewModelTest {
 
     private val dispatcher = UnconfinedTestDispatcher()
-    private val stored = StarryNightSettings(stillPlace = 0.6f)
+    private val stored = StarryNightSettings(firstPage = PaintingCrop(0.6f))
     private val source = FakeSettingsSource(stored)
     private val wallpaper = FakeWallpaperSettings()
     private val navigator = FakeNavigator()
+    private var ticks = 0
+    private var isDebuggable = false
+    private val haptics = object : Haptics {
+        override fun tick() {
+            ticks++
+        }
+    }
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -37,7 +46,7 @@ class StarryNightSettingsViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun createViewModel() =
-        StarryNightSettingsViewModel(StarryNightSettingsReducer(), source, wallpaper, navigator)
+        StarryNightSettingsViewModel(StarryNightSettingsReducer(), source, wallpaper, navigator, haptics, debugBuild = { isDebuggable })
 
     @Test
     fun `changes are a draft until Save stores them and closes the screen`() = runTest(dispatcher) {
@@ -89,13 +98,26 @@ class StarryNightSettingsViewModelTest {
     }
 
     @Test
-    fun `the screen opens on the way the app's setting has the wallpaper work`() = runTest(dispatcher) {
-        assertEquals(PaintingFrame.STILL, createViewModel().state.value.frame)
+    fun `whether the wallpaper moves with the pages is the app's setting`() = runTest(dispatcher) {
+        assertEquals(false, createViewModel().state.value.movesWithPages)
 
         wallpaper.settings.value = WallpaperSettings(scrollsWithPages = true)
         val state = createViewModel().state.value
+        assertEquals(true, state.movesWithPages)
         assertEquals(PaintingFrame.FIRST_PAGE, state.frame)
-        assertEquals(true, state.isInUse)
+    }
+
+    @Test
+    fun `a snap ticks`() = runTest(dispatcher) {
+        createViewModel().onEvent(StarryNightSettingsEvent.OnCropSnapped)
+        assertEquals(1, ticks)
+    }
+
+    @Test
+    fun `only a debuggable build has the gear`() = runTest(dispatcher) {
+        assertFalse(createViewModel().state.value.isDebugBuild)
+        isDebuggable = true
+        assertTrue(createViewModel().state.value.isDebugBuild)
     }
 
     private class FakeSettingsSource(initial: StarryNightSettings) : StarryNightSettingsSource {
