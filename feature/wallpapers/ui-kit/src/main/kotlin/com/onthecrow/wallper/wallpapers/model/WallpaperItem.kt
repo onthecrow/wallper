@@ -53,7 +53,7 @@ data class WallpaperItem(
     /** The built-ins whose rendered previews this item's picture shows. */
     val previewsShown: List<BuiltInWallpaper> get() = listOfNotNull(builtIn) + cover.mapNotNull { it.builtIn }
 
-    /** Its picture is made in the background: until it is there, the card shows the placeholder's colour. */
+    /** Its picture is made in the background: until it is there, the card shows a placeholder. */
     val isPictureMade: Boolean get() = builtIn != null || isGroup || !isDownloaded
 
     companion object {

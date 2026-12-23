@@ -60,13 +60,34 @@ class StarryNightSceneTest {
 
     @Test
     fun `frames cost what the moment needs`() {
-        assertEquals(24, PaintingPace.fps(isSwiped = false, savesPower = false, heat = Heat.NONE))
-        assertEquals(60, PaintingPace.fps(isSwiped = true, savesPower = false, heat = Heat.WARM))
-        assertEquals(15, PaintingPace.fps(isSwiped = false, savesPower = false, heat = Heat.WARM))
-        assertEquals(VsyncPacing.STILL, PaintingPace.fps(isSwiped = false, savesPower = true, heat = Heat.NONE))
-        assertTrue(PaintingPace.fps(isSwiped = true, savesPower = true, heat = Heat.NONE) in 1..30)
-        assertEquals(VsyncPacing.STILL, PaintingPace.fps(isSwiped = true, savesPower = false, heat = Heat.HOT))
+        for (savesBattery in listOf(false, true)) {
+            assertEquals(24, fps(savesBattery = savesBattery))
+            assertEquals(60, fps(isSwiped = true, savesBattery = savesBattery, heat = Heat.WARM))
+            assertEquals(15, fps(savesBattery = savesBattery, heat = Heat.WARM))
+        }
     }
+
+    @Test
+    fun `with «Save battery» the picture stands still in Battery Saver and on a hot phone`() {
+        assertEquals(VsyncPacing.STILL, fps(savesBattery = true, inBatterySaver = true))
+        assertTrue(fps(isSwiped = true, savesBattery = true, inBatterySaver = true) in 1..30)
+        assertEquals(VsyncPacing.STILL, fps(isSwiped = true, savesBattery = true, heat = Heat.HOT))
+    }
+
+    @Test
+    fun `without «Save battery» nothing stops the picture`() {
+        assertEquals(24, fps(inBatterySaver = true))
+        assertEquals(60, fps(isSwiped = true, inBatterySaver = true))
+        assertEquals(15, fps(inBatterySaver = true, heat = Heat.HOT))
+        assertTrue(fps(isSwiped = true, heat = Heat.HOT) in 1..30)
+    }
+
+    private fun fps(
+        isSwiped: Boolean = false,
+        savesBattery: Boolean = false,
+        inBatterySaver: Boolean = false,
+        heat: Heat = Heat.NONE,
+    ) = PaintingPace.fps(isSwiped, savesBattery, inBatterySaver, heat)
 
     private companion object {
         const val MS = 1_000_000L

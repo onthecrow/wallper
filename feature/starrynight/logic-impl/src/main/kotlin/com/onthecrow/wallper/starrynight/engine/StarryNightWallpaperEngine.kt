@@ -27,6 +27,7 @@ import com.onthecrow.wallper.core.engine.SlideStart
 import com.onthecrow.wallper.core.engine.ThermalStatusWatch
 import com.onthecrow.wallper.core.engine.VsyncPacing
 import com.onthecrow.wallper.core.engine.WallpaperEngine
+import com.onthecrow.wallper.core.engine.WallpaperSettings
 import com.onthecrow.wallper.core.gl.GlClient
 import com.onthecrow.wallper.core.gl.GlLink
 import com.onthecrow.wallper.core.gl.OwnGl
@@ -44,7 +45,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.android.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -53,7 +57,7 @@ import java.util.concurrent.Executor
 /**
  * «The Starry Night» as the wallpaper: a [StarryNightRenderer] on an ES 3.0 GL thread, fed by a
  * [StarryNightScene]. Frames are paced by `Choreographer` on a callback thread, as [PaintingPace] says: none while
- * hidden, a still picture in Battery Saver and on a hot phone.
+ * hidden, a still picture in Battery Saver and on a hot phone if the user wants it («Save battery»).
  *
  * Hidden, it does no work: no frames, no accelerometer, no GL heartbeat. Only listeners that cost nothing until
  * they fire stay registered.
@@ -68,6 +72,7 @@ internal class StarryNightWallpaperEngine(
     surfaceHolder: () -> SurfaceHolder,
     private val host: EngineHost,
     private val settingsStore: StarryNightSettingsStore,
+    private val wallpaperSettings: Flow<WallpaperSettings>,
     private val loader: PaintingLoader,
     private val slide: SlideStart? = null,
 ) : WallpaperEngine() {
@@ -105,7 +110,10 @@ internal class StarryNightWallpaperEngine(
 
     /** A slide made off screen, until its first picture: hidden, yet it draws for it. */
     private var warming = slide != null
-    private var savesPower = powerManager?.isPowerSaveMode == true
+    private var inBatterySaver = powerManager?.isPowerSaveMode == true
+
+    /** The user's «Save battery»: without it neither Battery Saver nor heat stops the picture. */
+    private var savesBattery = false
     private var heat = Heat.NONE
     private var lastDrawnNanos = Long.MIN_VALUE
 
@@ -145,8 +153,8 @@ internal class StarryNightWallpaperEngine(
 
     private val powerReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            savesPower = powerManager?.isPowerSaveMode == true
-            Timber.tag(TAG).i("Battery Saver is %s", if (savesPower) "on: the picture stands still" else "off")
+            inBatterySaver = powerManager?.isPowerSaveMode == true
+            logBatterySaver()
             redraw()
         }
     }
@@ -161,7 +169,7 @@ internal class StarryNightWallpaperEngine(
     private val gl: GlLink<StarryNightRenderer> = (slide?.gl ?: OwnGl(holder)).open(handler, Renderers())
 
     init {
-        Timber.tag(TAG).d("created%s%s", if (slide != null) " as a slide" else "", if (savesPower) ", Battery Saver is on" else "")
+        Timber.tag(TAG).d("created%s%s", if (slide != null) " as a slide" else "", if (inBatterySaver) ", Battery Saver is on" else "")
         gl.start()
         handler.post {
             ContextCompat.registerReceiver(
@@ -178,6 +186,16 @@ internal class StarryNightWallpaperEngine(
                     // It compiles a shader of its own, and may fill a table.
                     if (settings.speedups != scene.settings.speedups) gl.expectSlowFrame()
                     scene.settings = settings
+                    redraw()
+                }
+                .launchIn(scope)
+            wallpaperSettings
+                .map { it.pausesToSaveBattery }
+                .distinctUntilChanged()
+                .onEach { saves ->
+                    if (saves == savesBattery) return@onEach
+                    savesBattery = saves
+                    if (inBatterySaver) logBatterySaver()
                     redraw()
                 }
                 .launchIn(scope)
@@ -226,8 +244,8 @@ internal class StarryNightWallpaperEngine(
             if (page == scene.pageOffset) return@post
             scene.pageOffset = page
             swipedUntilNanos = System.nanoTime() + SWIPE_NANOS
-            // On a hot phone the picture keeps still whatever the launcher does.
-            if (heat != Heat.HOT) redraw()
+            // Held on a hot phone, the picture keeps still whatever the launcher does.
+            if (!savesBattery || heat != Heat.HOT) redraw()
         }
     }
 
@@ -310,6 +328,11 @@ internal class StarryNightWallpaperEngine(
         }
     }
 
+    private fun logBatterySaver() = Timber.tag(TAG).i(
+        "Battery Saver is %s",
+        if (!inBatterySaver) "off" else if (savesBattery) "on: the picture stands still" else "on: the picture moves all the same",
+    )
+
     private fun redraw() {
         stillDrawn = false
         wake()
@@ -356,7 +379,7 @@ internal class StarryNightWallpaperEngine(
     }
 
     private fun draw(frameNanos: Long) {
-        val pace = PaintingPace.fps(isSwiped = false, savesPower, heat)
+        val pace = PaintingPace.fps(isSwiped = false, savesBattery, inBatterySaver, heat)
         val waits = pace != VsyncPacing.STILL && scene.settings.speedups.slidesPainted &&
             !VsyncPacing.isDue(frameNanos, strokesMovedNanos, pace, vsyncNanos())
         if (!waits) strokesMovedNanos = frameNanos
@@ -371,12 +394,13 @@ internal class StarryNightWallpaperEngine(
         lastDrawnNanos = frameNanos
     }
 
-    private fun targetFps(nanos: Long): Int = PaintingPace.fps(isSwiped = nanos < swipedUntilNanos, savesPower, heat)
+    private fun targetFps(nanos: Long): Int =
+        PaintingPace.fps(isSwiped = nanos < swipedUntilNanos, savesBattery, inBatterySaver, heat)
 
     /** What follows from the rate: whether frames are expected, the light, the display's own rate. */
     private fun pace(fps: Int) {
         gl.setFramesExpected(VsyncPacing.expectsFrames(visible, fps))
-        listen(visible && fps != VsyncPacing.STILL && !savesPower)
+        listen(visible && fps != VsyncPacing.STILL && !(savesBattery && inBatterySaver))
         if (visible) applyFrameRate(fps)
     }
 

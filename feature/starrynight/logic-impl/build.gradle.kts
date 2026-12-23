@@ -22,6 +22,14 @@ dependencies {
     implementation(libs.timber)
 }
 
+// BundledPreviewTest sums the sources and the assets of the painting's look: a change to them that leaves the classes
+// as they were (a comment, a shader) has to run it again, not take its last result.
+tasks.withType<Test>().configureEach {
+    inputs.files(fileTree("src/main"), fileTree("../logic-api/src/main"))
+        .withPropertyName("lookSources")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 // Compiles the shaders without a device (scripts/validate_shaders.py).
 val validateShaders = tasks.register<Exec>("validateStarryNightShaders") {
     group = "verification"

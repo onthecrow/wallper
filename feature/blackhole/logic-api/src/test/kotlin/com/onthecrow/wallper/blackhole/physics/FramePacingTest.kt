@@ -14,16 +14,34 @@ class FramePacingTest {
     private val frames = FrameParams()
 
     @Test
-    fun `target follows activity, power save and heat`() {
-        val medium = QualityLevel.MEDIUM
-        assertEquals(60, FramePacing.targetFps(true, false, ThermalLevel.NORMAL, frames, medium))
-        assertEquals(30, FramePacing.targetFps(false, false, ThermalLevel.NORMAL, frames, medium))
-        assertEquals(15, FramePacing.targetFps(true, true, ThermalLevel.NORMAL, frames, medium))
-        assertEquals(FramePacing.STILL, FramePacing.targetFps(false, true, ThermalLevel.NORMAL, frames, medium))
-        assertEquals(24, FramePacing.targetFps(false, false, ThermalLevel.MODERATE, frames, medium))
-        assertEquals(FramePacing.STILL, FramePacing.targetFps(true, false, ThermalLevel.SEVERE, frames, medium))
-        assertEquals(30, FramePacing.targetFps(true, false, ThermalLevel.NORMAL, frames, QualityLevel.LOW))
+    fun `target follows activity, heat and quality`() {
+        assertEquals(60, fps(active = true))
+        assertEquals(30, fps())
+        assertEquals(24, fps(thermal = ThermalLevel.MODERATE))
+        assertEquals(30, fps(active = true, quality = QualityLevel.LOW))
     }
+
+    @Test
+    fun `with «Save battery» the picture stands still in Battery Saver and under severe heat`() {
+        assertEquals(15, fps(active = true, savesBattery = true, powerSave = true))
+        assertEquals(FramePacing.STILL, fps(savesBattery = true, powerSave = true))
+        assertEquals(FramePacing.STILL, fps(active = true, savesBattery = true, thermal = ThermalLevel.SEVERE))
+    }
+
+    @Test
+    fun `without «Save battery» nothing stops the picture`() {
+        assertEquals(30, fps(powerSave = true))
+        assertEquals(60, fps(active = true, powerSave = true))
+        assertEquals(15, fps(powerSave = true, thermal = ThermalLevel.SEVERE))
+    }
+
+    private fun fps(
+        active: Boolean = false,
+        savesBattery: Boolean = false,
+        powerSave: Boolean = false,
+        thermal: ThermalLevel = ThermalLevel.NORMAL,
+        quality: QualityLevel = QualityLevel.MEDIUM,
+    ) = FramePacing.targetFps(active, savesBattery, powerSave, thermal, frames, quality)
 
     @Test
     fun `a GPU that keeps up stays on High, however long its frames take at a low rate`() {

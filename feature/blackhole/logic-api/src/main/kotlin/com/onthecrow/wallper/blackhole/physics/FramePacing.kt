@@ -7,16 +7,22 @@ object FramePacing {
     /** No continuous frames: one still frame, redrawn only when something changes. */
     const val STILL = 0
 
+    /**
+     * With the user's «Save battery» ([savesBattery]) the picture stands still under severe heat, and in Battery
+     * Saver ([powerSave]) while nothing moves it. Without it it always moves: in Battery Saver as ever, under
+     * severe heat at the lowest rate.
+     */
     fun targetFps(
         active: Boolean,
+        savesBattery: Boolean,
         powerSave: Boolean,
         thermal: ThermalLevel,
         frames: FrameParams,
         quality: QualityLevel,
     ): Int = when {
-        thermal == ThermalLevel.SEVERE -> STILL
-        powerSave && frames.powerSaveStill && !active -> STILL
-        powerSave -> frames.fpsPowerSave
+        thermal == ThermalLevel.SEVERE -> if (savesBattery) STILL else frames.fpsPowerSave
+        savesBattery && powerSave && frames.powerSaveStill && !active -> STILL
+        savesBattery && powerSave -> frames.fpsPowerSave
         active -> minOf(frames.fpsActive, quality.maxFpsActive, MAX_FPS)
         thermal == ThermalLevel.MODERATE -> minOf(frames.fpsIdle, quality.maxFpsIdle, MODERATE_IDLE_FPS)
         else -> minOf(frames.fpsIdle, quality.maxFpsIdle, MAX_FPS)

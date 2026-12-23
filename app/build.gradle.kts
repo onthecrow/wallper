@@ -55,6 +55,10 @@ android {
     }
 
     buildTypes {
+        // An app of its own beside the release one: «Wallper Dev», with a red ribbon on its icon (src/debug).
+        debug {
+            applicationIdSuffix = ".dev"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -104,6 +108,10 @@ tasks.configureEach {
 // Without google-services.json the plugin only warns.
 googleServices {
     missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN
+}
+// A debug build has no Firebase, and the file knows nothing of its application id: the plugin would fail over it.
+tasks.configureEach {
+    if (name == "processDebugGoogleServices") enabled = false
 }
 
 dependencies {

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- A debug build is installed beside the release one: its icon has a red ribbon. -->
+    <application
+        android:icon="@mipmap/ic_launcher_dev"
+        android:roundIcon="@mipmap/ic_launcher_dev"
+        tools:replace="android:icon,android:roundIcon">
+        <!-- The system's list of live wallpapers has no icons: there only the name tells the two builds apart. -->
+        <service
+            android:name="com.onthecrow.wallper.core.engine.impl.WallperWallpaperService"
+            android:label="@string/app_name"
+            tools:replace="android:label" />
+    </application>
+
+</manifest>

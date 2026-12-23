@@ -42,6 +42,7 @@ import com.onthecrow.wallper.core.engine.SlideStart
 import com.onthecrow.wallper.core.engine.ThermalStatusWatch
 import com.onthecrow.wallper.core.engine.VsyncPacing
 import com.onthecrow.wallper.core.engine.WallpaperEngine
+import com.onthecrow.wallper.core.engine.WallpaperSettings
 import com.onthecrow.wallper.core.gl.GlClient
 import com.onthecrow.wallper.core.gl.GlLink
 import com.onthecrow.wallper.core.gl.OwnGl
@@ -51,6 +52,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.android.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.util.concurrent.Executor
@@ -59,7 +63,8 @@ import kotlin.math.abs
 /**
  * The built-in black hole (BLACKHOLE_TZ.md §11): a [BlackHoleRenderer] on its own ES 3.0 GL thread, fed
  * by a CPU-side [BlackHoleScene]. Frames are paced by `Choreographer` on a callback thread: 0 fps when
- * hidden, idle and active rates in between, a still frame when the device is hot.
+ * hidden, idle and active rates in between, a still frame in Battery Saver and when the device is hot if the
+ * user wants it («Save battery»).
  *
  * Hidden, it does no work at all: no frames, no gyroscope, no GL heartbeat, and new lens tables wait
  * until it shows again. Only listeners that cost nothing until they fire stay registered.
@@ -76,6 +81,7 @@ internal class BlackHoleWallpaperEngine(
     private val isPreview: Boolean,
     private val host: EngineHost,
     private val settingsStore: BlackHoleSettingsStore,
+    private val wallpaperSettings: Flow<WallpaperSettings>,
     private val tablesRepository: LensTablesRepository,
     private val autoQuality: AutoQualityMemory,
     private val slide: SlideStart? = null,
@@ -122,6 +128,12 @@ internal class BlackHoleWallpaperEngine(
     private var warming = slide != null
     private var powerSave = powerManager?.isPowerSaveMode == true
     private var thermal = ThermalLevel.NORMAL
+
+    /** The user's «Save battery»: without it neither Battery Saver nor heat stops the picture. */
+    private var savesBattery = false
+
+    /** The picture stays as it is whatever the phone does. */
+    private val isHeldByHeat get() = savesBattery && thermal == ThermalLevel.SEVERE
     private var lastDrawnNanos = Long.MIN_VALUE
     /** The rate frames are paced at now, which their GPU time is held against; 0 for a still frame. */
     private var pacedFps = FramePacing.STILL
@@ -154,7 +166,7 @@ internal class BlackHoleWallpaperEngine(
     private val powerReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             powerSave = powerManager?.isPowerSaveMode == true
-            Timber.tag(TAG).d("Power save: $powerSave")
+            logPowerSave()
             stillDrawn = false
             wake()
         }
@@ -190,6 +202,9 @@ internal class BlackHoleWallpaperEngine(
             mainHandler.post { thermalWatch.add(executor) }
         }
         scope.launch { settingsStore.settings.collect(::onSettings) }
+        scope.launch {
+            wallpaperSettings.map { it.pausesToSaveBattery }.distinctUntilChanged().collect(::onSavesBattery)
+        }
     }
 
     override fun pause() {
@@ -304,6 +319,20 @@ internal class BlackHoleWallpaperEngine(
         stillDrawn = false
         wake()
     }
+
+    private fun onSavesBattery(saves: Boolean) {
+        if (saves == savesBattery) return
+        savesBattery = saves
+        if (powerSave) logPowerSave()
+        updateGyro()
+        stillDrawn = false
+        wake()
+    }
+
+    private fun logPowerSave() = Timber.tag(TAG).i(
+        "Battery Saver is %s",
+        if (!powerSave) "off" else if (savesBattery) "on: the picture stands still" else "on: the picture moves all the same",
+    )
 
     private fun onThermalStatus(status: Int) {
         thermal = when {
@@ -465,15 +494,16 @@ internal class BlackHoleWallpaperEngine(
 
     /** A launcher swipe, a zoom or a tilt: a still frame redraws, unless the heat keeps the picture still. */
     private fun onInputMoved() {
-        if (thermal != ThermalLevel.SEVERE) stillDrawn = false
+        if (!isHeldByHeat) stillDrawn = false
         wake()
     }
 
     /** In power save the picture stands still, but not before the camera is back where it belongs. */
-    private fun isMoving(nanos: Long) = scene.isActive(nanos) || (powerSave && scene.isReturning)
+    private fun isMoving(nanos: Long) = scene.isActive(nanos) || (savesBattery && powerSave && scene.isReturning)
 
     private fun targetFps(nanos: Long): Int = FramePacing.targetFps(
         active = isMoving(nanos),
+        savesBattery = savesBattery,
         powerSave = powerSave,
         thermal = thermal,
         frames = params.frames,
@@ -500,8 +530,8 @@ internal class BlackHoleWallpaperEngine(
 
     private fun vsyncNanos(): Long = (1e9 / (display?.refreshRate?.takeIf { it > 0f } ?: 60f)).toLong()
 
-    /** Under severe heat the picture stays still whatever the phone does: no samples to wake for. */
-    private fun gyroWanted() = visible && params.input.gyroEnabled && thermal != ThermalLevel.SEVERE
+    /** Held by the heat, the picture stays still whatever the phone does: no samples to wake for. */
+    private fun gyroWanted() = visible && params.input.gyroEnabled && !isHeldByHeat
 
     private fun updateGyro() = if (gyroWanted()) registerGyro() else unregisterGyro()
 

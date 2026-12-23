@@ -13,6 +13,7 @@ import com.onthecrow.wallper.core.engine.BuiltInWallpaperProvider
 import com.onthecrow.wallper.core.engine.EngineHost
 import com.onthecrow.wallper.core.engine.SlideStart
 import com.onthecrow.wallper.core.engine.WallpaperEngine
+import com.onthecrow.wallper.core.engine.WallpaperSettingsSource
 import com.onthecrow.wallper.core.model.BuiltInWallpaper
 import com.onthecrow.wallper.starrynight.data.PaintingLoader
 import com.onthecrow.wallper.starrynight.data.StarryNightSettingsStore
@@ -26,6 +27,7 @@ import javax.inject.Inject
 internal class StarryNightWallpaperProvider @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val settingsStore: StarryNightSettingsStore,
+    private val wallpaperSettings: WallpaperSettingsSource,
     private val previewPlaces: PreviewPlaces,
     private val loader: PaintingLoader,
     private val listPreviews: StarryNightPreviews,
@@ -44,7 +46,7 @@ internal class StarryNightWallpaperProvider @Inject constructor(
         surfaceHolder: () -> SurfaceHolder,
         isPreview: Boolean,
         host: EngineHost,
-    ): WallpaperEngine = StarryNightWallpaperEngine(context, surfaceHolder, host, settingsStore, loader)
+    ): WallpaperEngine = StarryNightWallpaperEngine(context, surfaceHolder, host, settingsStore, wallpaperSettings.settings, loader)
 
     override val glesVersion = 3
 
@@ -54,7 +56,7 @@ internal class StarryNightWallpaperProvider @Inject constructor(
         isPreview: Boolean,
         host: EngineHost,
         slide: SlideStart,
-    ): WallpaperEngine = StarryNightWallpaperEngine(context, surfaceHolder, host, settingsStore, loader, slide)
+    ): WallpaperEngine = StarryNightWallpaperEngine(context, surfaceHolder, host, settingsStore, wallpaperSettings.settings, loader, slide)
 
     override fun createScene(context: Context, onChanged: () -> Unit): BuiltInScene =
         StarryNightPreviewScene(context, loader, previewPlaces.observe(), settingsStore.settings, onChanged)
