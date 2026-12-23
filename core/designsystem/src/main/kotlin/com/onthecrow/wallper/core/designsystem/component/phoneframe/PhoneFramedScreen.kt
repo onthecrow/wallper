@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.window.layout.WindowMetricsCalculator
 import kotlin.math.roundToInt
@@ -72,9 +73,16 @@ fun Modifier.placedAt(left: Float, top: Float, width: Float, height: Float): Mod
 /** The proportions (width / height) of the screen the wallpaper is drawn on, whatever the window's. */
 @Composable
 fun rememberScreenAspectRatio(): Float {
+    val screen = rememberScreenSize()
+    return screen.width.toFloat() / screen.height.toFloat()
+}
+
+/** The size in pixels of the screen the wallpaper is drawn on, whatever the window's. */
+@Composable
+fun rememberScreenSize(): IntSize {
     val context = LocalContext.current
     return remember(context) {
         val bounds = WindowMetricsCalculator.getOrCreate().computeMaximumWindowMetrics(context).bounds
-        bounds.width().toFloat() / bounds.height().toFloat()
+        IntSize(bounds.width(), bounds.height())
     }
 }

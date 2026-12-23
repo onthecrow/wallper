@@ -243,6 +243,8 @@ internal class StarryNightRenderer(
         program.set("uSharp", maxOf(1f, target.screen.height / view.height / SHARPEST_ROWS))
         program.set("uMoon", canvas.info.moon.x, canvas.info.moon.y, canvas.info.moon.radius)
         program.set("uLevel", frame.level)
+        val tint = frame.settings.tint
+        program.set("uTint", tint?.redFactor ?: 1f, tint?.greenFactor ?: 1f, tint?.blueFactor ?: 1f)
         program.set("uBeyond", (frame.beyond shr 16 and 0xFF) / 255f, (frame.beyond shr 8 and 0xFF) / 255f, (frame.beyond and 0xFF) / 255f)
     }
 

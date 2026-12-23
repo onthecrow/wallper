@@ -1,6 +1,6 @@
 package com.onthecrow.wallper.series
 
-import com.onthecrow.wallper.core.designsystem.component.colorpicker.HsvColor
+import com.onthecrow.wallper.core.designsystem.component.tint.TintChoice
 import com.onthecrow.wallper.core.engine.WallpaperSpec
 import com.onthecrow.wallper.core.model.BuiltInWallpaper
 import com.onthecrow.wallper.core.model.SlideDuration
@@ -43,7 +43,7 @@ internal data class GroupEditorState(
     /** The members show in a random order, each once before any shows again, not in theirs. */
     val shuffle: Boolean = false,
     /** The series' own tint, which every member shows through in place of its own. */
-    val tint: GroupTint = GroupTint(),
+    val tint: TintChoice = TintChoice(),
     /** Switching the tint on still says what it does first ([tintNotice]); false until that is read. */
     val isTintNoticeDue: Boolean = false,
     /** The notice is on screen: the tint waits for its OK. */
@@ -114,25 +114,6 @@ internal data class GroupEditorState(
 }
 
 internal enum class GroupEditorStep { PICK, ARRANGE, TRANSITION, TINT }
-
-/**
- * A series' tint as its screen holds it: the picker keeps its [color] while the tint [isOn] or off, so
- * switching it off and on again brings the same colour back. As the editor's tint of one wallpaper.
- */
-internal data class GroupTint(
-    val isOn: Boolean = false,
-    val color: HsvColor = DEFAULT_COLOR,
-) {
-    /** What the series gets: nothing while it is off, or as good as off, fully transparent. */
-    val tint: Tint? get() = if (isOn) Tint(color.toArgb()).orNull() else null
-
-    companion object {
-        /** What the first switch gives: black at 30 %, as the editor's. */
-        val DEFAULT_COLOR = HsvColor(hue = 210f, saturation = 0f, value = 0f, alpha = 0.3f)
-
-        fun of(tint: Tint?): GroupTint = tint?.let { GroupTint(isOn = true, color = HsvColor.fromArgb(it.argb)) } ?: GroupTint()
-    }
-}
 
 /** Leaving without saving; [deleteIds] are the wallpapers made for the group that go with it. */
 internal data class GroupLeave(val deleteIds: List<Int> = emptyList())

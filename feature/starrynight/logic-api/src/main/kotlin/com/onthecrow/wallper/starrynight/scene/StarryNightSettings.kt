@@ -1,5 +1,6 @@
 package com.onthecrow.wallper.starrynight.scene
 
+import com.onthecrow.wallper.core.model.Tint
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -19,9 +20,9 @@ enum class PaintingFrame {
 }
 
 /**
- * What the user may change about the painting: which part of it the screen shows, [firstPage]. The rest is for a
- * debuggable build's settings. Stored as JSON ([encode], [decode]) with only what differs from the defaults. Never
- * rename a field: its name is the stored key.
+ * What the user may change about the painting: which part of it the screen shows, [firstPage], and the [tint] it is
+ * seen through. The rest is for a debuggable build's settings. Stored as JSON ([encode], [decode]) with only what
+ * differs from the defaults. Never rename a field: its name is the stored key.
  */
 @Serializable
 data class StarryNightSettings(
@@ -34,7 +35,12 @@ data class StarryNightSettings(
     /** Null until it is chosen apart: [firstPage] then. */
     val still: PaintingCrop? = null,
     val speedups: PaintingSpeedups = PaintingSpeedups(),
+    /** [tint] as Android packs a colour; null for none. */
+    val tintArgb: Int? = null,
 ) {
+    /** The colour the whole picture is seen through, as the user's own wallpapers are through theirs. */
+    val tint: Tint? get() = tintArgb?.let(::Tint)
+
     /** What is chosen for [frame] itself. */
     fun crop(frame: PaintingFrame): PaintingCrop? = when (frame) {
         PaintingFrame.STILL -> still

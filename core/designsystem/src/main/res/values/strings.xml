@@ -11,6 +11,9 @@
     <string name="editor_list">All wallpapers</string>
     <string name="back">Back</string>
     <string name="reset">Undo all changes</string>
+    <string name="tint">Tint</string>
+    <string name="tint_enabled">Tint enabled</string>
+    <string name="tint_disabled">Tint disabled</string>
     <string name="show">Show</string>
     <string name="hide">Hide</string>
     <string name="leave">Leave</string>

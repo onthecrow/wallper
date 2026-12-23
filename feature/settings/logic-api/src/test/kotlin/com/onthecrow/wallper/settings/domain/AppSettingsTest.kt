@@ -8,8 +8,29 @@ import kotlin.test.assertEquals
 class AppSettingsTest {
 
     @Test
-    fun `defaults are stored as nothing`() {
-        assertEquals("{}", AppSettings().encode())
+    fun `of the defaults only the list's grouping is stored`() {
+        assertEquals("""{"mainListGrouping":"NONE"}""", AppSettings().encode())
+        assertEquals(AppSettings(), AppSettings.decode(AppSettings().encode()))
+    }
+
+    @Test
+    fun `the list stays in the sections that were the default when the settings were stored`() {
+        // As 3.1 and 4.0 stored a grouping by source, picked or never touched.
+        for (stored in listOf("{}", """{"theme":"DARK"}""", """{"collectionCollapsed":true}""")) {
+            val settings = AppSettings.decode(stored)
+            assertEquals(MainListGrouping.SOURCE, settings.mainListGrouping, stored)
+            // Also once another setting is changed.
+            assertEquals(MainListGrouping.SOURCE, AppSettings.decode(settings.copy(dynamicColor = false).encode()).mainListGrouping)
+        }
+        assertEquals(MainListGrouping.TYPE, AppSettings.decode("""{"mainListGrouping":"TYPE"}""").mainListGrouping)
+        assertEquals(MainListGrouping.NONE, AppSettings.decode("""{"mainListGrouping":"NONE"}""").mainListGrouping)
+    }
+
+    @Test
+    fun `every grouping picked is read back`() {
+        for (grouping in MainListGrouping.entries) {
+            assertEquals(grouping, AppSettings.decode(AppSettings(mainListGrouping = grouping).encode()).mainListGrouping)
+        }
     }
 
     @Test
@@ -29,7 +50,7 @@ class AppSettingsTest {
     @Test
     fun `what this version doesn't know is skipped`() {
         val settings = AppSettings.decode(
-            """{"theme":"SEPIA","seriesSwitch":"DISSOLVE","fromTheFuture":1,"activateNewWallpapers":false}""",
+            """{"theme":"SEPIA","seriesSwitch":"DISSOLVE","fromTheFuture":1,"activateNewWallpapers":false,"mainListGrouping":"COLOUR"}""",
         )
 
         assertEquals(AppSettings(activateNewWallpapers = false), settings)
@@ -51,8 +72,9 @@ class AppSettingsTest {
 
     @Test
     fun `built-ins hidden by the old switch become a folded collection`() {
-        assertEquals(AppSettings(collectionCollapsed = true), AppSettings.decode("""{"showBuiltInWallpapers":false}"""))
-        assertEquals(AppSettings(), AppSettings.decode("""{"showBuiltInWallpapers":true}"""))
+        val sections = AppSettings(mainListGrouping = MainListGrouping.SOURCE)
+        assertEquals(sections.copy(collectionCollapsed = true), AppSettings.decode("""{"showBuiltInWallpapers":false}"""))
+        assertEquals(sections, AppSettings.decode("""{"showBuiltInWallpapers":true}"""))
     }
 
     @Test

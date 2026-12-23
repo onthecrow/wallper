@@ -317,8 +317,17 @@ class WallperWallpaperService : WallpaperService() {
             // A series takes its colours from its first slide, for good: each change re-themes the phone (12+).
             val colorSource = if (wallpaper is WallpaperSpec.Series) wallpaper.slides.firstOrNull() else wallpaper
             computeColorsJob = engineScope.launch(Dispatchers.IO) {
+                val builtIn = (colorSource as? WallpaperSpec.BuiltIn)?.let { builtIns[it.wallpaper] }
+                if (builtIn != null) {
+                    builtIn.colorChanges().collect {
+                        computedColors = builtIn.colors()
+                        notifyColorsChanged()
+                    }
+                    return@launch
+                }
                 computedColors = when (colorSource) {
-                    is WallpaperSpec.BuiltIn -> builtIns[colorSource.wallpaper]?.colors()
+                    // Without a provider for it.
+                    is WallpaperSpec.BuiltIn -> null
                     is WallpaperSpec.Media -> decodeSmall(colorSource.picturePath, colorSource.tint)?.let(::colorsOf)
                     // The thumbnail is the frame before the export tinted it.
                     is WallpaperSpec.ProcessedVideo ->

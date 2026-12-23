@@ -14,6 +14,7 @@ uniform vec2 uLight;      // where the light comes from, across the picture
 uniform float uSharp;     // pixels the slope is taken over
 uniform vec3 uMoon;       // its middle and its halo's radius
 uniform float uLevel;     // how much of it all is there: 0 black, 1 the whole picture
+uniform vec3 uTint;       // the user's: what each channel of the picture is multiplied by, all ones without one
 uniform vec3 uBeyond;     // what is past the painting's edges, where the settings' screen shows it
 
 // Past what is painted there are pixels of another time.
@@ -65,5 +66,5 @@ void main() {
     }
     vec2 edge = min(p, vec2(uAspect, 1.0) - p);
     float within = clamp(min(edge.x, edge.y) / (abs(dFdy(vUv.y)) * length(uScreen.zw)) + 0.5, 0.0, 1.0);
-    oColor = vec4(mix(uBeyond, c * uLevel, within), 1.0);
+    oColor = vec4(mix(uBeyond, min(c, 1.0) * uTint * uLevel, within), 1.0);
 }

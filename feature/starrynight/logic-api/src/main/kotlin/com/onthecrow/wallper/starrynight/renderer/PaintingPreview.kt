@@ -1,5 +1,6 @@
 package com.onthecrow.wallper.starrynight.renderer
 
+import com.onthecrow.wallper.core.model.Tint
 import com.onthecrow.wallper.starrynight.scene.PaintingSpeedups
 import com.onthecrow.wallper.starrynight.scene.PaintingView
 
@@ -16,10 +17,10 @@ interface PaintingPreview {
     fun onSurfaceChanged(width: Int, height: Int)
 
     /**
-     * Draws the painting [movedNanos] into its motion: [view] of it on the whole surface, which may reach past the
-     * painting's edges. There it is [beyond], a colour as Android packs it.
+     * Draws the painting [movedNanos] into its motion: [view] of it on the whole surface, through [tint], which may
+     * reach past the painting's edges. There it is [beyond], a colour as Android packs it, without the tint.
      */
-    fun draw(movedNanos: Long, view: PaintingView, speedups: PaintingSpeedups, beyond: Int)
+    fun draw(movedNanos: Long, view: PaintingView, speedups: PaintingSpeedups, tint: Tint?, beyond: Int)
 
     /** Any thread. Stops what is still being loaded; what is on the GPU goes with its context. */
     fun release()

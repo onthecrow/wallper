@@ -49,6 +49,9 @@ import com.onthecrow.wallper.core.designsystem.component.crop.CropEditor
 import com.onthecrow.wallper.core.designsystem.component.phoneframe.rememberScreenAspectRatio
 import com.onthecrow.wallper.core.designsystem.component.suggest.SuggestState
 import com.onthecrow.wallper.core.designsystem.component.suggest.suggest
+import com.onthecrow.wallper.core.designsystem.component.tint.TintButton
+import com.onthecrow.wallper.core.designsystem.component.tint.TintChoice
+import com.onthecrow.wallper.core.designsystem.component.tint.TintControls
 import com.onthecrow.wallper.editor.EditorHost
 import com.onthecrow.wallper.starrynight.scene.PaintingCrop
 import com.onthecrow.wallper.starrynight.scene.PaintingFit
@@ -64,8 +67,9 @@ import com.onthecrow.wallper.core.designsystem.R as DesignR
 /**
  * Which part of the painting the screen shows, chosen as in the editor of a photo or a video: the painting itself,
  * moving, under the phone's frame of the crop editor, where the fingers drag, zoom and turn it. Below it only the
- * reset and Save. What is in the frame is what the wallpaper shows, on the launcher's first page when it moves with
- * the pages. The bar of a debuggable build has a gear for the rest ([DebugControls]).
+ * tint, whose button opens its picker over the row, the reset and Save. What is in the frame is what the wallpaper
+ * shows, on the launcher's first page when it moves with the pages. The bar of a debuggable build has a gear for the
+ * rest ([DebugControls]).
  *
  * In the editor ([host]) the bar has its list and Save is its save of everything; with several wallpapers open
  * there, leaving is the editor's too.
@@ -77,12 +81,12 @@ internal fun StarryNightSettingsScreen(
     modifier: Modifier = Modifier,
     host: EditorHost? = null,
 ) {
-    val leavesWithEditor = host?.isBatch == true
+    val leavesWithEditor = host?.isBatch == true && !state.showsTint
     val onCloseClick = {
         if (leavesWithEditor) host.onCloseClick() else onEvent(StarryNightSettingsEvent.OnCloseClick)
     }
-    // Alone, back with changes asks first; without any it just leaves.
-    BackHandler(enabled = !leavesWithEditor && state.hasChanges) { onEvent(StarryNightSettingsEvent.OnCloseClick) }
+    // Back closes the tint's picker first. Then, alone, with changes it asks; without any it just leaves.
+    BackHandler(enabled = state.showsTint || (!leavesWithEditor && state.hasChanges)) { onEvent(StarryNightSettingsEvent.OnCloseClick) }
     if (state.asksLeave) {
         LeaveWithoutSavingDialog(
             text = stringResource(DesignR.string.leave_without_saving_text),
@@ -128,6 +132,14 @@ internal fun StarryNightSettingsScreen(
                         )
                     }
                 }
+                if (state.showsTint) {
+                    TintControls(
+                        tint = state.tint,
+                        onColorChange = { onEvent(StarryNightSettingsEvent.OnTintColorChange(it)) },
+                        onToggle = { onEvent(StarryNightSettingsEvent.OnTintToggle) },
+                        sidePadding = TintPadding,
+                    )
+                }
                 SaveBar(
                     // The editor saves all it has open; alone, the draft is stored and the screen closes.
                     onSaveClick = {
@@ -135,14 +147,23 @@ internal fun StarryNightSettingsScreen(
                     },
                     canSave = host?.canSave ?: true,
                 ) {
+                    TintButton(
+                        isOn = state.tint.isOn,
+                        isOpen = state.showsTint,
+                        onClick = {
+                            isStepped = false
+                            onEvent(StarryNightSettingsEvent.OnTintClick)
+                        },
+                        modifier = Modifier.offset(x = ButtonsShift),
+                    )
                     ResetButton(
-                        visible = state.hasOwnCrops,
+                        visible = state.canReset,
                         onClick = {
                             isStepped = false
                             onEvent(StarryNightSettingsEvent.OnResetClick)
                         },
                         description = stringResource(R.string.starry_night_reset),
-                        modifier = Modifier.offset(x = ResetButtonShift),
+                        modifier = Modifier.offset(x = ButtonsShift),
                     )
                     Spacer(Modifier.weight(1f))
                 }
@@ -189,6 +210,7 @@ private fun FramedPainting(
             LivePainting(
                 view = { if (area.width > 0 && area.height > 0) painting.view(screen, area) else null },
                 speedups = state.settings.speedups,
+                tint = state.settings.tint,
                 beyond = MaterialTheme.colorScheme.background,
                 onFailure = { isFailed = true },
                 modifier = Modifier
@@ -322,6 +344,15 @@ private fun StarryNightSettingsScreenPreview() {
 
 @Preview
 @Composable
+private fun StarryNightSettingsScreenTintPreview() {
+    StarryNightSettingsScreen(
+        state = StarryNightSettingsState(tint = TintChoice(isOn = true), showsTint = true),
+        onEvent = {},
+    )
+}
+
+@Preview
+@Composable
 private fun StarryNightSettingsScreenDebugPreview() {
     StarryNightSettingsScreen(
         state = StarryNightSettingsState(movesWithPages = true, isDebugBuild = true, showsDebug = true),
@@ -329,8 +360,11 @@ private fun StarryNightSettingsScreenDebugPreview() {
     )
 }
 
-/** Its icon as far from the screen's edge as Save is from the other one. */
-private val ResetButtonShift = (-12).dp
+/** The first one's icon as far from the screen's edge as Save is from the other one. */
+private val ButtonsShift = (-12).dp
+
+/** From the screen's sides to the tint's picker, as in the editor of a photo or a video. */
+private val TintPadding = 24.dp
 
 /** How much of the screen the debug controls may take: on a low one they scroll, and the frame keeps its half. */
 private const val CONTROLS_HEIGHT_FRACTION = 0.45f

@@ -1,5 +1,6 @@
 package com.onthecrow.wallper.media
 
+import com.onthecrow.wallper.core.designsystem.component.tint.TintChoice
 import com.onthecrow.wallper.core.model.Framing
 import com.onthecrow.wallper.core.mvi.Reducer
 import com.onthecrow.wallper.editor.domain.model.ExportStatus

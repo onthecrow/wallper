@@ -1,6 +1,7 @@
 package com.onthecrow.wallper.blackhole.data
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import androidx.core.content.edit
 import com.onthecrow.wallper.blackhole.physics.BlackHoleSettings
 import com.onthecrow.wallper.blackhole.source.BlackHoleSettingsSource
@@ -17,6 +18,9 @@ import timber.log.Timber
  * [BlackHoleSettings] as one JSON string in device-protected SharedPreferences: the wallpaper reads them
  * in direct boot. One instance per process and the only writer, so the settings screen and the wallpaper
  * see the same flow.
+ *
+ * Only a debuggable build has the screen to change them: elsewhere the black hole always looks as it does by
+ * default, whatever an earlier version with that screen has stored, which stays where it is.
  */
 @Singleton
 internal class BlackHoleSettingsStore @Inject constructor(@ApplicationContext context: Context) : BlackHoleSettingsSource {
@@ -24,10 +28,13 @@ internal class BlackHoleSettingsStore @Inject constructor(@ApplicationContext co
     private val preferences = context.createDeviceProtectedStorageContext()
         .getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
-    private val _settings = MutableStateFlow(read())
+    private val isDebuggable = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+
+    private val _settings = MutableStateFlow(if (isDebuggable) read() else BlackHoleSettings())
     override val settings: StateFlow<BlackHoleSettings> = _settings.asStateFlow()
 
     override fun update(transform: (BlackHoleSettings) -> BlackHoleSettings) {
+        if (!isDebuggable) return
         val next = _settings.updateAndGet(transform)
         val text = next.encode()
         Timber.i("The black hole's settings are now %s", text)

@@ -1,6 +1,7 @@
 package com.onthecrow.wallper.starrynight.engine
 
 import com.onthecrow.wallper.core.engine.WallpaperSettingsSource
+import com.onthecrow.wallper.core.model.Tint
 import com.onthecrow.wallper.starrynight.data.StarryNightSettingsStore
 import com.onthecrow.wallper.starrynight.scene.PaintingCrop
 import com.onthecrow.wallper.starrynight.scene.PaintingSpeedups
@@ -21,8 +22,11 @@ internal data class PreviewPlace(private val crop: PaintingCrop) {
     /** The user has chosen nothing about it. */
     val isDefault: Boolean get() = crop == PaintingCrop()
 
-    fun put(frame: StarryNightFrame, speedups: PaintingSpeedups = PaintingSpeedups()) =
-        frame.copy(settings = StarryNightSettings(firstPage = crop, speedups = speedups), pageOffset = null)
+    /** @param tint none for the list, which shows every picture without its own. */
+    fun put(frame: StarryNightFrame, speedups: PaintingSpeedups = PaintingSpeedups(), tint: Tint? = null) = frame.copy(
+        settings = StarryNightSettings(firstPage = crop, speedups = speedups, tintArgb = tint?.argb),
+        pageOffset = null,
+    )
 
     companion object {
         fun of(settings: StarryNightSettings, movesWithPages: Boolean) =

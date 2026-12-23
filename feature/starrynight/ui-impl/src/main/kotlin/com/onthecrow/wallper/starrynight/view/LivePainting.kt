@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.onthecrow.wallper.core.model.Tint
 import com.onthecrow.wallper.starrynight.renderer.PaintingPreview
 import com.onthecrow.wallper.starrynight.renderer.PaintingPreviewFactory
 import com.onthecrow.wallper.starrynight.scene.PaintingSpeedups
@@ -39,6 +40,7 @@ import javax.microedition.khronos.opengles.GL10
 internal fun LivePainting(
     view: () -> PaintingView?,
     speedups: PaintingSpeedups,
+    tint: Tint?,
     beyond: Color,
     onFailure: () -> Unit,
     modifier: Modifier = Modifier,
@@ -49,7 +51,7 @@ internal fun LivePainting(
         return
     }
     val previews = LocalPaintingPreviews.current
-    val currentScene by rememberUpdatedState { view()?.let { Scene(it, speedups, beyond.toArgb()) } }
+    val currentScene by rememberUpdatedState { view()?.let { Scene(it, speedups, tint, beyond.toArgb()) } }
     val currentOnFailure by rememberUpdatedState(onFailure)
     var made by remember { mutableStateOf<PaintingSurfaceView?>(null) }
     made?.let { surface ->
@@ -88,7 +90,7 @@ internal val LocalPaintingPreviews = staticCompositionLocalOf<PaintingPreviewFac
     error("No PaintingPreviewFactory: provide LocalPaintingPreviews around the screen")
 }
 
-private data class Scene(val view: PaintingView, val speedups: PaintingSpeedups, val beyond: Int)
+private data class Scene(val view: PaintingView, val speedups: PaintingSpeedups, val tint: Tint?, val beyond: Int)
 
 /** Made only here, never from a layout file: it needs no constructor for one. */
 @SuppressLint("ViewConstructor")
@@ -119,7 +121,7 @@ private class PaintingSurfaceView(context: Context, previews: PaintingPreviewFac
 
         override fun onDrawFrame(gl: GL10?) {
             val scene = scene ?: return
-            preview.draw(System.nanoTime() - startedNanos, scene.view, scene.speedups, scene.beyond)
+            preview.draw(System.nanoTime() - startedNanos, scene.view, scene.speedups, scene.tint, scene.beyond)
         }
     }
 }

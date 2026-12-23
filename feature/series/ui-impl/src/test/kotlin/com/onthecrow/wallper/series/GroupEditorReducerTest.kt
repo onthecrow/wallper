@@ -2,6 +2,7 @@ package com.onthecrow.wallper.series
 
 import com.onthecrow.wallper.core.model.Tint
 import com.onthecrow.wallper.core.designsystem.component.colorpicker.HsvColor
+import com.onthecrow.wallper.core.designsystem.component.tint.TintChoice
 import com.onthecrow.wallper.core.model.BuiltInWallpaper
 import com.onthecrow.wallper.core.model.SlideDuration
 import com.onthecrow.wallper.core.model.SlideTransition
@@ -269,7 +270,7 @@ class GroupEditorReducerTest {
         val green = HsvColor(hue = 120f, saturation = 1f, value = 1f, alpha = 0.5f)
 
         val on = reducer.reduce(listed, GroupEditorEvent.OnTintToggle)
-        assertEquals(GroupTint(isOn = true), on.tint)
+        assertEquals(TintChoice(isOn = true), on.tint)
         assertEquals(Tint(0x4D000000), on.tint.tint)
 
         val coloured = reducer.reduce(on, GroupEditorEvent.OnTintColorChange(green))
@@ -278,7 +279,7 @@ class GroupEditorReducerTest {
         assertEquals(green, reducer.reduce(off, GroupEditorEvent.OnTintToggle).tint.color)
 
         // A colour picked while it is off is kept for when it is switched on.
-        assertEquals(GroupTint(isOn = false, color = green), reducer.reduce(listed, GroupEditorEvent.OnTintColorChange(green)).tint)
+        assertEquals(TintChoice(isOn = false, color = green), reducer.reduce(listed, GroupEditorEvent.OnTintColorChange(green)).tint)
     }
 
     @Test
@@ -299,7 +300,7 @@ class GroupEditorReducerTest {
         assertFalse(dismissed.tintNotice)
 
         val confirmed = reducer.reduce(asked, GroupEditorEvent.OnTintNoticeConfirm(dontShowAgain = false))
-        assertEquals(GroupTint(isOn = true, color = green), confirmed.tint)
+        assertEquals(TintChoice(isOn = true, color = green), confirmed.tint)
         // Shown again the next time, unless the user said not to.
         assertTrue(confirmed.isTintNoticeDue)
         assertFalse(reducer.reduce(asked, GroupEditorEvent.OnTintNoticeConfirm(dontShowAgain = true)).isTintNoticeDue)

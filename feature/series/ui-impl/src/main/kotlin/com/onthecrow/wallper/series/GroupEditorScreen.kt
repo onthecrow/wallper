@@ -110,6 +110,7 @@ import androidx.compose.ui.zIndex
 import com.onthecrow.wallper.core.designsystem.component.NotEnoughSpaceDialog
 import com.onthecrow.wallper.editor.EditorDestination
 import com.onthecrow.wallper.core.designsystem.component.FAB
+import com.onthecrow.wallper.core.designsystem.component.tint.TintButton
 import com.onthecrow.wallper.core.model.BuiltInWallpaper
 import com.onthecrow.wallper.core.model.SlideDuration
 import com.onthecrow.wallper.core.model.TransitionEffect
@@ -124,6 +125,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import com.onthecrow.wallper.core.designsystem.R as DesignR
 
 /**
  * Makes or edits a series: the pick step (the list's cards, ticked ones tinted), the arrange step (the
@@ -216,7 +218,7 @@ internal fun GroupEditorScreen(
                             when {
                                 state.step == GroupEditorStep.PICK -> R.string.group_pick_title
                                 state.step == GroupEditorStep.TRANSITION -> R.string.group_transition_title
-                                state.step == GroupEditorStep.TINT -> R.string.group_tint
+                                state.step == GroupEditorStep.TINT -> DesignR.string.tint
                                 state.isNew -> R.string.group_new_title
                                 else -> R.string.group_edit_title
                             }
@@ -289,38 +291,6 @@ internal fun GroupEditorScreen(
                 GroupEditorStep.TINT -> Box(aboveNavigation) { TintStep(state = state, onEvent = onEvent) }
             }
         }
-    }
-}
-
-/**
- * Opens the series' tint. As the editor's tint button: with a tint ([isOn]) the icon is filled and in the
- * accent.
- */
-@Composable
-private fun TintButton(isOn: Boolean, onClick: () -> Unit) {
-    val iconColor by animateColorAsState(
-        targetValue = if (isOn) MaterialTheme.colorScheme.primary else LocalContentColor.current,
-        label = "tint button",
-    )
-    val enabled = stringResource(R.string.group_tint_enabled)
-    val disabled = stringResource(R.string.group_tint_disabled)
-    val suggest = SuggestState(
-        key = "series_tint",
-        title = stringResource(R.string.group_tint),
-        text = stringResource(R.string.suggest_series_tint_text),
-        priority = 1,
-        lifts = false,
-        shape = CircleShape,
-    )
-    IconButton(
-        onClick = onClick,
-        modifier = Modifier.suggest(suggest).semantics { stateDescription = if (isOn) enabled else disabled },
-    ) {
-        Icon(
-            painter = painterResource(if (isOn) R.drawable.ic_tint_filled else R.drawable.ic_tint),
-            contentDescription = stringResource(R.string.group_tint),
-            tint = iconColor,
-        )
     }
 }
 
@@ -758,7 +728,20 @@ private fun ArrangePanel(
             SaveBar(onSaveClick = onSave, canSave = canSave) {
                 // The series' own settings, at the row's start: their icons under the titles above them.
                 Row(modifier = Modifier.offset(x = SettingsButtonsShift)) {
-                    TintButton(isOn = hasTint, onClick = onTintClick)
+                    TintButton(
+                        isOn = hasTint,
+                        onClick = onTintClick,
+                        modifier = Modifier.suggest(
+                            SuggestState(
+                                key = "series_tint",
+                                title = stringResource(DesignR.string.tint),
+                                text = stringResource(R.string.suggest_series_tint_text),
+                                priority = 1,
+                                lifts = false,
+                                shape = CircleShape,
+                            ),
+                        ),
+                    )
                     ShuffleButton(isOn = shuffles, onClick = onShuffleClick)
                 }
                 Spacer(modifier = Modifier.weight(1f))

@@ -1,5 +1,7 @@
 package com.onthecrow.wallper.starrynight
 
+import com.onthecrow.wallper.core.designsystem.component.colorpicker.HsvColor
+import com.onthecrow.wallper.core.designsystem.component.tint.TintChoice
 import com.onthecrow.wallper.starrynight.scene.PaintingCrop
 import com.onthecrow.wallper.starrynight.scene.PaintingFit
 import com.onthecrow.wallper.starrynight.scene.PaintingFrame
@@ -22,7 +24,7 @@ class StarryNightSettingsReducerTest {
         val moved = StarryNightSettingsState().after(StarryNightSettingsEvent.OnCropChange(crop))
         assertEquals(StarryNightSettings(firstPage = crop), moved.settings)
         assertTrue(moved.crop.isNear(crop))
-        assertTrue(moved.hasOwnCrops)
+        assertTrue(moved.canReset)
 
         val last = moved.after(
             StarryNightSettingsEvent.OnFrameClick(PaintingFrame.LAST_PAGE),
@@ -120,12 +122,12 @@ class StarryNightSettingsReducerTest {
     fun `reset gives every frame its own part back`() {
         val settings = StarryNightSettings(PaintingCrop(0.6f), PaintingCrop(0.2f), PaintingCrop(0.8f))
         val state = StarryNightSettingsState(settings = settings, frame = PaintingFrame.LAST_PAGE)
-        assertTrue(state.hasOwnCrops)
+        assertTrue(state.canReset)
         val reset = state.after(StarryNightSettingsEvent.OnResetClick)
         assertEquals(StarryNightSettings(), reset.settings)
         assertEquals(PaintingFrame.LAST_PAGE, reset.frame)
         assertTrue(reset.hasChanges)
-        assertFalse(reset.hasOwnCrops)
+        assertFalse(reset.canReset)
     }
 
     @Test
@@ -137,7 +139,61 @@ class StarryNightSettingsReducerTest {
 
         val reset = state.after(StarryNightSettingsEvent.OnResetClick)
         assertEquals(StarryNightSettings(speedups = smaller), reset.settings)
-        assertFalse(reset.hasOwnCrops)
+        assertFalse(reset.canReset)
+    }
+
+    @Test
+    fun `only the switch switches the tint, and it brings the picked colour back`() {
+        val green = HsvColor(hue = 120f, saturation = 1f, value = 1f, alpha = 0.4f)
+        val picked = StarryNightSettingsState().after(StarryNightSettingsEvent.OnTintClick, StarryNightSettingsEvent.OnTintColorChange(green))
+        assertTrue(picked.showsTint)
+        assertEquals(TintChoice(isOn = false, color = green), picked.tint)
+        assertFalse(picked.hasChanges)
+
+        val on = picked.after(StarryNightSettingsEvent.OnTintToggle)
+        assertEquals(StarryNightSettings(tintArgb = green.toArgb()), on.settings)
+        assertTrue(on.canReset)
+
+        val off = on.after(StarryNightSettingsEvent.OnTintToggle)
+        assertNull(off.settings.tint)
+        assertFalse(off.hasChanges)
+        assertEquals(on, off.after(StarryNightSettingsEvent.OnTintToggle))
+    }
+
+    @Test
+    fun `a stored tint opens switched on, and reset takes it away`() {
+        val stored = StarryNightSettings(tintArgb = 0x66102030)
+        val opened = StarryNightSettingsState(settings = stored)
+        assertEquals(stored.tint, opened.tint.tint)
+        assertFalse(opened.hasChanges)
+        assertEquals(stored.tint, StarryNightSettingsState().after(StarryNightSettingsEvent.OnSettingsChanged(stored)).tint.tint)
+
+        val reset = opened.after(StarryNightSettingsEvent.OnResetClick)
+        assertEquals(StarryNightSettings(), reset.settings)
+        assertEquals(TintChoice(), reset.tint)
+        assertFalse(reset.canReset)
+    }
+
+    @Test
+    fun `leaving closes the tint's picker first`() {
+        val open = StarryNightSettingsState().after(StarryNightSettingsEvent.OnTintClick, StarryNightSettingsEvent.OnTintToggle)
+        val closed = open.after(StarryNightSettingsEvent.OnCloseClick)
+        assertFalse(closed.showsTint)
+        assertFalse(closed.asksLeave)
+        assertTrue(closed.after(StarryNightSettingsEvent.OnCloseClick).asksLeave)
+    }
+
+    @Test
+    fun `one panel is open at a time`() {
+        val debug = StarryNightSettingsState(isDebugBuild = true)
+            .after(StarryNightSettingsEvent.OnTintClick, StarryNightSettingsEvent.OnDebugClick, StarryNightSettingsEvent.OnFrameClick(PaintingFrame.LAST_PAGE))
+        assertTrue(debug.showsDebug)
+        assertFalse(debug.showsTint)
+
+        val tint = debug.after(StarryNightSettingsEvent.OnTintClick)
+        assertFalse(tint.showsDebug)
+        assertTrue(tint.showsTint)
+        assertEquals(PaintingFrame.FIRST_PAGE, tint.frame)
     }
 
     private fun StarryNightSettingsState.after(vararg events: StarryNightSettingsEvent) = runBlocking {

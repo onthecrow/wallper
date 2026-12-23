@@ -1,5 +1,6 @@
 package com.onthecrow.wallper.series
 
+import com.onthecrow.wallper.core.designsystem.component.tint.TintChoice
 import com.onthecrow.wallper.core.model.SlideTransition
 import com.onthecrow.wallper.core.mvi.Reducer
 import com.onthecrow.wallper.wallpapers.model.withPreviews
@@ -21,9 +22,9 @@ internal class GroupEditorReducer @Inject constructor() : Reducer<GroupEditorSta
                 slideDuration = event.slideDuration,
                 transition = event.transition,
                 shuffle = event.shuffle,
-                tint = GroupTint.of(event.tint),
+                tint = TintChoice.of(event.tint),
                 isLoaded = true,
-                stored = GroupSaveRequest(event.memberIds, event.slideDuration, event.transition, event.shuffle, GroupTint.of(event.tint).tint),
+                stored = GroupSaveRequest(event.memberIds, event.slideDuration, event.transition, event.shuffle, TintChoice.of(event.tint).tint),
             )
             is GroupEditorEvent.OnTransitionsOffered -> if (!event.offered && state.step == GroupEditorStep.TRANSITION) {
                 // The step closes under the user: back to the members.

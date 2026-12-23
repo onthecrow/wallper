@@ -7,6 +7,7 @@ import android.view.SurfaceHolder
 import androidx.annotation.RequiresApi
 import com.onthecrow.wallper.core.model.BuiltInWallpaper
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * One built-in wallpaper, bound by its feature with `@IntoSet`. The service, the list and the system
@@ -54,6 +55,9 @@ interface BuiltInWallpaperProvider {
     /** What the system tints its UI with. Called off the main thread. */
     @RequiresApi(Build.VERSION_CODES.O_MR1)
     fun colors(): WallpaperColors
+
+    /** When to ask for [colors]: once at first, and again each time the user's settings change them. */
+    fun colorChanges(): Flow<Unit> = flowOf(Unit)
 
     /** See [BuiltInPreviews.previews]. */
     fun previews(): Flow<String>

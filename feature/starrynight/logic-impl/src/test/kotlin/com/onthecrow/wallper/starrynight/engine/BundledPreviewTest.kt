@@ -47,6 +47,6 @@ class BundledPreviewTest {
         )
 
         /** Of what the bundled picture was drawn from. */
-        const val LOOK_CRC = 196356939L
+        const val LOOK_CRC = 2287610543L
     }
 }

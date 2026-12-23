@@ -1,5 +1,6 @@
 package com.onthecrow.wallper.starrynight
 
+import com.onthecrow.wallper.core.designsystem.component.colorpicker.HsvColor
 import com.onthecrow.wallper.core.mvi.Event
 import com.onthecrow.wallper.starrynight.scene.PaintingCrop
 import com.onthecrow.wallper.starrynight.scene.PaintingFit
@@ -11,7 +12,12 @@ internal sealed interface StarryNightSettingsEvent : Event {
     // User actions on the draft
     /** The fingers let go of the painting: [crop] is where it comes to rest. */
     data class OnCropChange(val crop: PaintingCrop) : StarryNightSettingsEvent
-    /** Back to the default part of the painting, for every frame; stored like any other change, with Save. */
+    /** The tint's button: opens its colour and its switch over the save row, and closes them. */
+    data object OnTintClick : StarryNightSettingsEvent
+    /** The switch: only it switches the tint. */
+    data object OnTintToggle : StarryNightSettingsEvent
+    data class OnTintColorChange(val color: HsvColor) : StarryNightSettingsEvent
+    /** Back to the default part of the painting, for every frame, without a tint; stored like any other change, with Save. */
     data object OnResetClick : StarryNightSettingsEvent
 
     /** Save on the screen alone: [settings] are stored and the screen closes. */

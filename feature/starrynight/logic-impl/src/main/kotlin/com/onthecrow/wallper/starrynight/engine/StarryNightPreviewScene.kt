@@ -9,19 +9,21 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import timber.log.Timber
 
 /**
  * «The Starry Night» for a series' preview: the wallpaper's own renderer at the moment it is given, on the part of
- * the painting that is on the wallpaper ([places]). No tilt, no pages and no frame pacing of its own: the preview
- * moves it.
+ * the painting that is on the wallpaper ([places]) and through its tint. No tilt, no pages and no frame pacing of
+ * its own: the preview moves it.
  */
 internal class StarryNightPreviewScene(
     context: Context,
     loader: PaintingLoader,
     places: Flow<PreviewPlace>,
+    private val settings: StateFlow<StarryNightSettings>,
     onChanged: () -> Unit,
 ) : BuiltInScene {
 
@@ -40,7 +42,7 @@ internal class StarryNightPreviewScene(
 
     override val renderer get() = painting.renderer
 
-    override fun showAt(timeNanos: Long) = renderer.submit(place.put(StarryNightFrame.at(timeNanos)))
+    override fun showAt(timeNanos: Long) = renderer.submit(place.put(StarryNightFrame.at(timeNanos), tint = settings.value.tint))
 
     override fun release() {
         scope.cancel()

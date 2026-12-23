@@ -24,9 +24,12 @@ data class CameraParams(
     /** Where the hole sits on screen, as an NDC offset of the projection centre (off-axis projection). */
     val principalX: Double = 0.0,
     val principalY: Double = 0.10,
-    /** θ0: height above the disk plane. At [elevationMinDeg] by default: the disk almost edge-on. */
-    val elevationDeg: Double = 1.0,
-    val elevationSwingDeg: Double = 3.0,
+    /**
+     * θ0: height above the disk plane, chosen by eye. The camera stays at it, whatever turned it for a moment
+     * (`BlackHoleScene`): it only flies round the hole, and [elevationSwingDeg], a slow swing up and down, is off.
+     */
+    val elevationDeg: Double = 8.5,
+    val elevationSwingDeg: Double = 0.0,
     val elevationPeriodSec: Double = 120.0,
     val elevationMinDeg: Double = 1.0,
     /** §4 says 30°; anything well below the pole works, and a higher view shows the disk more face-on. */
@@ -203,7 +206,10 @@ data class InputParams(
     val activityDegPerSec: Double = 0.5,
     val activityHoldSec: Double = 1.5,
     val launcherEnabled: Boolean = true,
+    /** How far a swipe over all the launcher's pages turns the camera, which then goes back ([launcherRecenterSec]). */
     val launcherAngleDeg: Double = 10.0,
+    /** The way back to the resting place after a swipe, as [gyroRecenterSec] after a tilt. */
+    val launcherRecenterSec: Double = 2.5,
     /**
      * Recoil: while the gyroscope or the launcher turns the camera, the hole lags the other way and
      * springs back. [recoilStrength] scales the lag, 0 turns it off; [recoilReturnOmega] is the ω of the

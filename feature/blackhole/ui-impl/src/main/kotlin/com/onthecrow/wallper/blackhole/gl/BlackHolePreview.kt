@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.onthecrow.wallper.blackhole.renderer.BlackHoleRendererFactory
@@ -24,6 +25,9 @@ import com.onthecrow.wallper.blackhole.renderer.BlackHoleRendererFactory
  * which stops at 60. It pauses with the lifecycle, which drops the EGL context; [PreviewGlRenderer] rebuilds its GPU objects on the next one. A drag on the picture
  * moves the camera as [dragMode] says; with [followsGyroscope] tilting the phone turns it like on the wallpaper.
  *
+ * @param drawnSize the pixels it is drawn at, whatever its size: the system scales the picture to that. The stars'
+ * size is in pixels, so a small picture of a whole screen looks like that screen only when it is drawn as large.
+ * Null for as large as it is.
  * @param onStats and [onFailure] are called on the GL thread.
  */
 @Composable
@@ -34,6 +38,7 @@ internal fun BlackHolePreview(
     onFailure: (String) -> Unit,
     modifier: Modifier = Modifier,
     followsGyroscope: Boolean = false,
+    drawnSize: IntSize? = null,
 ) {
     // Android Studio previews have no GL and no renderer factory: the controls around still show.
     if (LocalInspectionMode.current) {
@@ -77,6 +82,9 @@ internal fun BlackHolePreview(
                     }
                 }.also { view = it }
             },
+            update = { shown ->
+                if (drawnSize != null) shown.holder.setFixedSize(drawnSize.width, drawnSize.height) else shown.holder.setSizeFromLayout()
+            },
             onRelease = { released -> if (view === released) view = null },
             modifier = modifier,
         )
@@ -111,7 +119,7 @@ private fun GLSurfaceView.emulateGyroOnDrag(renderer: PreviewGlRenderer) {
     }
 }
 
-/** Sideways turns the camera around the hole, up and down changes its height; the view stays where it was left. */
+/** Sideways turns the camera around the hole, up and down changes its height; letting go takes it back. */
 @SuppressLint("ClickableViewAccessibility") // A drag, not a click: there is nothing to perform.
 private fun GLSurfaceView.orbitOnDrag(renderer: PreviewGlRenderer) {
     val degreesPerPixel = ORBIT_DEGREES_PER_100_DP / (100.0 * resources.displayMetrics.density)
@@ -132,6 +140,7 @@ private fun GLSurfaceView.orbitOnDrag(renderer: PreviewGlRenderer) {
                 lastY = event.y
                 queueEvent { renderer.orbitBy(elevation, azimuth) }
             }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> queueEvent { renderer.letGoOfOrbit() }
         }
         true
     }

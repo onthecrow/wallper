@@ -1,6 +1,7 @@
 package com.onthecrow.wallper.starrynight.engine
 
 import android.content.Context
+import com.onthecrow.wallper.core.model.Tint
 import com.onthecrow.wallper.starrynight.data.PaintingLoader
 import com.onthecrow.wallper.starrynight.renderer.PaintingPreview
 import com.onthecrow.wallper.starrynight.renderer.PaintingPreviewFactory
@@ -31,12 +32,12 @@ private class LivePaintingPreview(
 
     override fun onSurfaceChanged(width: Int, height: Int) = painting.renderer.onSurfaceChanged(width, height)
 
-    override fun draw(movedNanos: Long, view: PaintingView, speedups: PaintingSpeedups, beyond: Int) {
+    override fun draw(movedNanos: Long, view: PaintingView, speedups: PaintingSpeedups, tint: Tint?, beyond: Int) {
         // Under the fingers it is drawn at the display's rate, its strokes moving no more often than without them.
         val moment = if (speedups.slidesPainted) movedNanos - movedNanos % STROKES_MOVE_NANOS else movedNanos
         painting.renderer.submit(
             StarryNightFrame.at(moment)
-                .copy(settings = StarryNightSettings(speedups = speedups), view = view, beyond = beyond),
+                .copy(settings = StarryNightSettings(speedups = speedups, tintArgb = tint?.argb), view = view, beyond = beyond),
         )
         painting.renderer.onDrawFrame()
     }

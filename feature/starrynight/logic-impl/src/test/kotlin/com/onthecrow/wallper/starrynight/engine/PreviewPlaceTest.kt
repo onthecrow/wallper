@@ -37,6 +37,8 @@ class PreviewPlaceTest {
 
         val moving = PreviewPlace.of(chosen, movesWithPages = true)
         assertEquals(moving, PreviewPlace.of(chosen.copy(still = null, lastPage = null), movesWithPages = true))
+        // The lists show their pictures without a tint.
+        assertEquals(moving, PreviewPlace.of(chosen.copy(tintArgb = 0x4C000000), movesWithPages = true))
         assertEquals(moving, PreviewPlace.of(chosen.copy(speedups = PaintingSpeedups(paintsSmaller = true)), movesWithPages = true))
     }
 

@@ -18,6 +18,8 @@ import com.onthecrow.wallper.starrynight.data.PaintingLoader
 import com.onthecrow.wallper.starrynight.data.StarryNightSettingsStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 
 /** «The Starry Night» for the service, the list and the system picker. */
@@ -55,14 +57,21 @@ internal class StarryNightWallpaperProvider @Inject constructor(
     ): WallpaperEngine = StarryNightWallpaperEngine(context, surfaceHolder, host, settingsStore, loader, slide)
 
     override fun createScene(context: Context, onChanged: () -> Unit): BuiltInScene =
-        StarryNightPreviewScene(context, loader, previewPlaces.observe(), onChanged)
+        StarryNightPreviewScene(context, loader, previewPlaces.observe(), settingsStore.settings, onChanged)
 
-    /** The night's blue, the light swirls and the stars' yellow. */
+    /** The user's tint is in the colours. */
+    override fun colorChanges(): Flow<Unit> = settingsStore.settings.map { it.tintArgb }.distinctUntilChanged().map {}
+
+    /** The night's blue, the light swirls and the stars' yellow, as the user's tint leaves them. */
     @RequiresApi(Build.VERSION_CODES.O_MR1)
     override fun colors(): WallpaperColors {
-        val night = Color.valueOf(0.16f, 0.27f, 0.51f)
-        val swirls = Color.valueOf(0.50f, 0.64f, 0.70f)
-        val stars = Color.valueOf(0.87f, 0.72f, 0.28f)
+        val tint = settingsStore.settings.value.tint
+        fun seen(red: Float, green: Float, blue: Float) = Color.valueOf(
+            red * (tint?.redFactor ?: 1f), green * (tint?.greenFactor ?: 1f), blue * (tint?.blueFactor ?: 1f),
+        )
+        val night = seen(0.16f, 0.27f, 0.51f)
+        val swirls = seen(0.50f, 0.64f, 0.70f)
+        val stars = seen(0.87f, 0.72f, 0.28f)
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             WallpaperColors(night, swirls, stars, WallpaperColors.HINT_SUPPORTS_DARK_THEME)
         } else {

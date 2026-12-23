@@ -440,7 +440,7 @@ internal class BlackHoleWallpaperEngine(
                 draw(frameNanos)
                 stillDrawn = true
                 // The frame noticed motion (a tilt, a swipe): the power-save parallax takes over.
-                if (scene.isActive(frameNanos)) scheduleFrame()
+                if (isMoving(frameNanos)) scheduleFrame()
             }
             return // nothing more until something changes
         }
@@ -469,8 +469,11 @@ internal class BlackHoleWallpaperEngine(
         wake()
     }
 
+    /** In power save the picture stands still, but not before the camera is back where it belongs. */
+    private fun isMoving(nanos: Long) = scene.isActive(nanos) || (powerSave && scene.isReturning)
+
     private fun targetFps(nanos: Long): Int = FramePacing.targetFps(
-        active = scene.isActive(nanos),
+        active = isMoving(nanos),
         powerSave = powerSave,
         thermal = thermal,
         frames = params.frames,

@@ -1,9 +1,5 @@
 package com.onthecrow.wallper.series
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +15,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,11 +29,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.onthecrow.wallper.core.designsystem.component.colorpicker.ColorPicker
-import com.onthecrow.wallper.core.designsystem.component.colorpicker.ColorPickerDefaults
 import com.onthecrow.wallper.core.designsystem.component.colorpicker.HsvColor
 import com.onthecrow.wallper.core.designsystem.component.phoneframe.PhoneFramedScreen
 import com.onthecrow.wallper.core.designsystem.component.phoneframe.rememberScreenAspectRatio
+import com.onthecrow.wallper.core.designsystem.component.tint.TintChoice
+import com.onthecrow.wallper.core.designsystem.component.tint.TintControls
 import com.onthecrow.wallper.core.designsystem.component.wallpaperTint
 import com.onthecrow.wallper.wallpapers.model.WallpaperItem
 import com.onthecrow.wallper.series.ui.R
@@ -79,7 +74,7 @@ internal fun TintStep(state: GroupEditorState, onEvent: (GroupEditorEvent) -> Un
 
 /** [wallpaper]'s picture over the whole screen of the frame, through [tint] unless it is a built-in's. */
 @Composable
-private fun TintedPicture(wallpaper: WallpaperItem?, tint: GroupTint) {
+private fun TintedPicture(wallpaper: WallpaperItem?, tint: TintChoice) {
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (wallpaper != null) {
             WallpaperPicture(wallpaper, Modifier.fillMaxSize())
@@ -93,7 +88,7 @@ private fun TintedPicture(wallpaper: WallpaperItem?, tint: GroupTint) {
 /** The tint's colour and its switch, whose row says «Tint enabled» or «Tint disabled». */
 @Composable
 private fun TintPanel(
-    tint: GroupTint,
+    tint: TintChoice,
     onColorChange: (HsvColor) -> Unit,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
@@ -104,35 +99,13 @@ private fun TintPanel(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shadowElevation = PanelElevation,
     ) {
-        Column(modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)) {
-            ColorPicker(
-                color = tint.color,
-                onColorChange = onColorChange,
-                modifier = Modifier.padding(horizontal = TintPanelPadding - ColorPickerDefaults.EdgeInset),
-            )
-            // The row toggles as a whole, like the settings' switches, and says which way it is.
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .toggleable(value = tint.isOn, role = Role.Switch, onValueChange = { onToggle() })
-                    .padding(horizontal = TintPanelPadding, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AnimatedContent(
-                    targetState = tint.isOn,
-                    modifier = Modifier.weight(1f),
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
-                    contentAlignment = Alignment.CenterStart,
-                    label = "tint switch label",
-                ) { isOn ->
-                    Text(
-                        text = stringResource(if (isOn) R.string.group_tint_enabled else R.string.group_tint_disabled),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                }
-                Switch(checked = tint.isOn, onCheckedChange = null)
-            }
-        }
+        TintControls(
+            tint = tint,
+            onColorChange = onColorChange,
+            onToggle = onToggle,
+            sidePadding = TintPanelPadding,
+            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+        )
     }
 }
 
@@ -172,5 +145,5 @@ private val TintPanelPadding = 20.dp
 @Preview
 @Composable
 private fun TintStepPreview() {
-    TintStep(state = GroupEditorState(step = GroupEditorStep.TINT, tint = GroupTint(isOn = true)), onEvent = {})
+    TintStep(state = GroupEditorState(step = GroupEditorStep.TINT, tint = TintChoice(isOn = true)), onEvent = {})
 }

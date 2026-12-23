@@ -12,13 +12,15 @@ import kotlin.test.assertEquals
 
 class ListEntriesTest {
 
+    private val bySource = ListView(grouping = MainListGrouping.SOURCE)
+
     private val mine = WallpaperItem(1, "a", isActive = false)
     private val blackHole = WallpaperItem(2, null, isActive = false, builtIn = BuiltInWallpaper.BLACK_HOLE)
     private val download = WallpaperItem(3, "b", isActive = false, catalogId = "b")
 
     @Test
     fun `with no catalog to go by a download stays in the collection`() {
-        val entries = listEntries(listOf(mine, download), catalog = null, ListView())
+        val entries = listEntries(listOf(mine, download), catalog = null, bySource)
 
         assertEquals(
             listOf(header(ListSection.MINE), card(mine), header(ListSection.COLLECTION), card(download)),
@@ -28,7 +30,7 @@ class ListEntriesTest {
 
     @Test
     fun `a download its catalog no longer has is the user's own`() {
-        val entries = listEntries(listOf(mine, download), catalog = listOf(entry("c")), ListView())
+        val entries = listEntries(listOf(mine, download), catalog = listOf(entry("c")), bySource)
 
         assertEquals(listOf(3, 1), entries.cards().filter { it.isDownloaded }.map { it.id })
         assertEquals(header(ListSection.COLLECTION), entries[3])
@@ -40,8 +42,8 @@ class ListEntriesTest {
         val rows = listOf(mine, blackHole, download, later)
         val catalog = listOf(entry("a"), entry("b"), entry("c"), entry("d"))
 
-        val newest = listEntries(rows, catalog, ListView())
-        val oldest = listEntries(rows, catalog, ListView(sort = MainListSort.OLDEST))
+        val newest = listEntries(rows, catalog, bySource)
+        val oldest = listEntries(rows, catalog, bySource.copy(sort = MainListSort.OLDEST))
 
         // After «My wallpapers»' title, its card and the collection's title. Downloads keep their catalog keys.
         assertEquals(listOf("catalog:d", "catalog:b", "2", "catalog:a", "catalog:c"), newest.drop(3).map { it.key.toString() })
@@ -53,7 +55,7 @@ class ListEntriesTest {
     fun `on this phone leaves the collection's offers out but those downloading, after what is here`() {
         val catalog = listOf(entry("a"), entry("b"), entry("c").copy(download = CatalogDownload.Running(0.5f)))
 
-        val entries = listEntries(listOf(blackHole, download), catalog, ListView(collectionFilter = CollectionFilter.ON_PHONE))
+        val entries = listEntries(listOf(blackHole, download), catalog, bySource.copy(collectionFilter = CollectionFilter.ON_PHONE))
 
         // After «My wallpapers»' title, the card for none of the user's own and the collection's title.
         assertEquals(listOf("catalog:b", "2", "catalog:c"), entries.drop(3).map { it.key.toString() })
@@ -61,19 +63,19 @@ class ListEntriesTest {
 
     @Test
     fun `a folded collection keeps its title to unfold it by, even with nothing in it`() {
-        val folded = ListView(collapsed = setOf(ListSection.COLLECTION))
+        val folded = bySource.copy(collapsed = setOf(ListSection.COLLECTION))
 
         assertEquals(
             listOf(header(ListSection.MINE), card(mine), header(ListSection.COLLECTION, isCollapsed = true)),
             listEntries(listOf(mine), catalog = null, folded),
         )
         // Unfolded with nothing in it, it has none.
-        assertEquals(listOf(header(ListSection.MINE), card(mine)), listEntries(listOf(mine), catalog = null, ListView()))
+        assertEquals(listOf(header(ListSection.MINE), card(mine)), listEntries(listOf(mine), catalog = null, bySource))
     }
 
     @Test
     fun `a folded section of the user's own has no card saying there are none`() {
-        val folded = ListView(collapsed = setOf(ListSection.MINE))
+        val folded = bySource.copy(collapsed = setOf(ListSection.MINE))
 
         assertEquals(
             listOf(header(ListSection.MINE, isCollapsed = true), header(ListSection.COLLECTION), card(blackHole)),

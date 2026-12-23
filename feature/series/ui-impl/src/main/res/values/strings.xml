@@ -21,9 +21,6 @@
     </plurals>
     <string name="group_leave_delete">Delete</string>
     <string name="group_leave_keep">Keep</string>
-    <string name="group_tint">Tint</string>
-    <string name="group_tint_enabled">Tint enabled</string>
-    <string name="group_tint_disabled">Tint disabled</string>
     <string name="group_tint_notice_title">One tint for the series</string>
     <string name="group_tint_notice_text">While a wallpaper shows in this series, the series\' tint takes the place of its own. On its own it keeps the tint you gave it. Built-in animations aren\'t tinted.</string>
     <string name="group_tint_notice_dont_show">Don\'t show again</string>

@@ -42,7 +42,7 @@ internal enum class ListSection {
 @Immutable
 internal data class ListView(
     /** In [ListSection]s of one kind or the other; or one list, nothing folded. */
-    val grouping: MainListGrouping = MainListGrouping.SOURCE,
+    val grouping: MainListGrouping = MainListGrouping.NONE,
     val sort: MainListSort = MainListSort.NEWEST,
     val collectionFilter: CollectionFilter = CollectionFilter.ALL,
     val collapsed: Set<ListSection> = emptySet(),

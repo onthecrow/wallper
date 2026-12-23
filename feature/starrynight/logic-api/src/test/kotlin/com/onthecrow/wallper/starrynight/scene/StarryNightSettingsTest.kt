@@ -13,6 +13,7 @@ class StarryNightSettingsTest {
             """{"speedups":{"slidesPainted":false}}""",
             StarryNightSettings(speedups = PaintingSpeedups(slidesPainted = false)).encode(),
         )
+        assertEquals("{\"tintArgb\":1275068416}", StarryNightSettings(tintArgb = 0x4C000000).encode())
     }
 
     @Test
@@ -22,6 +23,7 @@ class StarryNightSettingsTest {
             lastPage = PaintingCrop(0.8195f, rotation = 90f),
             still = PaintingCrop(0.1805f),
             speedups = PaintingSpeedups(skipsUnseen = false, usesFlowTable = false),
+            tintArgb = 0xCC123456.toInt(),
         )
         assertEquals(settings, StarryNightSettings.decode(settings.encode()))
     }
