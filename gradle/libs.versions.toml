@@ -1,6 +1,6 @@
 [versions]
 agp = "9.5.2"
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 ksp = "2.3.14"
 android-compileSdk = "37"
 # Compose 1.13 compiles against 37.1.
